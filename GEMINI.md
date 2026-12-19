@@ -14,4 +14,6 @@ Zielgröße, Namen, Überlauf und Ladezeit sind messbar und werden nie abgeschw�
 
 Figuren/Maskottchen: `leifui-tools/figur` (src/figur-regeln.mjs) prüft Gesichtslinien (≤ 60 % Körperstrich, ≤ 1,8 px), spiegelgleiche Posen, Bewegungslinie, Standbild > 2,5 s, nur Vorderansicht, reduzierte Bewegung. Quellen in QUELLEN.md.
 
+Formulare: Nach jeder Änderung an Eingabefeldern `leifui_formular` aufrufen und `stellen[].nach` übernehmen.
+
 Ausrichtung: Nach jeder sichtbaren Änderung `leifui_ausrichtung` aufrufen und `geprueft`-Korrekturen übernehmen. „passt“ nur, wenn der Mensch die Abweichung als gewollt bezeichnet.

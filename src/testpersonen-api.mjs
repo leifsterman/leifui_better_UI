@@ -14,6 +14,8 @@
 import { personasLaden, personaVollstaendig, personaFuerAlter, bewerten, berichtMd, ampelZeile, regelCheck, minimalCheck, kennzahlenAus, weissraumAnteil, gestaltungSignatur, BEREICHE, AMPEL_ZEICHEN } from "./testpersonen-regeln.mjs";
 import { momenteMessen } from "./testpersonen-momente.mjs";
 import { ausrichtungPruefen, ausrichtungsKorrekturen } from "./ausrichtung-regeln.mjs";
+import { formulareMessen } from "./formular-browser.mjs";
+import { formularKorrekturen, formularPruefen } from "./formular-regeln.mjs";
 import { seitenName } from "./ausrichtung-lernen.mjs";
 import { baselineVergleichen, blockierendeBefunde } from "./testpersonen-baseline.mjs";
 import { seiteMessen, eindruckSeite, bannerSchliessen, aufgabeSimulieren, designErfassen, designAuswerten, ruhigWarten, axePruefen } from "./testpersonen-browser.mjs";
@@ -81,6 +83,8 @@ export async function pruefeSeite(page, { persona = "jonas-18", geraet = null, a
   messung.aesthetik = ae ? { farbigkeit: ae.farbigkeit, komplexitaet: ae.komplexitaet } : null;
   const erfasst = await designErfassen(page, null, { tokens });
   Object.assign(messung, { gestaltung: erfasst.gestaltung, weissraum: erfasst.weissraum, design: erfasst.design });
+  // Nur lesen: ausprobiert werden Formulare hier nie (leifui formular), damit ein Test keine Daten verändert.
+  messung.formulare = await page.evaluate(formulareMessen).catch(() => null);
   // Barrierefreiheit mit axe-core (vor den Momenten, solange die Seite im Ausgangszustand ist).
   messung.axe = axe === false ? null : await axePruefen(page);
   // Momente (Menü, Tastatur, Fokus, Drücken); abschaltbar mit momente: false.
@@ -96,7 +100,7 @@ export async function pruefeSeite(page, { persona = "jonas-18", geraet = null, a
   const ausgerichtet = messung.gestaltung?.ausrichtung ? ausrichtungPruefen(messung.gestaltung.ausrichtung, { stand: ausrichtungStand, seite: seitenName(start) }) : null;
   // Konkrete Korrekturen und Bilder (PNG-Puffer, z. B. für testInfo.attach).
   const aus = await designAuswerten(page, erfasst, ergebnis, messung.ziele);
-  const lauf = { url: start, titel: messung.titel, persona: p.id, geraet: g.id, aesthetik: messung.aesthetik, weissraum: messung.weissraum, signatur: gestaltungSignatur(messung.gestaltung), gestaltung: messung.gestaltung, design: messung.design, momente: messung.momente, momentBilder: mo.bilder, kennzahlen: kennzahlenAus(messung), korrekturen: [...aus.korrekturen, ...(ausgerichtet ? ausrichtungsKorrekturen(ausgerichtet) : [])], bildMarkiert: aus.markiert, bildBlick: aus.blick, aufgaben: messung.aufgaben, textAuszug: messung.text.slice(0, 2500), ergebnis };
+  const lauf = { url: start, titel: messung.titel, persona: p.id, geraet: g.id, aesthetik: messung.aesthetik, weissraum: messung.weissraum, signatur: gestaltungSignatur(messung.gestaltung), gestaltung: messung.gestaltung, design: messung.design, momente: messung.momente, momentBilder: mo.bilder, kennzahlen: kennzahlenAus(messung), korrekturen: [...aus.korrekturen, ...(ausgerichtet ? ausrichtungsKorrekturen(ausgerichtet) : []), ...formularKorrekturen(formularPruefen(messung.formulare, { touch: g.eingabe === "daumen" }))], bildMarkiert: aus.markiert, bildBlick: aus.blick, aufgaben: messung.aufgaben, textAuszug: messung.text.slice(0, 2500), ergebnis };
   // Mit Baseline: jeder Befund trägt „neu“, „schlimmer“ oder „bekannt“; neueBefunde lässt einen Test gezielt scheitern.
   const baselineStand = baseline ? baselineVergleichen([lauf], baseline) : null;
   return { ...lauf, baselineStand, neueBefunde: baseline ? blockierendeBefunde([lauf]) : null, personaDaten: p, geraetDaten: g, ampel: ampelZeile(ergebnis.bereiche), regeln: regelCheck([lauf]), minimal: minimalCheck([lauf]), bericht: () => berichtMd([lauf], { personas: [p], regeln: regelCheck([lauf]), baseline: baselineStand }) };

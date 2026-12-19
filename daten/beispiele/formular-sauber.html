@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Formular ohne Fehler</title>
+<style>body{margin:0;font:16px/1.5 system-ui,sans-serif}main{max-width:420px;margin:0 auto;padding:16px}label{display:block;margin-top:12px}input:not([type=checkbox]){width:100%;height:44px;box-sizing:border-box;font:inherit}.hoch{height:1100px}button{height:48px;width:100%;margin-top:16px;font:inherit}.fehler{color:#b00020}</style></head>
+<body><main>
+<h1>Anmeldung zum Kurs</h1>
+<form id="kurs" novalidate>
+  <label for="mail">E-Mail</label><input id="mail" name="mail" type="email" autocomplete="email" aria-describedby="meldung">
+  <p class="fehler" id="meldung" role="alert"></p>
+  <label for="tel">Telefonnummer</label><input id="tel" name="tel" type="tel" autocomplete="tel">
+  <label for="plz">PLZ</label><input id="plz" name="plz" inputmode="numeric" autocomplete="postal-code">
+  <label for="strasse">Straße und Hausnummer</label><input id="strasse" name="strasse" placeholder="Musterweg 1" autocomplete="address-line1">
+  <label><input type="checkbox" id="schuhe"> Ich bringe Sportschuhe mit</label>
+  <div class="hoch"></div>
+  <button>Weiter</button>
+</form>
+<!-- Fälle, die LeifUI bewusst nicht meldet -->
+<section><h2>Aufgaben</h2><form id="neu"><input aria-label="Neue Aufgabe" placeholder="Neue Aufgabe …"><button>Hinzufügen</button></form>
+<ul><li><input type="checkbox" aria-label="Mathe erledigt"> <span>Mathe Seite 12</span></li></ul></section>
+<section><h2>Termin</h2><form id="termin"><label for="t1">Name</label><input id="t1" name="titel"><label for="t2">Ort</label><input id="t2" name="ort"><button>Speichern</button></form></section>
+<section><h2>Freunde einladen</h2><form id="einladen"><label for="e1">E-Mail</label><input id="e1" type="email"><button>Einladen</button></form></section>
+<form role="search"><input type="search" placeholder="Suchen" aria-label="Suchen"></form>
+</main>
+<script>
+const f = document.getElementById("kurs"), m = document.getElementById("meldung"), mail = document.getElementById("mail");
+const pruefe = () => { const ok = /^\S+@\S+\.\S+$/.test(mail.value); m.textContent = ok ? "" : "Bitte eine vollständige E-Mail-Adresse eingeben."; mail.setAttribute("aria-invalid", String(!ok)); return ok; };
+mail.addEventListener("change", pruefe);
+mail.addEventListener("input", () => { if (mail.getAttribute("aria-invalid") === "true") pruefe(); });
+f.addEventListener("submit", (e) => { e.preventDefault(); if (!pruefe()) mail.focus(); else f.reset(); });
+for (const id of ["neu", "termin", "einladen"]) document.getElementById(id).addEventListener("submit", (e) => { e.preventDefault(); e.target.reset(); });
+</script></body></html>

@@ -29,6 +29,8 @@ import { cacheBereich, werkzeugStand, sha1 } from "./testpersonen-cache.mjs";
 import { profilZuArgumenten } from "./testpersonen-profil.mjs";
 import { profilLaden, empfehlungenBerechnen } from "./leifui-profil.mjs";
 import { ausrichtungPruefen, ausrichtungsKorrekturen } from "./ausrichtung-regeln.mjs";
+import { formulareMessen, formularVerhalten, netzWaechter } from "./formular-browser.mjs";
+import { formularKorrekturen, formularPruefen } from "./formular-regeln.mjs";
 import { lernZeile } from "./ausrichtung-lernen-regeln.mjs";
 import { lernen, lernbar, seitenName, standLaden } from "./ausrichtung-lernen.mjs";
 import { empfehlungenMd } from "./testpersonen-empfehlungen.mjs";
@@ -154,17 +156,18 @@ async function ladezeitenMessen(paare) {
     } catch { /* Fehler meldet die eigentliche Messung */ } finally { await page.close(); }
   }
 }
+const kontextOptionen = (geraet) => (GERAETE[geraet.id] ? { ...GERAETE[geraet.id].kontext, locale: "de-DE", bypassCSP: true } : { viewport: { width: geraet.breite, height: geraet.hoehe }, hasTouch: geraet.eingabe === "daumen", isMobile: geraet.eingabe === "daumen", locale: "de-DE", bypassCSP: true,
+    // Am Handy ein übliches Handy-Kennzeichen, damit Seiten wie bei echten Menschen ihre Handyansicht liefern.
+    ...(geraet.eingabe === "daumen" ? { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36", deviceScaleFactor: 2 } : {}) });
 const kontextFuer = (geraet) => {
   const k = geraetSchluessel(geraet);
-  if (!kontexte.has(k)) kontexte.set(k, browser.newContext(GERAETE[geraet.id] ? { ...GERAETE[geraet.id].kontext, locale: "de-DE", bypassCSP: true } : { viewport: { width: geraet.breite, height: geraet.hoehe }, hasTouch: geraet.eingabe === "daumen", isMobile: geraet.eingabe === "daumen", locale: "de-DE", bypassCSP: true,
-    // Am Handy ein übliches Handy-Kennzeichen, damit Seiten wie bei echten Menschen ihre Handyansicht liefern.
-    ...(geraet.eingabe === "daumen" ? { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36", deviceScaleFactor: 2 } : {}) }));
+  if (!kontexte.has(k)) kontexte.set(k, browser.newContext(kontextOptionen(geraet)));
   return kontexte.get(k);
 };
 const schnell = process.argv.includes("--schnell");
 // Cache: unveränderte Seiten (gleicher Fingerabdruck, gleicher Werkzeugstand, gleiche Optionen) nicht neu messen.
 const cacheAn = !process.argv.includes("--ohne-cache");
-const cacheGrund = cacheAn ? `${await werkzeugStand()}|${JSON.stringify(tokenRoh || null)}|${["--ohne-momente", "--ohne-axe", "--schnell"].filter((f) => process.argv.includes(f)).join(",")}` : "";
+const cacheGrund = cacheAn ? `${await werkzeugStand()}|${JSON.stringify(tokenRoh || null)}|${["--ohne-momente", "--ohne-axe", "--ohne-formulare", "--schnell"].filter((f) => process.argv.includes(f)).join(",")}` : "";
 const cacheOrdner = path.join(ausgabe, "cache");
 const seitenCache = cacheAn ? cacheBereich(cacheOrdner, "seite", cacheGrund) : null;
 const aufgabenCache = cacheAn ? cacheBereich(cacheOrdner, "aufgaben", cacheGrund) : null;
@@ -189,12 +192,21 @@ async function erfassen(geraet, url) {
     // Gestaltung der ganzen Seite und freie Fläche im ersten Bildschirm (vor den Aufgaben, die die Seite verändern).
     const erfasst = await gemessen("design", () => designErfassen(page, png, { tokens: tokenRoh }));
     Object.assign(messung, { gestaltung: erfasst.gestaltung, weissraum: erfasst.weissraum, design: erfasst.design });
+    const ohneFormulare = process.argv.includes("--ohne-formulare");
+    messung.formulare = ohneFormulare ? null : await page.evaluate(formulareMessen).catch(() => null);
+    // Tippen und Abschicken: eigener Kontext je Probe, nur lokal, ändernde Anfragen bleiben im Browser.
+    const formularOeffnen = async () => {
+      const k = await browser.newContext({ ...kontextOptionen(geraet), serviceWorkers: "block" });
+      try { const waechter = await netzWaechter(k), p = await k.newPage(); await seiteBereit(p, url); return { page: p, waechter, schliessen: () => k.close() }; } catch (e) { await k.close(); throw e; }
+    };
     // Barrierefreiheit (axe-core) und Momente (Menü, Tastatur, Fokus, Drücken, je auf eigener frischer Seite) gleichzeitig.
     const seiteOeffnen = async (vorbereiten) => { const p = await kontext.newPage(); if (vorbereiten) await vorbereiten(p); await seiteBereit(p, url); return p; };
-    const [axe, mo] = await Promise.all([
+    const [axe, mo, fv] = await Promise.all([
       process.argv.includes("--ohne-axe") ? null : gemessen("axe", () => axePruefen(page)),
       process.argv.includes("--ohne-momente") ? { momente: null, bilder: {} } : gemessen("momente", () => momenteMessen(page, { seiteOeffnen, handy: geraet.eingabe === "daumen", maus: geraet.eingabe !== "daumen" })),
+      messung.formulare?.felder.length ? gemessen("formulare", () => formularVerhalten(formularOeffnen, url)).catch((e) => ({ formulare: [], blockiert: 0, grund: e.message.split("\n")[0].slice(0, 160) })) : null,
     ]);
+    messung.formularVerhalten = fv;
     messung.axe = axe;
     messung.momente = mo.momente;
     // Vorher-nachher-Bilder einmal je Gerät und Adresse zusammensetzen.
@@ -253,7 +265,7 @@ async function laufen(persona, geraet, url) {
     // Textauszug für die KI-Stufe: was die Person auf dem ersten Bildschirm liest.
     const textAuszug = messung.text.slice(0, 2500);
     console.log(`${ampelZeile(ergebnis.bereiche)}  ${persona.id.padEnd(9)} ${geraet.id.padEnd(8)} ${anzeige}  (${ergebnis.befunde.length} Befunde, Orientierung ${ergebnis.zeiten.orientierung} s, Aufgaben: ${messung.aufgaben.map((a) => `${a.aufgabe} → ${a.ergebnis}`).join("; ")})`);
-    return { url: anzeige, titel: messung.titel, persona: persona.id, geraet: geraet.id, aesthetik: messung.aesthetik, weissraum: messung.weissraum, signatur: gestaltungSignatur(messung.gestaltung), design: messung.design, momente: messung.momente, kennzahlen: kennzahlenAus(messung), korrekturen: [...aus.korrekturen, ...(ausgerichtet ? ausrichtungsKorrekturen(ausgerichtet) : [])], bilder, aufgaben: messung.aufgaben, bild, textAuszug, ergebnis };
+    return { url: anzeige, titel: messung.titel, persona: persona.id, geraet: geraet.id, aesthetik: messung.aesthetik, weissraum: messung.weissraum, signatur: gestaltungSignatur(messung.gestaltung), design: messung.design, momente: messung.momente, kennzahlen: kennzahlenAus(messung), korrekturen: [...aus.korrekturen, ...(ausgerichtet ? ausrichtungsKorrekturen(ausgerichtet) : []), ...formularKorrekturen(formularPruefen(messung.formulare, { touch: geraet.eingabe === "daumen", verhalten: messung.formularVerhalten }))], bilder, aufgaben: messung.aufgaben, bild, textAuszug, ergebnis };
   } finally { await page.close(); }
 }
 

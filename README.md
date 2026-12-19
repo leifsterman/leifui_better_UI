@@ -74,7 +74,8 @@ test("add a task", async ({ browser }) => {
 | `leifui ausrichtung --url <url>` | Optical centering, shared edges, spacing and grid: draws guide lines, tries each fix in the browser, learns per project |
 | `leifui ziele` | List or blend goal profiles (`ultra-minimal`, `adhs-fokus`, `fokus-verspielt`, `neobrutalismus`, …) |
 | `leifui konzept <file>` / `leifui soll <file>` | Iterative spec audit and live measurement against numeric targets |
-| `leifui synthese` | Sensitivity gate: 8 injected UI defects must be found |
+| `leifui formular --url <url>` | Form fields: mobile keyboard, autofill, labels; on local pages also error timing, hidden errors and lost input |
+| `leifui synthese` | Sensitivity gate: 15 injected UI and form defects must be found |
 | `leifui kalibrieren` | Compare simulation with observations of real people (`TESTPROTOKOLL.md`) |
 | `leifui android --paket <id>` / `leifui windows --titel "<name>"` | Native Android (adb) and Windows (UI Automation) audits |
 | `leifui stelle`, `leifui diff`, `leifui vorbilder`, `leifui ki` | Point → element, layout diff, reference apps, AI persona comments |
@@ -99,7 +100,7 @@ leifui ui --offen
 
 ## MCP for AI coding agents
 
-`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`.
+`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`.
 
 ```bash
 claude mcp add leifui -- node /path/to/leifui/src/leifui-mcp.mjs
@@ -144,6 +145,13 @@ that verifiably work without shifting anything else. In Studio: button "Hilfslin
 "Ausrichten" or "Passt so" (intended). It learns from fixed, ignored and confirmed spots on your own pages;
 ids and numbers stay in `.leifui/lernen/ausrichtung.json`. Opt out with `--ohne-lernen` or
 `"schalter": { "lernen": false }`. Thresholds are LeifUI heuristics, not a standard.
+
+## Forms
+
+`leifui formular` checks mobile keyboard, autofill, placeholder-only labels and checkbox labels, each with the exact
+attribute to add. On local pages (localhost, 127.0.0.1, file) it also types and submits in a throwaway browser context
+to find errors shown too early, errors outside the viewport and lost input. Writing requests and navigations are held
+back; forms that delete, buy or sign out are skipped. Use `--nur-lesen` to only read.
 
 ## Animated mascots and stick figures
 

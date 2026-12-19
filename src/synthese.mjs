@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // LeifUI Synthetische Verschlechterung & Sensibilitätstest (TRAINING-KONZEPT.md, Baustein B).
-//   leifui synthese                  (schneller Offline-Selbsttest aller 8 Eingriffe gegen die Regelschicht)
-//   leifui synthese --url https://…  (injiziert alle 8 Eingriffe per CSS im echten Browser und misst Recall)
+//   leifui synthese                  (schneller Offline-Selbsttest aller 15 Eingriffe gegen die Regelschicht)
+//   leifui synthese --url https://…  (injiziert alle 15 Eingriffe im echten Browser und misst Recall)
 //   leifui synthese --sitzung        (nutzt leifui.json → sitzung für lokale Apps ohne Anmeldung)
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,8 +10,10 @@ import { berichtBasis, browserPfad } from "./orte.mjs";
 import { EINGRIFFE, sensibilitaetAuswerten, syntheseBericht } from "./synthese-regeln.mjs";
 import { bewerten, personasLaden } from "./testpersonen-regeln.mjs";
 import { seiteMessen, gestaltungMessen } from "./testpersonen-browser.mjs";
+import { formulareMessen, formularVerhalten, netzWaechter } from "./formular-browser.mjs";
 import { browserSitzung, sitzungsProfil } from "./browser-sitzung.mjs";
 
+const PROBE_URL = "http://probe.localhost/";
 const SAUBERE_BASIS = {
   url: "https://beispiel.local/",
   vw: 390,
@@ -30,7 +32,7 @@ const SAUBERE_BASIS = {
   gestaltung: { knoepfe: [{ stil: "8|48|16|#111|#fff", text: "Starten" }], schatten: [{ x: 4, y: 4, unschaerfe: 0 }], kanten: [20, 20, 20, 20], farben: [{ farbe: "#111111", flaeche: 4000 }, { farbe: "#2563eb", flaeche: 2000 }], schriften: [16, 22], abstaende: [8, 16, 24], eng: 0, dekoAnimationen: 0 },
 };
 
-/** Offline-Selbsttest: prüft alle 8 synthetischen Eingriffe direkt gegen bewerten(). */
+/** Offline-Selbsttest: prüft alle synthetischen Eingriffe direkt gegen bewerten(). */
 export async function selbsttest() {
   const { personas } = await personasLaden();
   const persona = personas.find((p) => p.id === "jonas-18") || personas[0];
@@ -44,7 +46,7 @@ export async function selbsttest() {
   return sensibilitaetAuswerten(laeufe);
 }
 
-/** Live-Browser-Sensibilitätstest: injiziert jeden der 8 CSS-Eingriffe auf einer echten Playwright-Seite. */
+/** Live-Browser-Sensibilitätstest: injiziert jeden Eingriff auf einer echten Playwright-Seite. */
 export async function browserSynthese(page, { schwelle = 0.8 } = {}) {
   const { personas } = await personasLaden();
   const persona = personas.find((p) => p.id === "jonas-18") || personas[0];
@@ -52,20 +54,34 @@ export async function browserSynthese(page, { schwelle = 0.8 } = {}) {
   const messen = async () => {
     const basis = await page.evaluate(seiteMessen);
     const gestaltung = await page.evaluate(gestaltungMessen);
-    return bewerten({ ...basis, gestaltung }, persona, geraet, { vorbilder: null }).befunde.map((b) => b.art);
+    const formulare = await page.evaluate(formulareMessen);
+    return bewerten({ ...basis, gestaltung, formulare }, persona, geraet, { vorbilder: null }).befunde.map((b) => b.art);
   };
   const vorher = await messen();
   const laeufe = [];
   for (const e of EINGRIFFE) {
-    await page.evaluate((css) => {
-      const s = document.createElement("style");
+    if (e.seite) {
+      // Verhalten wird auf einer eigenen Probeseite ausgelöst, nie im Formular der geprüften App.
+      const oeffnen = async () => {
+        const k = await page.context().browser().newContext({ viewport: { width: 390, height: 844 } }), waechter = await netzWaechter(k);
+        await k.route(PROBE_URL, (r) => (waechter.an ? r.fallback() : r.fulfill({ contentType: "text/html; charset=utf-8", body: e.seite })));
+        const p = await k.newPage(); await p.goto(PROBE_URL);
+        return { page: p, waechter, schliessen: () => k.close() };
+      };
+      const formularVerhaltenErgebnis = await formularVerhalten(oeffnen, PROBE_URL, { hoechstens: 1 });
+      const gefunden = bewerten({ ...SAUBERE_BASIS, formulare: { felder: [], gruppen: [] }, formularVerhalten: formularVerhaltenErgebnis }, persona, geraet, { vorbilder: null }).befunde.map((b) => b.art);
+      laeufe.push({ id: e.id, titel: e.titel, erwartet: e.erwarteteBefunde, gefunden, vorher: [] });
+      continue;
+    }
+    await page.evaluate(({ css, html }) => {
+      const s = document.createElement(css ? "style" : "div");
       s.setAttribute("data-leifui-synthese", "1");
-      s.textContent = css;
-      document.head.append(s);
-    }, e.css);
+      if (css) s.textContent = css; else { s.innerHTML = html; s.style.cssText = "position:relative;z-index:2147483647;background:#fff;color:#111;padding:24px"; }
+      (css ? document.head : document.querySelector("dialog[open]") || document.body).append(s);
+    }, { css: e.css || "", html: e.html || "" });
     await page.waitForTimeout(80);
     const gefunden = await messen();
-    await page.evaluate(() => document.querySelectorAll("style[data-leifui-synthese]").forEach((s) => s.remove()));
+    await page.evaluate(() => document.querySelectorAll("[data-leifui-synthese]").forEach((s) => s.remove()));
     laeufe.push({ id: e.id, titel: e.titel, erwartet: e.erwarteteBefunde, gefunden, vorher });
   }
   return sensibilitaetAuswerten(laeufe, { schwelle });
@@ -76,7 +92,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const json = process.argv.includes("--json");
   const url = arg("url", null);
   const sitzung = process.argv.includes("--sitzung");
-  let aus, quelle = "Offline-Regelprüfung (8 Eingriffe)";
+  let aus, quelle = `Offline-Regelprüfung (${EINGRIFFE.length} Eingriffe)`;
   if (url || sitzung) {
     let page, schliessen = async () => {};
     if (sitzung) {

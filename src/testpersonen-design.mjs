@@ -369,7 +369,7 @@ function schattenZahlen(text) {
  * - Hinweis: Modell oder Geschmack, nur als Anlass zum Hinsehen.
  */
 export const SICHERHEIT_ARTEN = {
-  sicher: ["token-farbe", "token-radius", "token-schrift", "token-schatten", "kontrast", "ueberlauf", "ohne-namen", "zielgroesse", "schrift", "ladezeit", "keine-handyansicht", "ueberdeckung", "zu-eng", "schatten-richtung", "schriftarten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "nur-symbol"],
+  sicher: ["token-farbe", "token-radius", "token-schrift", "token-schatten", "kontrast", "ueberlauf", "ohne-namen", "zielgroesse", "schrift", "ladezeit", "keine-handyansicht", "ueberdeckung", "zu-eng", "schatten-richtung", "schriftarten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "nur-symbol", "feld-tastatur", "feld-autofill", "eingabe-verloren", "fehler-ungesehen"],
   hinweis: ["farblos", "zu-bunt", "leer", "unruhe", "unausgewogen", "unordnung", "deko-animation", "geduld", "aufgabe-langsam", "hauptaktion-untergeht"],
 };
 export const SICHERHEIT_ZEICHEN = { sicher: "●", wahrscheinlich: "◐", hinweis: "○" };

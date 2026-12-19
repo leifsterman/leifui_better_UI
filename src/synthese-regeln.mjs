@@ -1,8 +1,17 @@
 // LeifUI Baustein B – Synthetische Verschlechterung & Sensibilitätstest (TRAINING-KONZEPT.md):
-// Reine Logik: 8 bekannte Design-/Bedienfehler (als DOM/CSS-Eingriff für Playwright UND als
+// Reine Logik: 15 bekannte Design-/Bedienfehler (als DOM/CSS-Eingriff für Playwright UND als
 // Messungs-Eingriff für schnelle Offline-Prüfungen) + Sensibilitäts-Auswertung (Recall ≥ 80 %).
 
-/** Die 8 definierten synthetischen Eingriffe aus TRAINING-KONZEPT.md (Baustein B). */
+const feld = (o) => ({ selektor: "#f", tag: "input", type: "text", name: "", id: "f", inputmode: "", autocomplete: "", placeholder: "", label: "", ariaLabel: "", textNebenan: "", gruppe: 0, box: { x: 20, y: 200, w: 300, h: 44 }, ...o });
+const mitFeldern = (...felder) => (m) => ({ ...m, formulare: { gruppen: [{ titel: "Konto", abschicken: "Weiter" }], felder: felder.map(feld) } });
+const mitVerhalten = (v) => (m) => ({ ...mitFeldern({ type: "email", label: "E-Mail", autocomplete: "email" })(m), formularVerhalten: { formulare: [{ selektor: "#probe", name: "Weiter", box: { x: 0, y: 0, w: 300, h: 300 }, ...v }], blockiert: 0 } });
+/** Seite für Verhaltensfehler: Formular mit E-Mail und Name; `bei` sind die Ereignisse als Quelltext. */
+const verhaltensSeite = (bei) => `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><form id="probe" novalidate><p id="m" role="alert"></p><label>E-Mail <input id="mail" type="email" autocomplete="email"></label><label>Name <input id="name" autocomplete="name"></label><div id="platz"></div><button>Weiter</button></form><script>const f=document.getElementById("probe"),m=document.getElementById("m"),mail=document.getElementById("mail"),schlecht=()=>!/@.+[.]/.test(mail.value),fehler=()=>{m.textContent="Bitte E-Mail prüfen."};${bei}</script></html>`;
+
+/**
+ * Die definierten synthetischen Eingriffe: die ersten 8 aus TRAINING-KONZEPT.md (Baustein B), danach 7 Formularfehler.
+ * Im Browser wirkt ein Eingriff über css (ganze Seite), html (eingesetztes Feld) oder seite (eigene Probeseite für Verhalten).
+ */
 export const EINGRIFFE = [
   {
     id: "kontrast-senken",
@@ -107,6 +116,55 @@ export const EINGRIFFE = [
         eng: 5,
       },
     }),
+  },
+  {
+    id: "tastatur-falsch",
+    titel: "Telefonfeld öffnet die Buchstabentastatur",
+    erwarteteBefunde: ["feld-tastatur"],
+    html: '<form><label>Telefonnummer <input type="text" autocomplete="tel"></label></form>',
+    messungEingriff: mitFeldern({ label: "Telefonnummer", autocomplete: "tel" }),
+  },
+  {
+    id: "autofill-fehlt",
+    titel: "E-Mail-Feld ohne autocomplete",
+    erwarteteBefunde: ["feld-autofill"],
+    html: '<form><label>E-Mail <input type="email"></label></form>',
+    messungEingriff: mitFeldern({ label: "E-Mail", type: "email" }),
+  },
+  {
+    id: "nur-platzhalter",
+    titel: "Felder nur mit Platzhalter beschriftet",
+    erwarteteBefunde: ["nur-platzhalter"],
+    html: '<form><div style="padding:40px 0"><input placeholder="Thema"></div><div style="padding:40px 0"><input placeholder="Notiz"></div></form>',
+    messungEingriff: mitFeldern({ placeholder: "Thema" }, { placeholder: "Notiz" }),
+  },
+  {
+    id: "haekchen-ohne-label",
+    titel: "Text neben dem Häkchen ist nicht verbunden",
+    erwarteteBefunde: ["haekchen-ohne-label"],
+    html: '<form><input type="checkbox"> <span style="cursor:default">Newsletter erhalten</span></form>',
+    messungEingriff: mitFeldern({ type: "checkbox", textNebenan: "Newsletter erhalten" }),
+  },
+  {
+    id: "fehler-zu-frueh",
+    titel: "Fehlermeldung nach dem ersten Zeichen",
+    erwarteteBefunde: ["fehler-zu-frueh"],
+    seite: verhaltensSeite("mail.oninput=()=>{schlecht()?fehler():m.textContent=''};f.onsubmit=(e)=>{e.preventDefault();if(schlecht()){fehler();mail.focus()}}"),
+    messungEingriff: mitVerhalten({ zuFrueh: { feld: "E-Mail", selektor: "#mail", meldung: "Bitte E-Mail prüfen." } }),
+  },
+  {
+    id: "fehler-ungesehen",
+    titel: "Fehlermeldung oberhalb des sichtbaren Bereichs",
+    erwarteteBefunde: ["fehler-ungesehen"],
+    seite: verhaltensSeite("document.getElementById('platz').style.height='1600px';f.onsubmit=(e)=>{e.preventDefault();if(schlecht())fehler()}"),
+    messungEingriff: mitVerhalten({ ungesehen: { meldung: "Bitte E-Mail prüfen.", richtung: "oberhalb" } }),
+  },
+  {
+    id: "eingabe-verloren",
+    titel: "Formular leert sich nach einem Fehler",
+    erwarteteBefunde: ["eingabe-verloren"],
+    seite: verhaltensSeite("f.onsubmit=(e)=>{e.preventDefault();if(schlecht()){f.reset();fehler();mail.focus()}}"),
+    messungEingriff: mitVerhalten({ verloren: ["Name"] }),
   },
 ];
 

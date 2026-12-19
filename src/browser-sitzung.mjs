@@ -30,29 +30,34 @@ export async function browserSitzung(o, wurzel = projektWurzel()) {
     kind = spawn(exe === "node" ? process.execPath : exe, args, { cwd: wurzel, env: { ...process.env, ...(o.server.env || {}) }, stdio: "ignore", windowsHide: true });
     if (!(await warteAuf(o.server.bereit))) { kind.kill(); throw new Error(`Server aus dem Profil antwortet nicht: ${o.server.bereit}`); }
   }
-  let browser = null;
+  let browser = null, context = null;
+  const zu = () => (o.browser ? context?.close() : browser?.close())?.catch(() => {});
   try {
-    browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+    // o.browser: laufenden Browser mitbenutzen (nur neuer Kontext); dann wird am Ende auch nur der Kontext geschlossen.
+    browser = o.browser || await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
     const mobil = o.geraet !== "desktop";
     const authDatei = o.auth ? path.resolve(wurzel, o.auth) : null;
     const ctxOpt = {
       ...(mobil ? { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, locale: "de-DE", timezoneId: "Europe/Berlin" } : { viewport: { width: 1280, height: 800 }, locale: "de-DE" }),
       ...(authDatei && existsSync(authDatei) ? { storageState: authDatei } : {}),
     };
-    const context = await browser.newContext(ctxOpt);
+    // Service Worker würden Anfragen am Netzwächter vorbei stellen.
+    context = await browser.newContext(o.vorbereiten ? { ...ctxOpt, serviceWorkers: "block" } : ctxOpt);
     if (o.netzSperre) {
       await context.routeWebSocket("**", (s) => s.close());
       await context.route(/https?:\/\//, (r) => (["127.0.0.1", "localhost"].includes(new URL(r.request().url()).hostname) ? r.continue() : r.abort()));
     }
+    // Nach der Netzsperre: Playwright fragt die zuletzt angemeldete Regel zuerst, ein Netzwächter muss vor ihr entscheiden.
+    if (o.vorbereiten) await o.vorbereiten(context);
     const page = await context.newPage();
     if (o.init) await page.addInitScript({ content: await readFile(path.resolve(wurzel, o.init), "utf8") });
     if (o.speicher) await page.addInitScript((kv) => { try { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); } catch {} }, o.speicher);
     await page.goto(o.url, { waitUntil: "load", timeout: 30000 });
     if (o.warten) await page.locator(o.warten).first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(600);
-    return { page, schliessen: async () => { await browser.close().catch(() => {}); try { kind?.kill(); } catch {} } };
+    return { page, schliessen: async () => { await zu(); try { kind?.kill(); } catch {} } };
   } catch (e) {
-    await browser?.close().catch(() => {});
+    await zu();
     try { kind?.kill(); } catch {}
     throw e;
   }

@@ -7,6 +7,9 @@ import { ausLaufLernen, standNormalisieren, urteilen } from "./ausrichtung-lerne
 export const lernDatei = (wurzel = projektWurzel()) => path.join(wurzel, ".leifui", "lernen", "ausrichtung.json");
 const LOKAL = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost|.+\.test|.+\.local)$/i;
 
+/** Eigene Entwicklungsadresse: lokaler Host oder Datei. */
+export const istLokal = (url) => { try { const u = new URL(url); return u.protocol === "file:" || LOKAL.test(u.hostname); } catch { return false; } };
+
 /** Seitenname ohne Host, Abfrage und Nummern: /termin/4711?x=1 → /termin/:n. Bei Dateien nur der Dateiname. */
 export function seitenName(url) {
   try {
@@ -21,7 +24,7 @@ export async function lernbar(url, wurzel = projektWurzel()) {
   const p = await readFile(path.join(wurzel, "leifui.json"), "utf8").then(JSON.parse).catch(() => ({}));
   if (p?.schalter?.lernen === false) return false;
   let u; try { u = new URL(url); } catch { return false; }
-  if (u.protocol === "file:" || LOKAL.test(u.hostname)) return true;
+  if (istLokal(url)) return true;
   return [p?.sitzung?.url, ...(Array.isArray(p?.seiten) ? p.seiten : [])].some((x) => { try { return new URL(x).host === u.host; } catch { return false; } });
 }
 

@@ -9,6 +9,7 @@
 import { hexZuLab, bunteFarben, sicherheitVonArt, SICHERHEIT_ZEICHEN, stilErkennen, schattenLogik, tokenAbgleich, TOKEN_ARTEN, TOKEN_MINDEST } from "./testpersonen-design.mjs";
 import { apcaPruefen } from "./apca-regeln.mjs";
 import { ausrichtungPruefen, ausrichtungsBefunde } from "./ausrichtung-regeln.mjs";
+import { formularPruefen } from "./formular-regeln.mjs";
 export { hexZuLab, bunteFarben };
 import { readFile } from "node:fs/promises";
 import { vorbildAbgleich, normVergleich } from "./leifui-vorbilder-regeln.mjs";
@@ -425,6 +426,7 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
 
   // Gestaltung über die ganze Seite: Einheitlichkeit (Knöpfe, Schatten, Farben, Schrift) und Ordnung (Kanten, Abstände, Weißraum).
   gestaltungBefunde(messung.gestaltung, messung.weissraum, neu, artikel, messung);
+  if (messung.formulare) for (const b of formularPruefen(messung.formulare, { touch: daumen, verhalten: messung.formularVerhalten }).befunde) neu(b.schwere, b.art, b.text, { quelle: b.quelle, beispiele: b.beispiele, boxen: b.boxen });
   barriereBefunde(messung.axe, befunde, neu);
 
   // Erster Eindruck (lindgaard2006: Urteil in 50 ms) mit dem Wahrnehmungsmodell (reinecke2013)
@@ -536,6 +538,13 @@ const SICHT = {
   "animation-langsam": () => "Das Menü schiebt sich so langsam rein, ich warte.",
   "animation-layout": () => "Das Öffnen ruckelt auf meinem Handy.",
   "bewegung-trotz-reduziert": () => "Ich habe Bewegung ausgeschaltet, trotzdem fliegt alles herum.",
+  "feld-tastatur": () => "Ich muss erst die Tastatur umschalten, bevor ich meine Nummer oder E-Mail tippen kann.",
+  "feld-autofill": () => "Mein Handy kennt meine Daten doch, warum muss ich alles selbst tippen?",
+  "nur-platzhalter": () => "Jetzt habe ich angefangen zu tippen und weiß nicht mehr, was hier rein sollte.",
+  "haekchen-ohne-label": () => "Ich tippe auf den Text, aber das Häkchen geht nicht an.",
+  "fehler-zu-frueh": () => "Ich bin doch noch gar nicht fertig mit Tippen, und es meckert schon.",
+  "fehler-ungesehen": () => "Ich drücke auf den Knopf und nichts passiert. Dass oben etwas Rotes steht, sehe ich nicht.",
+  "eingabe-verloren": () => "Alles weg! Das tippe ich nicht noch mal.",
   "eingabe-verdeckt": () => "Ich tippe und sehe nicht, was ich schreibe – die Tastatur ist drüber.",
   "leiste-ueber-tastatur": () => "Mit Tastatur bleibt kaum Platz, die Leiste unten klebt über der Tastatur.",
   "abschicken-versteckt": () => "Wo ist jetzt der Knopf zum Weiter? Erst Tastatur zu machen …",
@@ -617,6 +626,13 @@ const VORSCHLAG = {
   "animation-langsam": "Bedienübergänge 150–300 ms, nie über 500 ms; Schließen etwas schneller als Öffnen.",
   "animation-layout": "Nur transform und opacity animieren (z. B. translateX statt left/width).",
   "bewegung-trotz-reduziert": "@media (prefers-reduced-motion: reduce) { Bewegungen durch Einblenden ersetzen oder abschalten }",
+  "feld-tastatur": "Passenden Typ setzen: type=\"email\", type=\"tel\", type=\"url\" oder inputmode=\"numeric\" (PLZ, Codes).",
+  "feld-autofill": "autocomplete mit dem passenden Wert setzen (email, tel, name, postal-code, current-password, new-password, one-time-code).",
+  "nur-platzhalter": "Sichtbare Beschriftung über das Feld setzen (label for); der Platzhalter bleibt höchstens als Beispiel.",
+  "haekchen-ohne-label": "Text und Häkchen mit <label> verbinden, damit auch ein Tipp auf den Text schaltet.",
+  "fehler-zu-frueh": "Erst prüfen, wenn das Feld verlassen wird; einen gezeigten Fehler beim Korrigieren sofort entfernen.",
+  "fehler-ungesehen": "Nach dem Abschicken das erste fehlerhafte Feld fokussieren und den Fehler direkt am Feld zeigen.",
+  "eingabe-verloren": "Alle Eingaben bei einem Fehler behalten; nur nach Erfolg leeren.",
   "eingabe-verdeckt": "Eingabefeld beim Fokus in den sichtbaren Bereich holen (scrollIntoView, scroll-padding) und feste Elemente bei offener Tastatur ausblenden.",
   "leiste-ueber-tastatur": "Feste untere Leisten bei offener Tastatur ausblenden (visualViewport-Höhe beobachten oder interactive-widget=overlays-content).",
   "abschicken-versteckt": "Abschicken-Knopf direkt unter das letzte Feld oder Eingabetaste (enterkeyhint=\"send\") nutzen.",
@@ -869,11 +885,11 @@ export function seitenVergleich(laeufe) {
 // ── Fünf Bereiche mit Ampel statt einer Gesamtnote ───────────────────────
 export const BEREICHE = {
   wahrnehmen: ["ladezeit", "keine-handyansicht", "ueberlauf", "ueberdeckung", "schrift", "kontrast", "farblos", "zu-bunt", "leer", "unruhe"],
-  verstehen: ["lesbarkeit", "lesbarkeit-flesch", "fachwoerter", "abkuerzungen", "ohne-namen", "nur-symbol", "geduld", "zu-viele-hervorhebungen", "keine-hauptaktion", "hauptaktion-untergeht"],
-  bedienen: ["zielgroesse", "daumenzone", "auswahl"],
+  verstehen: ["lesbarkeit", "lesbarkeit-flesch", "fachwoerter", "abkuerzungen", "ohne-namen", "nur-symbol", "geduld", "zu-viele-hervorhebungen", "keine-hauptaktion", "hauptaktion-untergeht", "nur-platzhalter"],
+  bedienen: ["zielgroesse", "daumenzone", "auswahl", "feld-tastatur", "feld-autofill", "haekchen-ohne-label"],
   finden: ["aufgabe-verloren", "aufgabe-umweg", "aufgabe-langsam"],
   gewohnheit: ["gewohnheit-navigation", "gewohnheit-konto-zuerst", "gewohnheit-hilfe", "gewohnheit-suche", "versteckte-navigation"],
-  momente: ["fokus-reihenfolge", "menue-oeffnet-nicht", "menue-ohne-zustand", "menue-escape", "menue-ohne-schliessen", "hintergrund-scrollt", "animation-langsam", "animation-layout", "bewegung-trotz-reduziert", "eingabe-verdeckt", "leiste-ueber-tastatur", "abschicken-versteckt", "springt-nach-tastatur", "fokus-unsichtbar", "kein-druckfeedback", "druck-schattenlogik", "hover-schattenlogik"],
+  momente: ["fokus-reihenfolge", "menue-oeffnet-nicht", "menue-ohne-zustand", "menue-escape", "menue-ohne-schliessen", "hintergrund-scrollt", "animation-langsam", "animation-layout", "bewegung-trotz-reduziert", "eingabe-verdeckt", "leiste-ueber-tastatur", "abschicken-versteckt", "springt-nach-tastatur", "fokus-unsichtbar", "kein-druckfeedback", "druck-schattenlogik", "hover-schattenlogik", "fehler-zu-frueh", "fehler-ungesehen", "eingabe-verloren"],
   gestaltung: ["token-farbe", "token-radius", "token-schrift", "token-abstand", "token-schatten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "schatten-richtung", "schatten-uneinheitlich", "ausrichtung", "symbol-mitte", "text-mitte", "reihe-mitte", "abstand-ungleich", "groesse-fast-gleich", "polster-ungleich", "achse-verfehlt", "feldkante-versetzt", "block-mitte", "text-zentriert-lang", "zu-viele-farben", "schriftgroessen", "schriftarten", "abstaende", "zu-eng", "wenig-weissraum", "deko-animation", "unausgewogen", "viele-fluchtlinien", "unordnung", "schatten-stilbruch", "hoehen-logik", "schatten-laenge", "schatten-farbe", "rand-staerke"],
 };
 export const bereichVonArt = (art) => (String(art).startsWith("barriere-") ? "bedienen" : Object.keys(BEREICHE).find((b) => BEREICHE[b].includes(art)) || "wahrnehmen");

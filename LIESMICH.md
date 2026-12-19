@@ -152,7 +152,8 @@ leifui erkunden --url https://…    # App durchklicken, Inkonsistenzen, replay.
 leifui varianten ./entwuerfe       # 3-Achsen-Bewertung (Ruhe, Hierarchie, Charakter), --schweizer, --anbieter auto
 leifui ausrichtung --url …         # Mitten, Kanten, Raster messen, Korrekturen ausprobieren, mitlernen
 leifui ziele                       # Designziel-Profile (ultra-minimal, adhs-fokus, fokus-verspielt, neobrutalismus …)
-leifui synthese [--url …|--sitzung]# Sensibilitätstest: 8 eingebaute Fehler müssen gefunden werden
+leifui formular --url …            # Eingabefelder: Tastatur, Autofill, Beschriftung, Verhalten bei Fehlern
+leifui synthese [--url …|--sitzung]# Sensibilitätstest: 15 eingebaute Fehler müssen gefunden werden
 leifui kalibrieren                 # Simulation mit echten Beobachtungen abgleichen
 leifui diff vorher.json nachher.json # Semantischer Layout-Diff (verschwunden, abgeschnitten, überlappt)
 leifui stelle --url … --x 50 --y 80  # Punkt im Bild → Element, Selektor, Stil
@@ -160,7 +161,7 @@ leifui windows --liste | --titel "…" # native Windows-Programme (UI Automation
 leifui init [--mcp --gitignore] · anmelden · datenschutz · doctor · update · --version
 ```
 
-Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`).
+Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`).
 
 ## Läuft etwas nicht? `leifui doctor`
 
@@ -302,6 +303,25 @@ leifui ausrichtung --passt <kennung>      # auch --stimmt, --vergessen
 
 Abschalten: `--ohne-lernen` oder `"schalter": { "lernen": false }` in `leifui.json`.
 Die Schwellen und Startwerte sind eigene Annahmen, keine Norm.
+
+## Formulare
+
+```powershell
+leifui formular --url http://localhost:5173 --geraet handy     # --nur-lesen: nichts tippen
+```
+
+- **Felder:** passende Handytastatur, Autofill, Platzhalter als einzige Beschriftung, Text neben dem Häkchen ohne
+  Wirkung. Jeder Befund nennt das fertige Attribut, z. B. `autocomplete="email"`.
+- **Verhalten:** Meldet das Formular schon nach dem ersten Zeichen einen Fehler? Ist die Meldung nach dem
+  Abschicken zu sehen? Gehen dabei Eingaben verloren?
+- **Sicherheit:** Getippt und abgeschickt wird nur auf lokalen Seiten (localhost, 127.0.0.1, Datei), in einem
+  eigenen Browser-Kontext. Ändernde Anfragen und Seitenwechsel werden dabei zurückgehalten, Formulare mit Löschen,
+  Kaufen oder Abmelden übersprungen. Lokal im Browser gespeicherte Daten verschwinden mit dem Kontext.
+- **Bewusst still:** Daten anderer Menschen („Freunde einladen“), Suchfelder, einzelne Felder mit Knopf, Häkchen in
+  Listen. Der Grund steht im Bericht.
+
+Läuft auch in `leifui pruefen` mit (abschaltbar mit `--ohne-formulare`). Geprüft werden höchstens drei sichtbare
+`<form>`-Elemente der geöffneten Ansicht; Felder in geschlossenen Dialogen sieht LeifUI nicht.
 
 ## Maskottchen und Strichfiguren prüfen
 

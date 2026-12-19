@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { SRC, PAKET } from "./orte.mjs";
 /** Diese Dateien bestimmen die Messung; ändert sich eine, ist der Cache ungültig. */
-export const MESS_DATEIEN = ["testpersonen-browser.mjs", "testpersonen-momente.mjs", "testpersonen-design.mjs", "testpersonen-regeln.mjs", "ausrichtung-messen.mjs", "ausrichtung-regeln.mjs", "../daten/personas.json"];
+export const MESS_DATEIEN = ["testpersonen-browser.mjs", "testpersonen-momente.mjs", "testpersonen-design.mjs", "testpersonen-regeln.mjs", "ausrichtung-messen.mjs", "ausrichtung-regeln.mjs", "formular-browser.mjs", "formular-regeln.mjs", "../daten/personas.json"];
 
 export const sha1 = (text) => createHash("sha1").update(text).digest("hex");
 

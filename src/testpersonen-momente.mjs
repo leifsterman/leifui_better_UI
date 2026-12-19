@@ -9,7 +9,7 @@
 // - Fokus mit der Tab-Taste: ist der Fokus sichtbar (WCAG 2.4.7).
 // - Drücken und Darüberfahren der Hauptaktion: gibt es Rückmeldung, und folgt sie der Schattenlogik
 //   (im Neo-Brutalismus sinkt ein gedrückter Knopf um genau den Schattenversatz ein).
-// Sicherheit: Es wird nichts eingegeben und nichts ausgelöst. Beim Drücken wird die Maus vor dem
+// Sicherheit: Hier wird nichts eingegeben und nichts ausgelöst (Formulare: formular-browser.mjs, nur lokal hinter Netzwächter). Beim Drücken wird die Maus vor dem
 // Loslassen weggezogen, damit kein Klick entsteht; gefährliche Knöpfe (Kaufen, Löschen …) werden übersprungen.
 import { MENUE, GEFAEHRLICH } from "./testpersonen-regeln.mjs";
 import { ruhigWarten } from "./testpersonen-browser.mjs";
