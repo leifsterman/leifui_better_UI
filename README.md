@@ -71,6 +71,7 @@ test("add a task", async ({ browser }) => {
 | `leifui pruefen --url <url>` | Rule layer and personas (perception, comprehension, motor/thumb, findability, conventions, moments, WCAG 2.2) |
 | `leifui erkunden --url <url>` | Crawl screens safely, navigation graph, ARIA snapshots, empty/error states, `replay.html` |
 | `leifui varianten <dir>` | 3-axis variant comparison (**Ruhe / Hierarchie / Charakter**), Swiss tournament, `--anbieter auto` |
+| `leifui ausrichtung --url <url>` | Optical centering, shared edges, spacing and grid: draws guide lines, tries each fix in the browser, learns per project |
 | `leifui ziele` | List or blend goal profiles (`ultra-minimal`, `adhs-fokus`, `fokus-verspielt`, `neobrutalismus`, …) |
 | `leifui konzept <file>` / `leifui soll <file>` | Iterative spec audit and live measurement against numeric targets |
 | `leifui synthese` | Sensitivity gate: 8 injected UI defects must be found |
@@ -98,7 +99,7 @@ leifui ui --offen
 
 ## MCP for AI coding agents
 
-`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`.
+`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`.
 
 ```bash
 claude mcp add leifui -- node /path/to/leifui/src/leifui-mcp.mjs
@@ -134,6 +135,15 @@ test("Persona finds search and meets contrast", async ({ page }) => {
 ```
 
 ---
+
+## Alignment, centering and grid
+
+`leifui ausrichtung` measures the visible shape (arrow, ×, label glyphs) instead of its box, decides per area
+which guide makes sense (centre axis for forms, left edge for long text, lists and tables) and keeps only fixes
+that verifiably work without shifting anything else. In Studio: button "Hilfslinien" or key `L`, then
+"Ausrichten" or "Passt so" (intended). It learns from fixed, ignored and confirmed spots on your own pages;
+ids and numbers stay in `.leifui/lernen/ausrichtung.json`. Opt out with `--ohne-lernen` or
+`"schalter": { "lernen": false }`. Thresholds are LeifUI heuristics, not a standard.
 
 ## Animated mascots and stick figures
 

@@ -73,6 +73,10 @@ export function auftragBauen(name, p = {}) {
       if (!p.url || !adresseOk(p.url)) throw new Error("Adresse muss mit http(s):// beginnen.");
       return { skript: "anmelden.mjs", argumente: ["--url", p.url, ...auth()] };
     }
+    case "ausrichtung": {
+      if (p.paket) throw new Error("Ausrichtung braucht eine Adresse oder die Sitzung, kein App-Paket.");
+      return { skript: "ausrichtung.mjs", argumente: [...ziel(), ...auth(), ...geraet(["handy", "desktop"]), "--json"] };
+    }
     case "synthese": {
       if (p.sitzung) return { skript: "synthese.mjs", argumente: ["--sitzung"] };
       if (p.url) { if (!adresseOk(p.url)) throw new Error("Adresse muss mit http(s):// beginnen."); return { skript: "synthese.mjs", argumente: ["--url", p.url] }; }

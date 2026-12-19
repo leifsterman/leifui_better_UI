@@ -1,7 +1,7 @@
 // LeifUI Baustein H4 – Gewählte Variante gezielt vertiefen & als Sperrklinken-UI-Test einfrieren (reine Logik).
 
 /** Erzeugt einen konkreten Markdown-Vertiefungsauftrag aus Varianten-Rennen, Stelle und Hinweisen. */
-export function vertiefenAuftrag({ variante, ziel = "klar verständlich und einfach zu bedienen", zielprofil = null, hinweise = [], stelle = null, bild = null, url = null } = {}) {
+export function vertiefenAuftrag({ variante, ziel = "klar verständlich und einfach zu bedienen", zielprofil = null, hinweise = [], stelle = null, bild = null, url = null, raster = "" } = {}) {
   const name = String(variante || "").trim() || "(unbenannte Variante)";
   const z = [
     "# Vertiefungs-Auftrag (LeifUI H4)",
@@ -26,6 +26,7 @@ export function vertiefenAuftrag({ variante, ziel = "klar verständlich und einf
   } else {
     for (const h of hinweise) z.push(`- **${h.stelle || "Allgemein"}:** ${h.problem} → **Ziel:** ${h.vorschlag}`);
   }
+  if (raster) z.push("", "## Ausrichtung und Raster", raster);
   z.push(
     "",
     "## Ablauf",

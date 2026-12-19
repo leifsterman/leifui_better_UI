@@ -28,6 +28,9 @@ import { tokensAusDatei } from "./testpersonen-design.mjs";
 import { cacheBereich, werkzeugStand, sha1 } from "./testpersonen-cache.mjs";
 import { profilZuArgumenten } from "./testpersonen-profil.mjs";
 import { profilLaden, empfehlungenBerechnen } from "./leifui-profil.mjs";
+import { ausrichtungPruefen, ausrichtungsKorrekturen } from "./ausrichtung-regeln.mjs";
+import { lernZeile } from "./ausrichtung-lernen-regeln.mjs";
+import { lernen, lernbar, seitenName, standLaden } from "./ausrichtung-lernen.mjs";
 import { empfehlungenMd } from "./testpersonen-empfehlungen.mjs";
 import { baselineErstellen, baselineVergleichen, blockierendeBefunde } from "./testpersonen-baseline.mjs";
 import { momenteMessen, vorherNachher, MOMENT_TITEL } from "./testpersonen-momente.mjs";
@@ -127,6 +130,8 @@ waechter.beobachten(browser);
 const AUFTRAG_LIMIT_MS = Math.max(0, Number(arg("auftrag-limit", 120)) || 0) * 1000;
 let abgebrochen = false;
 const laeufe = [];
+// Gelerntes zur Ausrichtung gilt ab dem nächsten Lauf; je Seite und Breite wird einmal gelernt.
+const ausrichtungStand = await standLaden(), ausrichtungen = new Map();
 await mkdir(ausgabe, { recursive: true });
 const eindruecke = new Map();
 const anzeigeVon = (url) => url.replace(/^http:\/\/127\.0\.0\.1:\d+/, "lokal ");
@@ -223,7 +228,10 @@ async function laufen(persona, geraet, url) {
     messung.aufgaben = ausCache?.aufgaben || await gemessen("aufgaben", () => Promise.all(aufgaben.map(async (a) => { const p = await kontext.newPage(); try { return await aufgabeSimulieren(p, url, a, persona, geraet); } finally { await p.close(); } })));
 
     const anzeige = anzeigeVon(url);
+    Object.assign(messung, { ausrichtungStand, ausrichtungSeite: seitenName(url) });
     const ergebnis = bewerten(messung, persona, geraet);
+    const ausgerichtet = messung.gestaltung?.ausrichtung ? ausrichtungPruefen(messung.gestaltung.ausrichtung, { stand: ausrichtungStand, seite: seitenName(url) }) : null;
+    if (ausgerichtet) ausrichtungen.set(`${ausgerichtet.seite}|${ausgerichtet.geraet}`, { url, ergebnis: ausgerichtet, messung: messung.gestaltung.ausrichtung });
     // Konkrete Korrekturen und markierte Bilder (Befunde nummeriert, Wärmebild mit Blickverlauf).
     // Auswertung (Stellen, Korrekturen, Bilder) hängt nur von Messung und Persona ab → mit den Aufgaben gecacht.
     let aus;
@@ -245,7 +253,7 @@ async function laufen(persona, geraet, url) {
     // Textauszug für die KI-Stufe: was die Person auf dem ersten Bildschirm liest.
     const textAuszug = messung.text.slice(0, 2500);
     console.log(`${ampelZeile(ergebnis.bereiche)}  ${persona.id.padEnd(9)} ${geraet.id.padEnd(8)} ${anzeige}  (${ergebnis.befunde.length} Befunde, Orientierung ${ergebnis.zeiten.orientierung} s, Aufgaben: ${messung.aufgaben.map((a) => `${a.aufgabe} → ${a.ergebnis}`).join("; ")})`);
-    return { url: anzeige, titel: messung.titel, persona: persona.id, geraet: geraet.id, aesthetik: messung.aesthetik, weissraum: messung.weissraum, signatur: gestaltungSignatur(messung.gestaltung), design: messung.design, momente: messung.momente, kennzahlen: kennzahlenAus(messung), korrekturen: aus.korrekturen, bilder, aufgaben: messung.aufgaben, bild, textAuszug, ergebnis };
+    return { url: anzeige, titel: messung.titel, persona: persona.id, geraet: geraet.id, aesthetik: messung.aesthetik, weissraum: messung.weissraum, signatur: gestaltungSignatur(messung.gestaltung), design: messung.design, momente: messung.momente, kennzahlen: kennzahlenAus(messung), korrekturen: [...aus.korrekturen, ...(ausgerichtet ? ausrichtungsKorrekturen(ausgerichtet) : [])], bilder, aufgaben: messung.aufgaben, bild, textAuszug, ergebnis };
   } finally { await page.close(); }
 }
 
@@ -297,6 +305,11 @@ console.log(`Zeiten: gesamt ${(uhrGesamt / 1000).toFixed(1)} s · ${Object.entri
 
 // --varianten: die Adressen sind Entwürfe derselben Ansicht (Regel 6: viele Entwürfe machen).
 const variantenModus = process.argv.includes("--varianten");
+// Mitlernen: nur an eigenen Seiten, nie an Entwurfsvarianten; abschaltbar mit --ohne-lernen oder schalter.lernen.
+if (!variantenModus && !process.argv.includes("--ohne-lernen")) for (const [wo, a] of ausrichtungen) if (await lernbar(a.url)) {
+  const l = await lernen(a.ergebnis, a.messung).catch(() => null);
+  if (l && (l.behoben || l.neu || l.zurueck)) console.log(`Ausrichtung gelernt (${wo.replace("|", ", ")}): ${lernZeile(l)}`);
+}
 // Einheitlichkeit zwischen Seiten derselben App (nicht bei Varianten: die sollen sich unterscheiden).
 if (!variantenModus && seitenVergleich(laeufe)) console.log("Seiten derselben App sehen uneinheitlich aus (Befund „seiten-uneinheitlich“).");
 // Baseline: bekannte Befunde einfrieren (--baseline-schreiben) oder nur Neues melden (--baseline).

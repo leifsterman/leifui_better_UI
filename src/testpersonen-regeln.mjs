@@ -8,6 +8,7 @@
 // sind begründete Startwerte zum Kalibrieren mit echten Tests, keine Messwerte.
 import { hexZuLab, bunteFarben, sicherheitVonArt, SICHERHEIT_ZEICHEN, stilErkennen, schattenLogik, tokenAbgleich, TOKEN_ARTEN, TOKEN_MINDEST } from "./testpersonen-design.mjs";
 import { apcaPruefen } from "./apca-regeln.mjs";
+import { ausrichtungPruefen, ausrichtungsBefunde } from "./ausrichtung-regeln.mjs";
 export { hexZuLab, bunteFarben };
 import { readFile } from "node:fs/promises";
 import { vorbildAbgleich, normVergleich } from "./leifui-vorbilder-regeln.mjs";
@@ -506,6 +507,16 @@ const SICHT = {
   "schatten-richtung": () => "Irgendwas wirkt schief, das Licht kommt mal von hier, mal von da.",
   "schatten-uneinheitlich": () => "Manche Karten schweben, manche kleben – das wirkt unruhig.",
   ausrichtung: () => "Die Sachen stehen fast untereinander, aber nicht ganz – sieht unordentlich aus.",
+  "symbol-mitte": () => "Das Zeichen im Knopf hängt schief drin.",
+  "text-mitte": () => "Die Schrift sitzt nicht mitten im Knopf.",
+  "reihe-mitte": () => "In der Zeile steht eins höher als das andere.",
+  "abstand-ungleich": () => "Die Abstände sind fast gleich, aber eben nur fast.",
+  "groesse-fast-gleich": () => "Die Kästen sind verschieden groß, ohne dass ich weiß, warum.",
+  "polster-ungleich": () => "Auf einer Seite klebt der Inhalt mehr am Rand.",
+  "achse-verfehlt": () => "Das soll wohl in der Mitte stehen, tut es aber nicht ganz.",
+  "feldkante-versetzt": () => "Die Felder zum Ausfüllen stehen nicht genau untereinander.",
+  "block-mitte": () => "Der Kasten steht leicht neben der Mitte.",
+  "text-zentriert-lang": () => "Bei dem mittigen Text suche ich jedes Mal den Zeilenanfang.",
   "zu-viele-farben": () => "So viele Farben, ich weiß nicht, was davon wichtig ist.",
   schriftgroessen: () => "Überall andere Schriftgrößen, ich erkenne nicht, was Überschrift ist.",
   schriftarten: () => "Mehrere Schriften durcheinander, das wirkt zusammengewürfelt.",
@@ -579,6 +590,16 @@ const VORSCHLAG = {
   "schatten-richtung": "Eine Lichtquelle festlegen (üblich: von oben) und alle Schatten nach unten fallen lassen.",
   "schatten-uneinheitlich": "Schatten als feste Stufen definieren (z. B. Karte, Menü, Dialog) und nur diese verwenden.",
   ausrichtung: "Inhalte an gemeinsamen Kanten ausrichten (Raster), knapp versetzte Ränder angleichen.",
+  "symbol-mitte": "Symbol an seiner sichtbaren Form mittig setzen (inline-flex, beide Achsen center, Außenabstand des Symbols 0).",
+  "text-mitte": "Innenabstände des Knopfs links und rechts sowie oben und unten gleich setzen.",
+  "reihe-mitte": "Teile der Reihe auf eine Mittellinie setzen (align-items: center).",
+  "abstand-ungleich": "Lücken über gap am Behälter steuern statt über einzelne Außenabstände.",
+  "groesse-fast-gleich": "Gleichartigen Elementen dieselbe Größe geben oder deutlich unterscheiden.",
+  "polster-ungleich": "Innenabstand links und rechts gleich setzen.",
+  "achse-verfehlt": "Element auf die Mittelachse setzen (margin-inline: auto) oder klar linksbündig stellen.",
+  "feldkante-versetzt": "Felder und Hauptknopf auf dieselbe linke und rechte Kante setzen (Breite 100 %).",
+  "block-mitte": "Block mit margin-inline: auto in die Mitte setzen.",
+  "text-zentriert-lang": "Texte ab vier Zeilen linksbündig setzen; nur kurze Hinweise mittig.",
   "zu-viele-farben": "Auf eine Akzentfarbe plus Neutraltöne und höchstens zwei Signalfarben (Fehler, Erfolg) beschränken.",
   schriftgroessen: "Feste Stufenleiter (z. B. 12, 14, 16, 20, 24, 32 px) und nur diese Größen verwenden.",
   schriftarten: "Eine Schrift für alles, höchstens eine zweite für Überschriften.",
@@ -790,6 +811,8 @@ function gestaltungBefunde(g, weissraum, neu, artikel, messung = {}) {
   if (schStile.size > GESTALTUNG.schattenStile) neu("niedrig", "schatten-uneinheitlich", `${schStile.size} verschiedene Schattenstärken; ein Stufensystem (z. B. 2–3 Höhen) wirkt ruhiger.`, { quelle: "annahme" });
   const fb = fastBuendig(g.kanten || []);
   if (fb.length >= 2) neu(fb.length >= 5 ? "mittel" : "niedrig", "ausrichtung", `${fb.length}-mal stehen Inhalte knapp (1–4 px) neben einer gemeinsamen Kante statt genau bündig.`, { quelle: "wertheimer1923", beispiele: fb.slice(0, 4).map(([a, b]) => `${a} / ${b} px`) });
+  // Mitten, Kanten, Reihen und Raster mit Sinnprüfung je Bereich; Gelerntes (ausrichtungStand) dämpft Absichtliches.
+  if (g.ausrichtung) for (const b of ausrichtungsBefunde(ausrichtungPruefen(g.ausrichtung, { stand: messung.ausrichtungStand, seite: messung.ausrichtungSeite }))) neu(b.schwere, b.art, b.text, { quelle: "wertheimer1923", beispiele: b.beispiele, boxen: b.boxen });
   const bunt = bunteFarben(g.farben || [], null);
   if (bunt.length > GESTALTUNG.bunteFarben) neu(bunt.length > GESTALTUNG.bunteFarben + 3 ? "hoch" : "mittel", "zu-viele-farben", `${bunt.length} verschiedene bunte Farben (ähnliche zusammengefasst); jede zieht Aufmerksamkeit, keine sticht mehr heraus.`, { quelle: "theeuwes1992", beispiele: bunt.slice(0, 8).map((f) => `${f.farbe} (${f.anteil} %)`) });
   const mitTokens = (art) => (g.tokens || []).filter((x) => x.art === art).length >= TOKEN_MINDEST[art];
@@ -851,7 +874,7 @@ export const BEREICHE = {
   finden: ["aufgabe-verloren", "aufgabe-umweg", "aufgabe-langsam"],
   gewohnheit: ["gewohnheit-navigation", "gewohnheit-konto-zuerst", "gewohnheit-hilfe", "gewohnheit-suche", "versteckte-navigation"],
   momente: ["fokus-reihenfolge", "menue-oeffnet-nicht", "menue-ohne-zustand", "menue-escape", "menue-ohne-schliessen", "hintergrund-scrollt", "animation-langsam", "animation-layout", "bewegung-trotz-reduziert", "eingabe-verdeckt", "leiste-ueber-tastatur", "abschicken-versteckt", "springt-nach-tastatur", "fokus-unsichtbar", "kein-druckfeedback", "druck-schattenlogik", "hover-schattenlogik"],
-  gestaltung: ["token-farbe", "token-radius", "token-schrift", "token-abstand", "token-schatten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "schatten-richtung", "schatten-uneinheitlich", "ausrichtung", "zu-viele-farben", "schriftgroessen", "schriftarten", "abstaende", "zu-eng", "wenig-weissraum", "deko-animation", "unausgewogen", "viele-fluchtlinien", "unordnung", "schatten-stilbruch", "hoehen-logik", "schatten-laenge", "schatten-farbe", "rand-staerke"],
+  gestaltung: ["token-farbe", "token-radius", "token-schrift", "token-abstand", "token-schatten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "schatten-richtung", "schatten-uneinheitlich", "ausrichtung", "symbol-mitte", "text-mitte", "reihe-mitte", "abstand-ungleich", "groesse-fast-gleich", "polster-ungleich", "achse-verfehlt", "feldkante-versetzt", "block-mitte", "text-zentriert-lang", "zu-viele-farben", "schriftgroessen", "schriftarten", "abstaende", "zu-eng", "wenig-weissraum", "deko-animation", "unausgewogen", "viele-fluchtlinien", "unordnung", "schatten-stilbruch", "hoehen-logik", "schatten-laenge", "schatten-farbe", "rand-staerke"],
 };
 export const bereichVonArt = (art) => (String(art).startsWith("barriere-") ? "bedienen" : Object.keys(BEREICHE).find((b) => BEREICHE[b].includes(art)) || "wahrnehmen");
 export const AMPEL_ZEICHEN = { gruen: "🟢", gelb: "🟡", rot: "🔴", offen: "⚪" };
@@ -900,7 +923,7 @@ export function suchSchritt(ziele, woerter, { vh = 800, ueberfliegen = UEBERFLIE
 
 // ── Nutzen vor Politur (App Breakdown, Regel 1) ──────────────────────────
 /** Reine Geschmacksbefunde: wichtig erst, wenn die Kernaufgabe klappt. */
-export const POLITUR = ["farblos", "zu-bunt", "leer", "unruhe", "schatten-uneinheitlich", "ausrichtung", "schriftgroessen", "schriftarten", "abstaende", "deko-animation", "unausgewogen", "viele-fluchtlinien"];
+export const POLITUR = ["farblos", "zu-bunt", "leer", "unruhe", "schatten-uneinheitlich", "ausrichtung", "symbol-mitte", "text-mitte", "reihe-mitte", "abstand-ungleich", "groesse-fast-gleich", "polster-ungleich", "achse-verfehlt", "feldkante-versetzt", "block-mitte", "text-zentriert-lang", "schriftgroessen", "schriftarten", "abstaende", "deko-animation", "unausgewogen", "viele-fluchtlinien"];
 /** Wie stark ein Bereich für die Reihenfolge der Vorschläge zählt: Finden vor Bedienen/Verstehen vor Schönheit. */
 export const BEREICH_GEWICHT = { finden: 3, bedienen: 2, verstehen: 2, gewohnheit: 1.5, gestaltung: 1, wahrnehmen: 1 };
 /** Wirkung eines Befunds für die Rangfolge der Vorschläge. */

@@ -17,6 +17,7 @@ export const BEFEHLE = {
   kalibrieren: ["testpersonen-kalibrieren.mjs", "Simulation mit echten Testpersonen abgleichen"],
   profil: ["leifui-profil.mjs", "Projektprofil leifui.json zeigen, setzen, Empfehlungen entscheiden"],
   ziele: ["ziele.mjs", "Designziel-Profile anzeigen oder mischen (z. B. ultra-minimal:70,verspielt:30)"],
+  ausrichtung: ["ausrichtung.mjs", "Mitten, Kanten und Raster messen, Korrekturen ausprobieren, mitlernen (--url … | --sitzung | --gelernt | --passt <kennung>)"],
   synthese: ["synthese.mjs", "Sensibilitätstest: 8 synthetische Designfehler injizieren und Recall messen"],
   vertiefen: ["vertiefen.mjs", "Gewählte Variante gezielt verfeinern (Auftrag + Sperrklinken-UI-Test)"],
   urteil: ["urteil.mjs", "Menschliches Paarurteil lokal speichern und Selbststabilität messen"],
@@ -49,7 +50,7 @@ export function paketVersion() {
 
 const GRUPPEN = [
   ["Start & Oberfläche", ["init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["pruefen", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
+  ["Bedienbarkeit messen", ["pruefen", "ausrichtung", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
   ["Design, Varianten & Konzept", ["ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];

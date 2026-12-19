@@ -150,6 +150,7 @@ leifui ui --offen                  # Studio v2 Dual-Emulator (390 + 1280), Demo-
 leifui pruefen --url https://…     # Regelschicht und Testpersonen
 leifui erkunden --url https://…    # App durchklicken, Inkonsistenzen, replay.html, ARIA-Snapshot
 leifui varianten ./entwuerfe       # 3-Achsen-Bewertung (Ruhe, Hierarchie, Charakter), --schweizer, --anbieter auto
+leifui ausrichtung --url …         # Mitten, Kanten, Raster messen, Korrekturen ausprobieren, mitlernen
 leifui ziele                       # Designziel-Profile (ultra-minimal, adhs-fokus, fokus-verspielt, neobrutalismus …)
 leifui synthese [--url …|--sitzung]# Sensibilitätstest: 8 eingebaute Fehler müssen gefunden werden
 leifui kalibrieren                 # Simulation mit echten Beobachtungen abgleichen
@@ -159,7 +160,7 @@ leifui windows --liste | --titel "…" # native Windows-Programme (UI Automation
 leifui init [--mcp --gitignore] · anmelden · datenschutz · doctor · update · --version
 ```
 
-Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`).
+Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`).
 
 ## Läuft etwas nicht? `leifui doctor`
 
@@ -271,6 +272,36 @@ Jeder Lauf prüft die ganze Seite: gleiche Knöpfe, eine Schattenrichtung, bünd
 Zahl der Farben, Schriftgrößen, Abstandsraster, Weißraum, zu enge Knöpfe, Deko-Animation.
 Mehrere Seiten derselben App in einem Lauf (`--url /,/einstellungen,/hilfe`) werden zusätzlich
 untereinander verglichen (Hauptknopf, Schrift, Akzentfarbe). Grenzen: [KONZEPT.md](KONZEPT.md).
+
+## Ausrichtung, Mitten und Raster
+
+```powershell
+leifui ausrichtung --url http://localhost:5173 --geraet handy
+```
+
+Misst an der **sichtbaren Form** statt am Kasten: Pfeil, × oder + im Knopf, Beschriftungen, Reihen,
+Abstände, Eingabefelder, Innenabstände von Karten und Blöcke auf der Mittelachse. Läuft auch in jedem
+`leifui pruefen` mit und steht der KI als `leifui_ausrichtung` bereit.
+
+- **Hilfslinien:** im Bild des Berichts und im Studio (Knopf „Hilfslinien“ oder Taste `L`). Magenta = Mitte,
+  blau = Kante oder Spalte, rot = daneben. Im Modus „Wählen“ erscheinen die Linien der Fläche unter dem Zeiger.
+- **Ausrichten:** Jede Korrektur wird auf der Seite ausprobiert und nur behalten, wenn der Befund verschwindet
+  und nichts anderes schief wird. Im Studio landet sie im Entwurfs-CSS (Strg+Z nimmt sie zurück).
+- **Sinnprüfung:** Je Bereich gelten andere Hilfen. Eine Mittelachse passt zur Eingabeseite, nicht zu Fließtext,
+  Liste, Tabelle oder Leiste. Knapp daneben gilt als Fehler, weit daneben als Absicht. Was bewusst nicht geprüft
+  wurde, steht mit Grund im Bericht.
+- **Mitlernen:** Behobene Hinweise stärken eine Regel, übergangene schwächen sie, „Passt so“ merkt sich eine
+  Stelle als Absicht, häufige Abstände werden zu Hausmaßen für Korrekturen und KI-Aufträge. Gelernt wird nur an
+  eigenen Seiten (lokal oder Host aus `leifui.json`). Gespeichert sind Kennungen und Zahlen in
+  `.leifui/lernen/ausrichtung.json`, nichts geht ins Netz.
+
+```powershell
+leifui ausrichtung --gelernt
+leifui ausrichtung --passt <kennung>      # auch --stimmt, --vergessen
+```
+
+Abschalten: `--ohne-lernen` oder `"schalter": { "lernen": false }` in `leifui.json`.
+Die Schwellen und Startwerte sind eigene Annahmen, keine Norm.
 
 ## Maskottchen und Strichfiguren prüfen
 

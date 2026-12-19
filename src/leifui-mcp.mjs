@@ -23,6 +23,8 @@ import { ariaBaumFormatieren, zustaendePruefen } from "./aria-regeln.mjs";
 import { layoutDiff, layoutDiffBericht } from "./layout-diff-regeln.mjs";
 import { variantenBewerten } from "./mission-regeln.mjs";
 import { ATELIER_WERKZEUG, atelierAufrufen } from "./atelier-mcp.mjs";
+import { gelerntMd } from "./ausrichtung-lernen-regeln.mjs";
+import { standLaden as ausrichtungLaden, urteilSpeichern as ausrichtungUrteil } from "./ausrichtung-lernen.mjs";
 import { missionStarten, vorschlaegeLaden, vorschlaegeSpeichern, auswahlLaden } from "./mission.mjs";
 
 import { SRC, berichtBasis, berichtOrdner } from "./orte.mjs";
@@ -115,6 +117,11 @@ export const WERKZEUGE = [
     inputSchema: { type: "object", additionalProperties: false, required: ["x", "y"], properties: { sitzung: { type: "boolean", description: "Sitzung aus leifui.json (lokale App mit Attrappen, ohne Anmeldung)" }, url: { type: "string" }, android_paket: { type: "string" }, seriell: { type: "string" }, x: { type: "number" }, y: { type: "number" }, geraet: { type: "string", enum: ["handy", "desktop"] } } },
   },
   {
+    name: "leifui_ausrichtung",
+    description: "Misst Mitten, Kanten, Abstände und Raster: Symbole und Pfeile in Knöpfen (sichtbare Form), Beschriftungen, Reihen, Eingabefelder, Karten, Blöcke auf der Mittelachse. Entscheidet je Bereich, welche Hilfslinie Sinn ergibt (verworfen = bewusst nicht, mit Grund), probiert jede Korrektur im Browser aus (geprueft = CSS, das nachweislich wirkt) und lernt an eigenen Seiten mit. Nach jeder sichtbaren Änderung aufrufen. Sagt der Mensch, eine Abweichung sei gewollt: aktion „passt“ mit kennung.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { aktion: { type: "string", enum: ["pruefen", "gelernt", "passt", "stimmt", "vergessen"], description: "Standard: pruefen. passt = Absicht, stimmt = echter Fehler; nur nach Aussage des Menschen" }, kennung: { type: "string", description: "id eines Befunds (für passt, stimmt, vergessen)" }, url: { type: "string" }, sitzung: { type: "boolean", description: "Sitzung aus leifui.json (lokale App mit Attrappen, ohne Anmeldung)" }, geraet: { type: "string", enum: ["handy", "desktop"] } } },
+  },
+  {
     name: "leifui_varianten",
     description: "Varianten-Rennen: bewertet 2–20 Entwürfe (Ordner mit PNG oder Adressen) paarweise mit dem KI-Juror (Rubrik, beide Reihenfolgen) und gibt Rangliste, Achsen-Profil, Hinweise und Base64-Galerie aus. LeifUI ordnet nur ein; die Wahl trifft der Mensch.",
     inputSchema: { type: "object", additionalProperties: false, properties: { ordner: { type: "string", description: "Ordner mit PNG-Bildern der Varianten" }, urls: { type: "string", description: "Adressen, durch Komma getrennt" }, ziel: { type: "string", description: "Designziel" }, zielprofil: { type: "string", description: "Optional: Designziel-Profil (z. B. fokus-verspielt, adhs-fokus, ultra-minimal)" }, kern: { type: "string", description: "Geschützte Kern-Elemente, die nicht als Unruhe bestraft werden (z. B. \"Kartenstapel, Maskottchen\")" }, anbieter: { type: "string", description: "claude | codex | gemini | auto | Kommaliste (z. B. claude,gemini,codex)" }, fortsetzen: { type: "boolean", description: "Unterbrochenes Rennen ab rennen.json fortsetzen" }, schweizer: { type: "boolean", description: "Schweizer-Turnier (spart bei großen Feldern Juror-Aufrufe)" }, runden: { type: "number", description: "Runden im Schweizer-Turnier (Standard 3)" }, gegner: { type: "number", description: "Gegner je Variante bei mehr als 6 (Standard 4)" } } },
@@ -171,7 +178,7 @@ export const WERKZEUGE = [
   },
   {
     name: "leifui_profil_setzen",
-    description: "Speichert, was der Mensch zum Projekt gesagt hat (nur seine Antworten, nichts Geratenes). Zielgruppe als Satz; daraus werden Personas und Geräte abgeleitet. Schalter schalten Teile ab (momente, axe, bilder, ki, uiclip, empfehlungen).",
+    description: "Speichert, was der Mensch zum Projekt gesagt hat (nur seine Antworten, nichts Geratenes). Zielgruppe als Satz; daraus werden Personas und Geräte abgeleitet. Schalter schalten Teile ab (momente, axe, bilder, ki, uiclip, empfehlungen, lernen).",
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
@@ -255,6 +262,15 @@ export async function werkzeugAufrufen(name, a = {}) {
       if (a.aktion === "lesen") return text(await auftragLesen(a.id, projektWurzel()));
       if (a.aktion === "erledigen") return text(await auftragMarkieren(a.id, { erledigt: true, notiz: a.notiz || "" }, projektWurzel()));
       return fehler(`Unbekannte Aktion „${a.aktion}“.`);
+    } catch (e) { return fehler(e.message); }
+  }
+  if (name === "leifui_ausrichtung") {
+    try {
+      if (a.aktion === "gelernt") return text(gelerntMd(await ausrichtungLaden()));
+      if (a.aktion && a.aktion !== "pruefen") { await ausrichtungUrteil(String(a.kennung || ""), a.aktion); return text({ gemerkt: a.kennung, urteil: a.aktion }); }
+      const auftrag = auftragBauen("ausrichtung", { url: a.url, sitzung: a.sitzung, geraet: a.geraet });
+      const r = await skript(auftrag.skript, auftrag.argumente, { zeitMs: 3 * 60 * 1000 });
+      return r.code ? fehler(`leifui_ausrichtung abgebrochen (Code ${r.code}).\n${(r.err || r.aus).slice(-1500)}`) : text(r.aus);
     } catch (e) { return fehler(e.message); }
   }
   if (name === "leifui_soll") {
@@ -401,7 +417,7 @@ export async function werkzeugAufrufen(name, a = {}) {
 const ANLEITUNG = `LeifUI misst Bedienbarkeit und verbindet Studio v2 mit der Host-KI (Claude Code, Codex, Gemini).
 Ablauf:
 1) leifui_profil lesen, fehlende Angaben beim Menschen erfragen (leifui_profil_setzen) oder leifui_mission für einen autonomen Prüfauftrag starten.
-2) leifui_pruefen für Regeln und Testpersonen, leifui_erkunden für Bildschirme und Wege, leifui_schwarm für parallele Testpersonen-Matrizen.
+2) leifui_pruefen für Regeln und Testpersonen, leifui_erkunden für Bildschirme und Wege, leifui_schwarm für parallele Testpersonen-Matrizen, leifui_ausrichtung für Mitten, Kanten und Raster nach jeder sichtbaren Änderung.
    Mehrere Designs entwerfen, vergleichen und als ganze App durchklicken: leifui_atelier.
 3) Bei Designentscheidungen: leifui_ziele (Zielprofile), leifui_varianten (3-Achsen-Rennen), leifui_varianten_vorschlagen / leifui_auswahl / leifui_auftraege (Studio-Rückkopplung), leifui_vertiefen.
 4) Befunde mit leifui_befund vertiefen; Ebenen beachten: ● gemessen, ◐ Modell, ○ Hinweis.

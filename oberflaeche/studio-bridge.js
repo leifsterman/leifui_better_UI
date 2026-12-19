@@ -47,6 +47,8 @@
   let ziehStart = null;
   let bereichFertig = false;
   let auditBox = null;
+  let hilfe = null; // { linien, befunde, alle }: Hilfslinien aus der letzten Messung
+  let hilfeBereich = null;
 
   const senden = (daten) => {
     try { window.parent?.postMessage(daten, window.location.origin); } catch {}
@@ -203,6 +205,21 @@
     }
   }
 
+  // Beim Wählen zählt nur die Fläche unter dem Zeiger: deren Mitten, Kanten und Spalten, auch ohne Befund.
+  function hilfslinien(el) {
+    const w = window.__leifuiAusrichtung;
+    if (!w) return;
+    if (!hilfe) { w.zeichnen({}); return; }
+    let bereich = null;
+    for (let k = el; k && k.nodeType === 1 && !bereich; k = k.parentElement) {
+      bereich = hilfe.bereiche.find((s) => { try { return k.matches(s); } catch { return false; } }) || null;
+    }
+    if (el && bereich === hilfeBereich) return;
+    hilfeBereich = bereich;
+    if (bereich) w.zeichnen({ linien: hilfe.alle, bereich });
+    else w.zeichnen({ linien: hilfe.linien, befunde: hilfe.befunde });
+  }
+
   function inspektorAusblenden() {
     if (overlay) overlay.style.display = "none";
     if (badge) badge.style.display = "none";
@@ -235,6 +252,7 @@
       return;
     }
     zuletztHover = el;
+    if (hilfe) hilfslinien(el);
     uiOverlaysSicher();
     const r = el.getBoundingClientRect();
     overlay.style.display = "block";
@@ -280,6 +298,8 @@
   }, true);
 
   document.addEventListener("click", (e) => {
+    // Nach einem Klick kann eine andere Ansicht offen sein: Linien neu messen lassen.
+    if (!inspektorAn && hilfe) setTimeout(() => senden({ typ: "leifui:bewegt" }), 600);
     if (!inspektorAn) return;
     if (bereichFertig) {
       bereichFertig = false;
@@ -402,10 +422,19 @@
       senden({ typ: "leifui:tokens", ...tokensSammeln() });
     } else if (d.typ === "leifui:inspektor") {
       inspektorAn = Boolean(d.aktiv);
-      if (!inspektorAn) inspektorAusblenden();
+      if (!inspektorAn) { inspektorAusblenden(); if (hilfe) hilfslinien(null); }
     } else if (d.typ === "leifui:audit") {
       if (d.ausblenden) { if (auditBox) { auditBox.remove(); auditBox = null; } }
       else liveAudit();
+    } else if (d.typ === "leifui:ausrichtung-messen") {
+      let messung = null;
+      try { window.__leifuiAusrichtung.zeichnen({}); messung = window.__leifuiAusrichtung.messen(); } catch {}
+      senden({ typ: "leifui:ausrichtung", nr: d.nr, messung, route: `${location.pathname}${location.hash}` });
+    } else if (d.typ === "leifui:hilfslinien") {
+      const alle = d.alle || [];
+      hilfe = d.aus ? null : { linien: d.linien || [], befunde: d.befunde || [], alle, bereiche: [...new Set(alle.map((l) => l.bereich).filter(Boolean))] };
+      hilfeBereich = null;
+      hilfslinien(null);
     } else if (d.typ === "leifui:reload") {
       location.reload();
     }

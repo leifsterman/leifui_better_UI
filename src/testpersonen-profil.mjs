@@ -5,7 +5,7 @@
 export const PROFIL_DATEI = "leifui.json";
 
 /** Schalter: alles Zusätzliche ist abwählbar. Standard: schnell und lokal (keine KI, kein Modell). */
-export const SCHALTER_STANDARD = { momente: true, axe: true, bilder: true, ki: false, uiclip: false, empfehlungen: true };
+export const SCHALTER_STANDARD = { momente: true, axe: true, bilder: true, ki: false, uiclip: false, empfehlungen: true, lernen: true };
 
 export const STILE = ["minimal", "neo-brutalismus", "glas", "weich", "flach", "verspielt", "seriös"];
 

@@ -268,7 +268,7 @@ export function kiBilderPruefen(bilder = [], max = 4) {
 }
 
 /** Erzeugt System- und Nutzernachricht für Studio-KI-Änderungen oder 10 Varianten. */
-export function studioKiAuftrag({ frage, art = "aendern", anzahl = 10, entwurfCss = "", tokens = [], ziel = null, theme = "", breite = 390, bilderAnzahl = 0 } = {}) {
+export function studioKiAuftrag({ frage, art = "aendern", anzahl = 10, entwurfCss = "", tokens = [], ziel = null, theme = "", breite = 390, bilderAnzahl = 0, raster = "" } = {}) {
   const n = Math.max(2, Math.min(12, Number(anzahl) || 10));
   const system = art === "varianten"
     ? `Du gestaltest eine Web-App um. Liefere genau ${n} deutlich verschiedene CSS-Varianten im JSON-Schema (keine Werkzeuge, keine Rückfragen). Jede Variante hat Titel, knappe Beschreibung und gezielte CSS-Regeln.`
@@ -284,6 +284,7 @@ export function studioKiAuftrag({ frage, art = "aendern", anzahl = 10, entwurfCs
   } else if (ziel?.art === "bereich" && ziel.selektoren?.length) {
     teilen.push(`Aufgezogener Bereich (${ziel.b}×${ziel.h} px), betroffene Selektoren: ${ziel.selektoren.join(", ")}`);
   }
+  if (raster) teilen.push(`Ausrichtung und Raster:\n${raster}`);
   if (tokListe) teilen.push(`Vorhandene CSS-Variablen: ${tokListe}`);
   if (String(entwurfCss || "").trim()) teilen.push(`Bisheriges Entwurfs-CSS:\n${String(entwurfCss).trim().slice(-2500)}`);
   if (bilderAnzahl > 0) teilen.push(`Es hängen ${bilderAnzahl} Referenzbild(er) an: Stil, Farben und Hierarchie daraus aufgreifen.`);

@@ -20,6 +20,10 @@ import { zieleLaden } from "./ziele.mjs";
 import { urteilSpeichern } from "./urteil.mjs";
 import { auftraegeLaden, auftragMarkieren } from "./auftraege.mjs";
 import { profilLaden } from "./leifui-profil.mjs";
+import { ausrichtungMessen, hilfslinienZeichnen } from "./ausrichtung-messen.mjs";
+import { ausrichtungPruefen, buendeln, linienWaehlen, probeFolge } from "./ausrichtung-regeln.mjs";
+import { rasterHinweise } from "./ausrichtung-lernen-regeln.mjs";
+import { lernen, lernbar, seitenName, standLaden, urteilSpeichern as ausrichtungUrteil } from "./ausrichtung-lernen.mjs";
 import { variantenBewerten } from "./mission-regeln.mjs";
 import { atelierServer, serverMerken, serverVergessen } from "./atelier-server.mjs";
 import { missionLaden, missionSpeichern, vorschlaegeLaden, vorschlaegeSpeichern, auswahlSpeichern, auswahlLaden } from "./mission.mjs";
@@ -366,7 +370,9 @@ export function server() {
       }
       if (await atelier.behandeln(req, res, u, { senden, body })) return;
       if (u.pathname === "/studio-bridge.js") {
-        return senden(res, 200, await readFile(path.join(PAKET, "oberflaeche", "studio-bridge.js"), "utf8"), "text/javascript; charset=utf-8");
+        // Messung und Linien kommen aus demselben Quelltext wie im Prüflauf.
+        const werkzeug = `window.__leifuiAusrichtung={messen:${ausrichtungMessen},zeichnen:${hilfslinienZeichnen}};\n`;
+        return senden(res, 200, werkzeug + await readFile(path.join(PAKET, "oberflaeche", "studio-bridge.js"), "utf8"), "text/javascript; charset=utf-8");
       }
       if (u.pathname === "/api/studio/demo-app") {
         const html = htmlMitStudioBridge(STUDIO_DEMO_HTML, { bridgeUrl: `/studio-bridge.js?t=${TOKEN}` });
@@ -528,6 +534,26 @@ export function server() {
         await rm(ordner, { recursive: true, force: true });
         return senden(res, 200, { ok: true, zurueck: liste.map((e) => e.datei) });
       }
+      if (u.pathname === "/api/studio/ausrichtung" && req.method === "POST") {
+        const b = await body(req), m = b?.messung;
+        if (!m || !["bedien", "reihen", "serien", "flaechen", "texte"].every((k) => Array.isArray(m[k]))) return senden(res, 400, { fehler: "Messung fehlt." });
+        const route = String(b.route || "/"), demo = route.startsWith("/api/studio/");
+        const url = status.proxyZiel && !demo && route.startsWith("/") ? status.proxyZiel.origin + route : null;
+        const eigen = Boolean(url) && await lernbar(url, wurzel);
+        const ergebnis = ausrichtungPruefen(m, { stand: await standLaden(wurzel), seite: seitenName(route) });
+        const gelernt = eigen && b.lernen === true ? await lernen(ergebnis, m, wurzel, { uebergehen: false }) : null;
+        return senden(res, 200, {
+          seite: ergebnis.seite, geraet: ergebnis.geraet, lernbar: eigen, offen: ergebnis.offen.map((x) => x.id), still: ergebnis.still.length,
+          inOrdnung: ergebnis.inOrdnung.length, linien: linienWaehlen(ergebnis), alleLinien: ergebnis.linien, verworfen: ergebnis.verworfen,
+          befunde: buendeln(ergebnis.befunde).map((x) => ({ ...x, stellen: ergebnis.befunde.filter((y) => x.ids.includes(y.id)).map((y) => ({ id: y.id, korrektur: probeFolge(y.korrektur) })) })),
+          gelernt: gelernt && { behoben: gelernt.behoben, neu: gelernt.neu, zurueck: gelernt.zurueck },
+        });
+      }
+      if (u.pathname === "/api/studio/ausrichtung-urteil" && req.method === "POST") {
+        const b = await body(req);
+        try { for (const id of (Array.isArray(b?.ids) ? b.ids : []).slice(0, 200)) await ausrichtungUrteil(String(id), b.urteil, wurzel); } catch (e) { return senden(res, 400, { fehler: e.message }); }
+        return senden(res, 200, { ok: true });
+      }
       if (u.pathname === "/api/studio/ki" && req.method === "POST") {
         if (status.kiKind) return senden(res, 409, { fehler: "Die KI arbeitet noch." });
         const roh = await new Promise((ok, no) => {
@@ -555,6 +581,7 @@ export function server() {
           theme: roh?.theme || "",
           breite: Number(roh?.breite) || 390,
           bilderAnzahl: bilder.length,
+          raster: rasterHinweise(await standLaden(wurzel)),
         });
         const kette = anbieterKette(roh?.anbieter || process.env.LEIFUI_ANBIETER || "auto");
         const args = [

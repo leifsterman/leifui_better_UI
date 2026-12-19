@@ -4,6 +4,7 @@
 // Reine Bewertungslogik steht in testpersonen-regeln.mjs.
 import { reineckeMerkmale, reineckeModell, REINECKE_BREITE, REINECKE_HOEHE, duft, zeigezeit, suchSchritt, UEBERFLIEGEN_S, GEFAEHRLICH, EINSTIEG, MENUE, BANNER_ABLEHNEN, wert, weissraumAnteil } from "./testpersonen-regeln.mjs";
 import { aufmerksamkeitsKarte, blickverlauf, blickZiele, subbandEntropie, layoutMetriken, korrekturen, stellenFuer, stilErkennen, tokenArt, tokenAbgleich, TOKEN_ARTEN } from "./testpersonen-design.mjs";
+import { ausrichtungMessen } from "./ausrichtung-messen.mjs";
 // Die Token-Zuordnung läuft auch im Browser; dafür als Quelltext übergeben.
 const TOKEN_ART_QUELLTEXT = `return (${tokenArt.toString()})(name, wert);`;
 
@@ -351,6 +352,8 @@ export async function designErfassen(page, ansichtPng = null, { tokens = null } 
   // Soll-Abgleich: Tokens der Seite (oder aus --tokens) und ihre tatsächliche Nutzung.
   const tok = await page.evaluate(tokenNutzungMessen, [tokens, TOKEN_ART_QUELLTEXT]).catch(() => null);
   if (gestaltung && tok) Object.assign(gestaltung, tok);
+  // Mitten, Kanten und Raster (ausrichtung-regeln.mjs entscheidet, was davon hier Sinn ergibt).
+  if (gestaltung) gestaltung.ausrichtung = await page.evaluate(ausrichtungMessen).catch(() => null);
   const klein = await pixel(page, ansicht, 200);
   const vw = page.viewportSize()?.width || await page.evaluate(() => innerWidth), vh = page.viewportSize()?.height || await page.evaluate(() => innerHeight);
   const karte = aufmerksamkeitsKarte(klein.px, klein.breite, klein.hoehe);

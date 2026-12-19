@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ausrichtung: Fehler</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4f2;color:#161616;font:16px/1.5 Arial,"Liberation Sans",sans-serif}
+main{max-width:720px;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
+h1,h2,p,ul{margin:0}h1{font-size:24px}h2{font-size:18px}ul{padding:0;list-style:none}
+.karte{background:#fff;border:1px solid #cfcfca;border-radius:8px;padding:16px}
+button{font:inherit;cursor:pointer}
+.rund{width:48px;height:48px;border:1px solid #161616;border-radius:24px;background:#fff;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.rund svg{display:block;width:24px;height:24px}
+.knopf{height:48px;padding:0 20px;border:0;border-radius:8px;background:#1c4ed8;color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.zeile{display:flex;align-items:center;gap:12px}
+.anmelden{width:min(320px,100%);margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.anmelden h2{text-align:center}.anmelden label{font-size:14px}
+.anmelden input{display:block;width:100%;height:48px;margin:4px 0 0;padding:0 12px;border:1px solid #777;border-radius:8px;font:inherit}
+.anmelden .knopf{width:100%}
+.liste{display:flex;flex-direction:column;gap:8px}.liste li{background:#fff;border:1px solid #cfcfca;border-radius:8px;padding:12px 16px;min-height:48px}
+.raster{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.raster div{background:#fff;border:1px solid #cfcfca;border-radius:8px;height:72px;padding:12px}
+.leer{text-align:center}
+/* Absichtliche Fehler, klein genug, um sie zu übersehen */
+#pfeil svg{margin-left:6px}#plus{padding-bottom:5px}#text{padding:0 14px 0 24px}#abspielen{align-self:center;position:relative;top:4px}
+#karte{padding-right:24px}#form{position:relative;left:9px}#pw{margin-left:4px;width:calc(100% - 4px)}
+#liste li:nth-child(3){margin-top:3px}#lang{text-align:center}
+</style></head><body><main>
+<h1>Termine</h1>
+<div class="zeile" id="leiste">
+<button class="rund" id="pfeil" aria-label="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+<button class="rund" id="abspielen" aria-label="Abspielen"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M0 0h24v24H0z" fill="none"/><path d="M8 5v14l11-7z"/></svg></button>
+<button class="rund" id="plus" aria-label="Neu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="knopf" id="text">Speichern</button>
+</div>
+<section class="karte" id="karte"><h2>Heute</h2><p>Zwei Termine stehen an. Der erste beginnt um neun Uhr in der Schule und dauert eine Stunde.</p></section>
+<section class="karte"><form class="anmelden" id="form"><h2>Anmelden</h2>
+<label>E-Mail<input type="email" id="mail"></label><label>Passwort<input type="password" id="pw"></label><label>Code<input id="code"></label>
+<button class="knopf" id="senden" type="submit">Weiter</button></form></section>
+<ul class="liste" id="liste"><li>Mathe</li><li>Sport</li><li>Einkaufen</li><li>Arzt</li></ul>
+<div class="raster"><div>Mo</div><div>Di</div><div>Mi</div></div>
+<section class="karte leer"><p id="leer">Noch nichts geplant.</p></section>
+<article class="karte"><h2>Hinweis</h2><p id="lang">Ein längerer Absatz steht hier mit mehreren Zeilen, damit die Regel für mittigen Fließtext etwas zu prüfen hat. Er beschreibt, wie Termine entstehen, wie sie verschoben werden und was danach mit der Erinnerung passiert. Ein weiterer Satz sorgt dafür, dass der Absatz auch auf breiten Bildschirmen mehr als drei Zeilen belegt und damit deutlich als Lesetext zu erkennen ist. Zum Schluss folgt noch ein Satz, damit genug Zeilen entstehen und der Absatz sicher lang genug bleibt.</p></article>
+</main></body></html>

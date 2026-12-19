@@ -597,7 +597,8 @@ button.aktiv-schalter{background:var(--tinte);color:var(--gelb)}
       <button type="button" class="klein aktiv-schalter" id="studioAb" aria-pressed="true">Entwurf: An</button>
       <button type="button" class="klein" id="studioBewegung" aria-pressed="false">Bewegung aus</button>
       <button type="button" class="klein" id="studioCheck" aria-pressed="false">Live-Check</button>
-      <span class="studio-kurz" aria-hidden="true">H Bedienen · V Wählen · Strg+Z Zurück</span>
+      <button type="button" class="klein" id="studioLinien" aria-pressed="false" title="Mitten, Kanten und Spalten einblenden (L)">Hilfslinien (L)</button>
+      <span class="studio-kurz" aria-hidden="true">H Bedienen · V Wählen · L Linien · Strg+Z Zurück</span>
     </div>
   </div>
 
@@ -717,7 +718,7 @@ button.aktiv-schalter{background:var(--tinte);color:var(--gelb)}
           <button type="button" class="klein" id="stTestpersonenBtn">Testpersonen</button>
         </div>
         <div id="stAuditListe" class="stellen-liste" style="gap:6px">
-          <span class="hinweis">Live-Check prüft Tippflächen (&ge; 44 px), Kontrast, leere Knöpfe und Überlauf im Iframe.</span>
+          <span class="hinweis">Hilfslinien zeigen Mitten, Kanten und Spalten und richten schiefe Stellen aus. Live-Check prüft Tippflächen (&ge; 44 px), Kontrast, leere Knöpfe und Überlauf im Iframe.</span>
         </div>
       </div>
     </aside>
@@ -1162,6 +1163,10 @@ const studio = {
   entwurfAktiv: true,
   bewegungAus: false,
   auditAktiv: false,
+  linienAktiv: false,
+  linienTimer: null,
+  ausrichtenLaeuft: false,
+  vorschau: false,
   aktuellEntwurf: "",
   css: "",
   pfad: "/",
@@ -1210,7 +1215,8 @@ function stRegelSetzen(css, selektor, eigenschaft, wert) {
   const loeschen = wert === "" || wert == null;
   let gefunden = false;
   const neu = String(css || "").replace(/([^{}@]+?)\{([^{}]*)\}/g, (voll, kopf, body) => {
-    if (gefunden || kopf.trim().replace(/\s+/g, " ") !== selektor.trim().replace(/\s+/g, " ")) return voll;
+    const davor = kopf.match(/^(?:\s|\/\*[\s\S]*?\*\/)*/)[0]; // Kommentare und Leerzeilen vor dem Selektor bleiben
+    if (gefunden || kopf.slice(davor.length).trim().replace(/\s+/g, " ") !== selektor.trim().replace(/\s+/g, " ")) return voll;
     gefunden = true;
     const zeilen = body.split(";").map((z) => z.trim()).filter(Boolean);
     const propRe = new RegExp(`^${esc}\\s*:`);
@@ -1221,7 +1227,7 @@ function stRegelSetzen(css, selektor, eigenschaft, wert) {
       else out.push(z);
     }
     if (!ersetzt && !loeschen) out.push(`${eigenschaft}: ${wert}`);
-    return out.length ? `${selektor} {\n  ${out.join(";\n  ")};\n}` : "";
+    return out.length ? `${davor}${selektor} {\n  ${out.join(";\n  ")};\n}` : davor;
   });
   if (gefunden) return neu.replace(/\n{3,}/g, "\n\n").trim() + (neu.trim() ? "\n" : "");
   if (loeschen) return css;
@@ -1243,6 +1249,7 @@ function studioCssAktualisieren(css, { speichern = true, verlauf = true } = {}) 
   studio.css = css;
   $("stCssText").value = css;
   anFramesSenden({ typ: "leifui:css", css, aktiv: studio.entwurfAktiv });
+  linienNachmessen();
   if (speichern && studio.aktuellEntwurf) {
     clearTimeout(studio.saveTimer);
     studio.saveTimer = setTimeout(() => {
@@ -1701,6 +1708,7 @@ window.addEventListener("keydown", (e) => {
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); $("stRedo").click(); }
   else if (e.key.toLowerCase() === "v" && $("view-studio").classList.contains("an")) modusSetzen(true);
   else if (e.key.toLowerCase() === "h" && $("view-studio").classList.contains("an")) modusSetzen(false);
+  else if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && $("view-studio").classList.contains("an")) linienSchalten();
 });
 $("studioAb").onclick = () => {
   studio.entwurfAktiv = !studio.entwurfAktiv;
@@ -1708,6 +1716,7 @@ $("studioAb").onclick = () => {
   $("studioAb").classList.toggle("aktiv-schalter", studio.entwurfAktiv);
   $("studioAb").setAttribute("aria-pressed", String(studio.entwurfAktiv));
   anFramesSenden({ typ: "leifui:css", css: studio.css, aktiv: studio.entwurfAktiv });
+  linienNachmessen();
 };
 $("studioBewegung").onclick = () => {
   studio.bewegungAus = !studio.bewegungAus;
@@ -1715,7 +1724,114 @@ $("studioBewegung").onclick = () => {
   $("studioBewegung").setAttribute("aria-pressed", String(studio.bewegungAus));
   anFramesSenden({ typ: "leifui:umgebung", bewegungAus: studio.bewegungAus });
 };
+// ── Hilfslinien: messen (im Rahmen), bewerten und mitlernen (Server), ausrichten (Entwurfs-CSS) ──
+const ausrichtungWartend = new Map();
+let ausrichtungNr = 0;
+function rahmenMessen(fr) {
+  return new Promise((ok) => {
+    const nr = ++ausrichtungNr;
+    const t = setTimeout(() => { ausrichtungWartend.delete(nr); ok(null); }, 6000);
+    ausrichtungWartend.set(nr, (d) => { clearTimeout(t); ausrichtungWartend.delete(nr); ok(d); });
+    fr.contentWindow?.postMessage({ typ: "leifui:ausrichtung-messen", nr }, window.location.origin);
+  });
+}
+/** Misst alle Rahmen. Gelernt wird nur am echten Entwurf, nie an Vorschauen oder Zwischenschritten. */
+async function ausrichtungHolen(lernen) {
+  const aus = [];
+  for (const fr of studioFrames()) {
+    const d = await rahmenMessen(fr);
+    if (!d?.messung) continue;
+    aus.push({ fr, ...(await api("/api/studio/ausrichtung", { method: "POST", body: JSON.stringify({ messung: d.messung, route: d.route, lernen: lernen && !studio.vorschau && studio.entwurfAktiv }) })) });
+  }
+  return aus;
+}
+async function linienMessen() {
+  if (!studio.linienAktiv || studio.ausrichtenLaeuft) return;
+  try {
+    const aus = await ausrichtungHolen(true);
+    if (!studio.linienAktiv || studio.ausrichtenLaeuft) return;
+    linienRendern(aus);
+  } catch (e) { setStatus(e.message, "fehler"); }
+}
+function linienNachmessen(ms = 500) {
+  if (!studio.linienAktiv || studio.ausrichtenLaeuft) return;
+  clearTimeout(studio.linienTimer);
+  studio.linienTimer = setTimeout(linienMessen, ms);
+}
+function linienRendern(aus, hinweis = "") {
+  const el = (n, p, ...k) => { const e = Object.assign(document.createElement(n), p); e.append(...k); return e; };
+  // Derselbe Befund in beiden Rahmen ist eine Zeile.
+  const zeilen = new Map();
+  for (const r of aus) for (const b of r.befunde) {
+    const k = `${b.art}|${b.achse}|${b.klasse}`, z = zeilen.get(k) || { b, ids: [], stellen: [], lernbar: r.lernbar, anzahl: 0 };
+    z.ids.push(...b.ids); z.stellen.push(...b.stellen); z.anzahl = Math.max(z.anzahl, b.anzahl); zeilen.set(k, z);
+  }
+  const liste = [...zeilen.values()], nrVon = (b) => liste.findIndex((z) => z.b.art === b.art && z.b.achse === b.achse && z.b.klasse === b.klasse) + 1;
+  for (const r of aus) r.fr.contentWindow?.postMessage({ typ: "leifui:hilfslinien", linien: r.linien, alle: r.alleLinien, befunde: r.befunde.flatMap((b) => b.boxen.map((box) => ({ nr: nrVon(b), box }))) }, window.location.origin);
+  const richtig = aus.reduce((s, r) => s + r.inOrdnung, 0), still = aus.reduce((s, r) => s + r.still, 0);
+  const kopf = el("div", { style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap" },
+    el("span", { className: liste.length ? "pill warn" : "pill live", textContent: liste.length ? `${liste.length} schief` : "Alles ausgerichtet" }),
+    el("span", { className: "hinweis", textContent: `${richtig} Stellen stimmen${still ? `, ${still} als Absicht gemerkt` : ""}` }));
+  if (liste.length > 1) kopf.append(el("button", { type: "button", className: "klein primaer", textContent: "Alle ausrichten", onclick: () => ausrichten(liste) }));
+  const teile = [kopf];
+  if (hinweis) teile.push(el("span", { className: "hinweis", textContent: hinweis, role: "status" }));
+  for (const [i, z] of liste.entries()) {
+    const knoepfe = el("div", { style: "display:flex;gap:6px;margin-top:6px;flex-wrap:wrap" },
+      el("button", { type: "button", className: "klein primaer", textContent: "Ausrichten", onclick: () => ausrichten([z]) }));
+    if (z.lernbar) knoepfe.append(el("button", { type: "button", className: "klein", textContent: "Passt so", title: "Ist Absicht: hier nicht mehr melden", onclick: async () => {
+      try { await api("/api/studio/ausrichtung-urteil", { method: "POST", body: JSON.stringify({ ids: z.ids, urteil: "passt" }) }); setStatus("Als Absicht gemerkt", "live"); linienMessen(); } catch (e) { setStatus(e.message, "fehler"); }
+    } }));
+    teile.push(el("div", { className: "stelle-item", style: "padding:8px 10px" }, el("span", { className: "hotspot-nr", textContent: String(i + 1) }),
+      el("div", { className: "stelle-text" }, el("strong", { style: "font-size:14px;overflow-wrap:anywhere", textContent: `${z.b.klasse}${z.anzahl > 1 ? ` (${z.anzahl}×)` : ""}` }), el("div", { textContent: z.b.text }), knoepfe)));
+  }
+  const weg = new Map(aus.flatMap((r) => r.verworfen).map((v) => [`${v.hilfe}|${v.grund}`, v]));
+  if (weg.size) teile.push(el("details", {}, el("summary", { className: "hinweis", textContent: "Bewusst nicht geprüft" }), ...[...weg.values()].slice(0, 8).map((v) => el("div", { className: "hinweis", textContent: `${v.beispiel}: ${v.grund}` }))));
+  $("stAuditListe").replaceChildren(...teile);
+}
+/** Probiert je Stelle die Vorschläge durch, bis der Befund in allen Rahmen weg ist und nichts Neues schief steht. */
+async function ausrichten(liste) {
+  if (studio.ausrichtenLaeuft) return;
+  if (!studio.entwurfAktiv) return setStatus("Erst „Entwurf: An“ schalten", "warn");
+  studio.ausrichtenLaeuft = true;
+  $("stAuditListe").querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  setStatus("Richte aus …", "warn");
+  const start = studio.css, kurz = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const zeigen = (css) => anFramesSenden({ typ: "leifui:css", css, aktiv: true });
+  const stellen = liste.flatMap((z) => z.stellen);
+  let css = start, gut = 0, hinweis = "";
+  try {
+    let stand = new Set((await ausrichtungHolen(false)).flatMap((r) => r.offen));
+    for (const s of stellen) {
+      if (!stand.has(s.id)) { gut++; continue; } // schon durch eine frühere Regel erledigt
+      for (const regeln of s.korrektur) {
+        const neu = regeln.reduce((c, d) => stRegelSetzen(c, d.selektor, d.eigenschaft, d.wert), css);
+        zeigen(neu); await kurz(260);
+        const offen = new Set((await ausrichtungHolen(false)).flatMap((r) => r.offen));
+        if (!offen.has(s.id) && ![...offen].some((id) => !stand.has(id))) { css = neu; stand = offen; gut++; break; }
+      }
+    }
+    hinweis = gut === stellen.length ? "" : `${gut} von ${stellen.length} Stellen ausgerichtet. Beim Rest half keine der geprobten Regeln, ohne anderes zu verschieben.`;
+  } catch (e) { hinweis = e.message; }
+  studio.ausrichtenLaeuft = false;
+  if (css !== start) studioCssAktualisieren(css); else zeigen(start);
+  clearTimeout(studio.linienTimer);
+  await kurz(260);
+  try { linienRendern(await ausrichtungHolen(true), hinweis); } catch (e) { hinweis = e.message; }
+  setStatus(gut ? "Ausgerichtet" : "Keine Korrektur gefunden", gut ? "live" : "warn");
+}
+function linienSchalten(an = !studio.linienAktiv) {
+  studio.linienAktiv = an;
+  $("studioLinien").classList.toggle("aktiv-schalter", an);
+  $("studioLinien").setAttribute("aria-pressed", String(an));
+  if (!an) { clearTimeout(studio.linienTimer); anFramesSenden({ typ: "leifui:hilfslinien", aus: true }); return; }
+  if (studio.auditAktiv) triggerAudit();
+  if (!studioFrames().length) return setStatus("Erst eine App laden", "warn");
+  document.querySelector('[data-dock="check"]').click();
+  linienMessen();
+}
+$("studioLinien").onclick = () => linienSchalten();
 const triggerAudit = () => {
+  if (!studio.auditAktiv && studio.linienAktiv) linienSchalten(false);
   studio.auditAktiv = !studio.auditAktiv;
   $("studioCheck").classList.toggle("aktiv-schalter", studio.auditAktiv);
   $("studioCheck").setAttribute("aria-pressed", String(studio.auditAktiv));
@@ -1727,7 +1843,7 @@ const triggerAudit = () => {
   }
 };
 $("studioCheck").onclick = triggerAudit;
-$("stAuditBtn").onclick = () => { studio.auditAktiv = true; $("studioCheck").classList.add("aktiv-schalter"); $("studioCheck").setAttribute("aria-pressed", "true"); anFramesSenden({ typ: "leifui:audit" }); };
+$("stAuditBtn").onclick = () => { if (studio.linienAktiv) linienSchalten(false); studio.auditAktiv = true; $("studioCheck").classList.add("aktiv-schalter"); $("studioCheck").setAttribute("aria-pressed", "true"); anFramesSenden({ typ: "leifui:audit" }); };
 $("stTestpersonenBtn").onclick = async () => {
   const u = $("studioUrl").value.trim();
   if (!u) return setStatus("App-Adresse fehlt", "fehler");
@@ -1894,6 +2010,7 @@ function variantenSchubladeRendern(liste, ausgangsCss) {
     const waehleVar = () => {
       studio.kiGewaehlt = v;
       $("stVarUebernehmen").disabled = false;
+      studio.vorschau = true;
       $("stVarRaster").querySelectorAll(".studio-var-karte").forEach((x) => x.classList.toggle("aktiv", x === k));
       studioCssAktualisieren(v.css, { speichern: false, verlauf: false });
     };
@@ -1909,12 +2026,14 @@ $("stVarUebernehmen").onclick = () => {
   const gew = studio.kiGewaehlt;
   const zielCss = gew.css;
   studio.css = studio.kiAusgangsCss;
+  studio.vorschau = false;
   studioCssAktualisieren(zielCss);
   $("stVariantenBar").classList.remove("an");
   api("/api/urteil", { method: "POST", body: JSON.stringify({ sieger: gew.titel, verlierer: "vorher", ziel: $("stKiWunsch").value.trim() || "Studio", grund: "Im Studio übernommen" }) }).catch(() => {});
   setStatus(`Variante „${gew.titel}“ übernommen`, "live");
 };
 $("stVarSchliessen").onclick = () => {
+  studio.vorschau = false;
   $("stVariantenBar").classList.remove("an");
   if (studio.kiAusgangsCss != null) studioCssAktualisieren(studio.kiAusgangsCss, { speichern: false, verlauf: false });
 };
@@ -2042,7 +2161,12 @@ window.addEventListener("message", (e) => {
       anFramesSenden({ typ: "leifui:css", css: studio.css, aktiv: studio.entwurfAktiv });
       anFramesSenden({ typ: "leifui:inspektor", aktiv: studio.inspektor });
       if (studio.bewegungAus) anFramesSenden({ typ: "leifui:umgebung", bewegungAus: true });
+      linienNachmessen(900);
     }
+  } else if (d.typ === "leifui:ausrichtung") {
+    ausrichtungWartend.get(d.nr)?.(d);
+  } else if (d.typ === "leifui:bewegt") {
+    linienNachmessen(100);
   } else if (d.typ === "leifui:element") {
     elementPanelRendern(d.element);
   } else if (d.typ === "leifui:bereich") {

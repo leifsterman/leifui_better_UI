@@ -5,6 +5,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { berichtBasis, projektWurzel } from "./orte.mjs";
+import { rasterHinweise } from "./ausrichtung-lernen-regeln.mjs";
+import { standLaden } from "./ausrichtung-lernen.mjs";
 import { vertiefenAuftrag, sperrklinkenTest } from "./vertiefen-regeln.mjs";
 
 export async function vertiefenErstellen({ rennen = null, variante = null, ziel = null, zielprofil = null, url = null, bild = null, stelle = null, geraet = "handy", persona = "jonas-18", aufgaben = [] } = {}) {
@@ -13,7 +15,7 @@ export async function vertiefenErstellen({ rennen = null, variante = null, ziel 
   const gewaehlt = variante || daten?.rang?.[0]?.name || "variante-1";
   const hinweise = daten?.hinweise?.[gewaehlt] || [];
   const zielText = ziel || daten?.ziel || "klar verständlich und einfach zu bedienen";
-  const auftrag = vertiefenAuftrag({ variante: gewaehlt, ziel: zielText, zielprofil, hinweise, stelle, bild, url });
+  const auftrag = vertiefenAuftrag({ variante: gewaehlt, ziel: zielText, zielprofil, hinweise, stelle, bild, url, raster: rasterHinweise(await standLaden()) });
   const testCode = sperrklinkenTest({ name: gewaehlt, url: url || "/", geraet, persona, aufgaben });
   return { variante: gewaehlt, ziel: zielText, zielprofil, hinweise, auftrag, testCode };
 }
