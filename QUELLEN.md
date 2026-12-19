@@ -122,6 +122,21 @@ Geprüft am 12.12.2026 (Lizenz laut GitHub-Seite):
 **Es wurde kein Code kopiert.** Übernommen sind nur Ideen, Formeln und Zahlen aus
 veröffentlichten Arbeiten; sie sind nicht urheberrechtlich geschützt und werden zitiert.
 
+## Figuren und Maskottchen (`src/figur-regeln.mjs`)
+
+Recherchiert am 16.12.2026 mit Firecrawl. Übernommen sind Regeln und Zahlen, kein Code.
+
+| Quelle | Übernommen |
+|---|---|
+| [varghq/skills – stickman-video](https://github.com/varghq/skills) | Steife Strichfiguren vermeiden: Kopf führt, Arme folgen versetzt, nie spiegelgleich, kein Halten über 2,5 s, Drehung über Kante mit Blinzeln |
+| [picsart gen-ai-skills – stick-figure](https://github.com/PicsArt/gen-ai-skills) | Strichstärke ≈ 2,6 % der Höhe, nahe Glieder über fernen, Zeigen mit dem nahen Arm |
+| [dylantarre/animation-principles](https://github.com/dylantarre/animation-principles) | Die 12 Prinzipien (Appeal, Staging, Overlapping Action) als Prüfliste |
+| Adobe: Dynamic poses / Line of action; poselibrary.com | Bewegungslinie, Kontrapost statt senkrechter Gerade |
+| Turnaround-Blätter (paprika3d pixelcore) | Vorn, Dreiviertel, Seite, Rücken als feste Ansichten |
+
+Grenzen: Die Prüfungen bewerten Messwerte, keine Ästhetik. Die 60-%-Grenze für
+Gesichtslinien ist eine Hausregel aus dem Leifplanner, keine Norm.
+
 ## Veröffentlichen
 
 Keine Rechtsberatung; diese Punkte halten das Werkzeug veröffentlichungsfähig:

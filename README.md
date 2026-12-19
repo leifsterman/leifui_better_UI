@@ -135,6 +135,20 @@ test("Persona finds search and meets contrast", async ({ page }) => {
 
 ---
 
+## Animated mascots and stick figures
+
+`leifui-tools/figur` checks a character drawn in the UI with pure rules, no DOM needed:
+face lines at most 60 % of the body stroke and never over 1.8 px, no mirrored (twinned)
+rest pose, a line of action instead of a straight vertical, no pose held longer than 2.5 s,
+more than the front view, and no turning under reduced motion.
+
+```js
+import { figurPruefen } from "leifui-tools/figur";
+const { befunde } = figurPruefen({ gesicht: { gesichtPx: 3.1, koerperPx: 2.6 }, winkel: [0, 32, -55] });
+```
+
+Sources: [QUELLEN.md](QUELLEN.md) (figures and mascots).
+
 ## Testing & CI
 
 ```bash

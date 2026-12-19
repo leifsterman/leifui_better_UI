@@ -22,6 +22,7 @@
     "./regeln": "./src/testpersonen-regeln.mjs",
     "./vorbilder": "./src/leifui-vorbilder-regeln.mjs",
     "./apca": "./src/apca-regeln.mjs",
+    "./figur": "./src/figur-regeln.mjs",
     "./synthese": "./src/synthese-regeln.mjs",
     "./update": "./src/update-regeln.mjs",
     "./windows": "./src/windows-regeln.mjs",

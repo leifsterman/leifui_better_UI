@@ -11,3 +11,5 @@ Ablauf:
 
 Befunde mit „auch bei X von Y guten Apps“ sind eher Geschmack. Barrierefreiheit, Kontrast,
 Zielgröße, Namen, Überlauf und Ladezeit sind messbar und werden nie abgeschwächt.
+
+Figuren/Maskottchen: `leifui-tools/figur` (src/figur-regeln.mjs) prüft Gesichtslinien (≤ 60 % Körperstrich, ≤ 1,8 px), spiegelgleiche Posen, Bewegungslinie, Standbild > 2,5 s, nur Vorderansicht, reduzierte Bewegung. Quellen in QUELLEN.md.

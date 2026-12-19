@@ -272,6 +272,15 @@ Zahl der Farben, Schriftgrößen, Abstandsraster, Weißraum, zu enge Knöpfe, De
 Mehrere Seiten derselben App in einem Lauf (`--url /,/einstellungen,/hilfe`) werden zusätzlich
 untereinander verglichen (Hauptknopf, Schrift, Akzentfarbe). Grenzen: [KONZEPT.md](KONZEPT.md).
 
+## Maskottchen und Strichfiguren prüfen
+
+`leifui-tools/figur` prüft eine animierte Figur mit festen Regeln (ohne DOM): Gesichtslinien
+höchstens 60 % des Körperstrichs und nie über 1,8 px, keine spiegelgleiche Ruhepose,
+Bewegungslinie statt senkrechter Gerade, keine Pose länger als 2,5 s, mehr als die
+Vorderansicht, keine Drehung bei reduzierter Bewegung. Beispiel: `figurPruefen({ gesicht:
+{ gesichtPx, koerperPx }, winkel, bilder, symmetrie, linie, ruhig })` liefert Befunde.
+Herkunft: Strichfigur des Leifplanners, Quellen in [QUELLEN.md](QUELLEN.md).
+
 ## Was im Bericht steht
 
 - **Messwerte:** Unordnung, Balance, Symmetrie, Fluchtlinien, Weißraum.
