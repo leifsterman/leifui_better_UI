@@ -487,7 +487,9 @@ pre{background:var(--tinte);color:var(--weiss);border:var(--rand);padding:16px;o
 }
 .geraet-kopf select,.geraet-kopf button{height:30px;font-size:12px;padding:0 8px}
 .geraet-rahmen-viewport{overflow:hidden;position:relative;background:#fff}
-.geraet-rahmen-viewport iframe{border:0;display:block;transform-origin:top left;background:#fff}
+.geraet-rahmen-viewport iframe{border:0;display:block;transform-origin:top left;background:#fff;filter:var(--sicht-filter,none)}
+.geraet-rahmen-viewport::after{content:"";position:absolute;inset:0;pointer-events:none;background:var(--sicht-ueber,none)}
+.geraet-rahmen-viewport.touch::after{background:var(--sicht-daumen,var(--sicht-ueber,none));opacity:var(--sicht-staerke,1)}
 .studio-dock{
   background:var(--flaeche);
   border-left:var(--rand);
@@ -598,7 +600,8 @@ button.aktiv-schalter{background:var(--tinte);color:var(--gelb)}
       <button type="button" class="klein" id="studioBewegung" aria-pressed="false">Bewegung aus</button>
       <button type="button" class="klein" id="studioCheck" aria-pressed="false">Live-Check</button>
       <button type="button" class="klein" id="studioLinien" aria-pressed="false" title="Mitten, Kanten und Spalten einblenden (L)">Hilfslinien (L)</button>
-      <span class="studio-kurz" aria-hidden="true">H Bedienen · V Wählen · L Linien · Strg+Z Zurück</span>
+      <select id="studioSicht" class="klein" style="width:auto;max-width:190px" aria-label="Sichtweise simulieren" title="App mit anderen Augen sehen (S)"><option value="normal">Sicht: normal</option></select>
+      <span class="studio-kurz" aria-hidden="true">H Bedienen · V Wählen · L Linien · S Sicht · Strg+Z Zurück</span>
     </div>
   </div>
 
@@ -1369,7 +1372,7 @@ function studioBuehneRendern() {
     kopf.append(info, rechts);
 
     const vp = document.createElement("div");
-    vp.className = "geraet-rahmen-viewport";
+    vp.className = `geraet-rahmen-viewport${touch ? " touch" : ""}`;
     vp.style.width = `${Math.round(b * zoom)}px`;
     vp.style.height = `${Math.round(h * zoom)}px`;
 
@@ -1708,6 +1711,7 @@ window.addEventListener("keydown", (e) => {
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); $("stRedo").click(); }
   else if (e.key.toLowerCase() === "v" && $("view-studio").classList.contains("an")) modusSetzen(true);
   else if (e.key.toLowerCase() === "h" && $("view-studio").classList.contains("an")) modusSetzen(false);
+  else if (e.key.toLowerCase() === "s" && !e.ctrlKey && !e.metaKey && !e.altKey && $("view-studio").classList.contains("an")) { const w = $("studioSicht"); w.selectedIndex = (w.selectedIndex + 1) % w.options.length; w.onchange(); }
   else if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && $("view-studio").classList.contains("an")) linienSchalten();
 });
 $("studioAb").onclick = () => {
@@ -1830,6 +1834,22 @@ function linienSchalten(an = !studio.linienAktiv) {
   linienMessen();
 }
 $("studioLinien").onclick = () => linienSchalten();
+
+// ── Mit anderen Augen: Filter und Daumenzonen über den Rahmen, die App selbst bleibt unverändert ──
+const sichten = api("/api/studio/sichten").then((d) => {
+  document.body.insertAdjacentHTML("beforeend", d.svg);
+  const wahl = $("studioSicht");
+  for (const s of d.sichten.slice(1)) wahl.append(new Option(`Sicht: ${s.name}`, s.id));
+  for (const h of ["rechts", "links"]) wahl.append(new Option(`Daumen: ${h}`, `daumen-${h}`));
+  return d;
+}).catch((e) => { setStatus(`Sichtweisen nicht geladen: ${e.message}`, "fehler"); return null; });
+$("studioSicht").onchange = async () => {
+  const d = await sichten, wert = $("studioSicht").value, s = d?.sichten.find((x) => x.id === wert), hand = wert.startsWith("daumen-") ? wert.slice(7) : null, stil = $("studioStage").style;
+  stil.setProperty("--sicht-filter", s?.filter || "none");
+  stil.setProperty("--sicht-ueber", s?.ueber || "none");
+  if (hand && d) { stil.setProperty("--sicht-daumen", `url("data:image/svg+xml,${encodeURIComponent(d.daumen[hand])}") 0 0 / 100% 100%`); stil.setProperty("--sicht-staerke", ".34"); }
+  else { stil.removeProperty("--sicht-daumen"); stil.removeProperty("--sicht-staerke"); }
+};
 const triggerAudit = () => {
   if (!studio.auditAktiv && studio.linienAktiv) linienSchalten(false);
   studio.auditAktiv = !studio.auditAktiv;

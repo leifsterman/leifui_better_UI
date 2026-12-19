@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sehen: eingebaute Fehler</title>
+<style>
+:root{--text-ruhig:#5f6368}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#1c1c1c;background:#fff}main{padding:16px}
+.leise{color:#a9adb2}.blau{color:#7fb2f0}
+.punkt{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
+.offen{background:#c8553d}.fertig{background:#7f8a2e}
+ul{list-style:none;padding:0}.breit{width:520px;background:#eee;padding:8px}.reihe{display:flex;gap:8px}.reihe span{white-space:nowrap}
+@media(prefers-color-scheme:dark){body{background:#121212;color:#555}}
+</style></head><body><main>
+<!-- Eingebaut: 1 grauer Text zu hell (eigenes Token passt) · 2 blauer Text zu hell · 3 Status nur über die Farbe ·
+     4 Kasten mit fester Breite · 5 langes Wort · 6 dunkle Ansicht ohne Kontrast -->
+<h1>Aufgaben</h1>
+<p class="leise">Heute sind drei Aufgaben offen.</p>
+<p class="blau">Alle Aufgaben anzeigen</p>
+<ul><li><i class="punkt offen"></i>Mathe Seite 12</li><li><i class="punkt fertig"></i>Vokabeln lernen</li><li><i class="punkt offen"></i>Referat planen</li><li><i class="punkt fertig"></i>Sportzeug packen</li></ul>
+<div class="breit" id="kasten">Dieser Kasten ist breiter als der Bildschirm.</div>
+<p id="wort">Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverleihungsurkunde</p>
+</main></body></html>

@@ -1,5 +1,5 @@
 // LeifUI Baustein B – Synthetische Verschlechterung & Sensibilitätstest (TRAINING-KONZEPT.md):
-// Reine Logik: 15 bekannte Design-/Bedienfehler (als DOM/CSS-Eingriff für Playwright UND als
+// Reine Logik: 17 bekannte Design-/Bedienfehler (als DOM/CSS-Eingriff für Playwright UND als
 // Messungs-Eingriff für schnelle Offline-Prüfungen) + Sensibilitäts-Auswertung (Recall ≥ 80 %).
 
 const feld = (o) => ({ selektor: "#f", tag: "input", type: "text", name: "", id: "f", inputmode: "", autocomplete: "", placeholder: "", label: "", ariaLabel: "", textNebenan: "", gruppe: 0, box: { x: 20, y: 200, w: 300, h: 44 }, ...o });
@@ -9,7 +9,7 @@ const mitVerhalten = (v) => (m) => ({ ...mitFeldern({ type: "email", label: "E-M
 const verhaltensSeite = (bei) => `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><form id="probe" novalidate><p id="m" role="alert"></p><label>E-Mail <input id="mail" type="email" autocomplete="email"></label><label>Name <input id="name" autocomplete="name"></label><div id="platz"></div><button>Weiter</button></form><script>const f=document.getElementById("probe"),m=document.getElementById("m"),mail=document.getElementById("mail"),schlecht=()=>!/@.+[.]/.test(mail.value),fehler=()=>{m.textContent="Bitte E-Mail prüfen."};${bei}</script></html>`;
 
 /**
- * Die definierten synthetischen Eingriffe: die ersten 8 aus TRAINING-KONZEPT.md (Baustein B), danach 7 Formularfehler.
+ * Die definierten synthetischen Eingriffe: die ersten 8 aus TRAINING-KONZEPT.md (Baustein B), danach 7 Formularfehler und 2 zum Sehen.
  * Im Browser wirkt ein Eingriff über css (ganze Seite), html (eingesetztes Feld) oder seite (eigene Probeseite für Verhalten).
  */
 export const EINGRIFFE = [
@@ -165,6 +165,20 @@ export const EINGRIFFE = [
     erwarteteBefunde: ["eingabe-verloren"],
     seite: verhaltensSeite("f.onsubmit=(e)=>{e.preventDefault();if(schlecht()){f.reset();fehler();mail.focus()}}"),
     messungEingriff: mitVerhalten({ verloren: ["Name"] }),
+  },
+  {
+    id: "status-nur-farbe",
+    titel: "Status nur über rote und grüne Punkte",
+    erwarteteBefunde: ["farbe-allein"],
+    html: `<ul style="list-style:none;margin:0">${["Erstens", "Zweitens", "Drittens", "Viertens"].map((t, i) => `<li><i style="display:inline-block;width:12px;height:12px;background:${i % 2 ? "#7f8a2e" : "#c8553d"}"></i> ${t}</li>`).join("")}</ul>`,
+    messungEingriff: (m) => ({ ...m, farbmarken: ["Erstens", "Zweitens", "Drittens", "Viertens"].map((text, i) => ({ gruppe: "I.|3x3", farbe: i % 2 ? "#7f8a2e" : "#c8553d", text, selektor: "i", box: { x: 20, y: 20 * i, w: 12, h: 12 } })) }),
+  },
+  {
+    id: "seite-zu-breit",
+    titel: "Ein Kasten ragt seitlich aus dem Bildschirm",
+    erwarteteBefunde: ["ueberlauf"],
+    css: "body::after{content:'';display:block;width:160vw;height:8px}html,body{overflow-x:visible !important}",
+    messungEingriff: (m) => ({ ...m, ueberlauf: 234, ueberlaufStellen: [{ selektor: "#kasten", ueberPx: 234, nach: "max-width: 100%", geprueft: true, grund: "feste Breite", box: { x: 0, y: 0, w: 624, h: 8 } }] }),
   },
 ];
 

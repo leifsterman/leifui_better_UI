@@ -51,7 +51,7 @@ test("MCP: leifui_synthese liefert strukturierten Nachweis", async () => {
   assert.ok(!syn.isError);
   const s = JSON.parse(syn.content[0].text);
   assert.equal(s.bestanden, true);
-  assert.equal(s.erkannt, 15);
+  assert.equal(s.erkannt, 17);
 });
 
 test("MCP: leifui_windows registriert", () => {

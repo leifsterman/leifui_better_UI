@@ -127,6 +127,11 @@ export const WERKZEUGE = [
     inputSchema: { type: "object", additionalProperties: false, properties: { url: { type: "string" }, sitzung: { type: "boolean", description: "Sitzung aus leifui.json (lokale App mit Attrappen, ohne Anmeldung)" }, geraet: { type: "string", enum: ["handy", "desktop"] }, nurLesen: { type: "boolean", description: "Nichts tippen, nichts abschicken" } } },
   },
   {
+    name: "leifui_sehen",
+    description: "Zeigt eine Seite mit anderen Augen und nennt fertige Korrekturen: nächstliegende Ersatzfarbe bei schwachem Kontrast (hell und dunkel, bevorzugt eigene Design-Tokens), Elemente, die die Seite seitlich überlaufen lassen (Korrektur im Browser ausprobiert, auch bei 320 px), Farben, die bei Farbfehlsicht gleich aussehen. bogenBild = PNG mit allen Sichtweisen und Daumenzonen für beide Hände, zum Ansehen. Nach Änderungen an Farben oder Layout aufrufen.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { url: { type: "string" }, sitzung: { type: "boolean", description: "Sitzung aus leifui.json (lokale App mit Attrappen, ohne Anmeldung)" }, geraet: { type: "string", enum: ["handy", "desktop"] } } },
+  },
+  {
     name: "leifui_varianten",
     description: "Varianten-Rennen: bewertet 2–20 Entwürfe (Ordner mit PNG oder Adressen) paarweise mit dem KI-Juror (Rubrik, beide Reihenfolgen) und gibt Rangliste, Achsen-Profil, Hinweise und Base64-Galerie aus. LeifUI ordnet nur ein; die Wahl trifft der Mensch.",
     inputSchema: { type: "object", additionalProperties: false, properties: { ordner: { type: "string", description: "Ordner mit PNG-Bildern der Varianten" }, urls: { type: "string", description: "Adressen, durch Komma getrennt" }, ziel: { type: "string", description: "Designziel" }, zielprofil: { type: "string", description: "Optional: Designziel-Profil (z. B. fokus-verspielt, adhs-fokus, ultra-minimal)" }, kern: { type: "string", description: "Geschützte Kern-Elemente, die nicht als Unruhe bestraft werden (z. B. \"Kartenstapel, Maskottchen\")" }, anbieter: { type: "string", description: "claude | codex | gemini | auto | Kommaliste (z. B. claude,gemini,codex)" }, fortsetzen: { type: "boolean", description: "Unterbrochenes Rennen ab rennen.json fortsetzen" }, schweizer: { type: "boolean", description: "Schweizer-Turnier (spart bei großen Feldern Juror-Aufrufe)" }, runden: { type: "number", description: "Runden im Schweizer-Turnier (Standard 3)" }, gegner: { type: "number", description: "Gegner je Variante bei mehr als 6 (Standard 4)" } } },
@@ -158,7 +163,7 @@ export const WERKZEUGE = [
   },
   {
     name: "leifui_synthese",
-    description: "Sensibilitätstest (Baustein B): prüft alle 15 synthetischen Design- und Formularfehler gegen die Regelschicht und gibt den gemessenen Recall je Fehlerart zurück.",
+    description: "Sensibilitätstest (Baustein B): prüft alle 17 synthetischen Fehler (Design, Formulare, Sehen) gegen die Regelschicht und gibt den gemessenen Recall je Fehlerart zurück.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   },
   {
@@ -267,6 +272,13 @@ export async function werkzeugAufrufen(name, a = {}) {
       if (a.aktion === "lesen") return text(await auftragLesen(a.id, projektWurzel()));
       if (a.aktion === "erledigen") return text(await auftragMarkieren(a.id, { erledigt: true, notiz: a.notiz || "" }, projektWurzel()));
       return fehler(`Unbekannte Aktion „${a.aktion}“.`);
+    } catch (e) { return fehler(e.message); }
+  }
+  if (name === "leifui_sehen") {
+    try {
+      const auftrag = auftragBauen("sehen", { url: a.url, sitzung: a.sitzung, geraet: a.geraet });
+      const r = await skript(auftrag.skript, auftrag.argumente, { zeitMs: 2 * 60 * 1000 });
+      return r.code ? fehler(`leifui_sehen abgebrochen (Code ${r.code}).\n${(r.err || r.aus).slice(-1500)}`) : text(r.aus);
     } catch (e) { return fehler(e.message); }
   }
   if (name === "leifui_formular") {

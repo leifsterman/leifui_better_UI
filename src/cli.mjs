@@ -19,7 +19,8 @@ export const BEFEHLE = {
   ziele: ["ziele.mjs", "Designziel-Profile anzeigen oder mischen (z. B. ultra-minimal:70,verspielt:30)"],
   ausrichtung: ["ausrichtung.mjs", "Mitten, Kanten und Raster messen, Korrekturen ausprobieren, mitlernen (--url … | --sitzung | --gelernt | --passt <kennung>)"],
   formular: ["formular.mjs", "Eingabefelder prüfen: Handytastatur, Autofill, Beschriftung, Verhalten bei Fehlern (--url … | --sitzung)"],
-  synthese: ["synthese.mjs", "Sensibilitätstest: 15 synthetische Design- und Formularfehler injizieren und Recall messen"],
+  sehen: ["sehen.mjs", "Mit anderen Augen: Farbfehlsicht, Star, Sonne, dunkel, Daumenzonen; nennt Ersatzfarben und zu breite Elemente (--url … | --sitzung)"],
+  synthese: ["synthese.mjs", "Sensibilitätstest: 17 synthetische Fehler (Design, Formulare, Sehen) injizieren und Recall messen"],
   vertiefen: ["vertiefen.mjs", "Gewählte Variante gezielt verfeinern (Auftrag + Sperrklinken-UI-Test)"],
   urteil: ["urteil.mjs", "Menschliches Paarurteil lokal speichern und Selbststabilität messen"],
   diff: ["layout-diff.mjs", "Semantischer Layout-Diff zwischen zwei Snapshots (verschwunden, abgeschnitten, überlappt, verschoben)"],
@@ -51,7 +52,7 @@ export function paketVersion() {
 
 const GRUPPEN = [
   ["Start & Oberfläche", ["init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["pruefen", "ausrichtung", "formular", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
+  ["Bedienbarkeit messen", ["pruefen", "ausrichtung", "formular", "sehen", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
   ["Design, Varianten & Konzept", ["ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];

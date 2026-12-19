@@ -75,7 +75,10 @@ test("add a task", async ({ browser }) => {
 | `leifui ziele` | List or blend goal profiles (`ultra-minimal`, `adhs-fokus`, `fokus-verspielt`, `neobrutalismus`, …) |
 | `leifui konzept <file>` / `leifui soll <file>` | Iterative spec audit and live measurement against numeric targets |
 | `leifui formular --url <url>` | Form fields: mobile keyboard, autofill, labels; on local pages also error timing, hidden errors and lost input |
-| `leifui synthese` | Sensitivity gate: 15 injected UI and form defects must be found |
+| `leifui sehen --url <url>` | One sheet with colour blindness, cataract, glaucoma, sunlight, dark mode and thumb zones; exact replacement colours and overflow fixes |
+| `leifui pruefen --alle-seiten` | Walks your own site (links and sitemap), one page per template; limits in `leifui.json` fail the run |
+| `leifui entdecken … --wiederholen` | Replays paths the AI found, without AI; exit 1 when one breaks |
+| `leifui synthese` | Sensitivity gate: 17 injected UI, form and vision defects must be found |
 | `leifui kalibrieren` | Compare simulation with observations of real people (`TESTPROTOKOLL.md`) |
 | `leifui android --paket <id>` / `leifui windows --titel "<name>"` | Native Android (adb) and Windows (UI Automation) audits |
 | `leifui stelle`, `leifui diff`, `leifui vorbilder`, `leifui ki` | Point → element, layout diff, reference apps, AI persona comments |
@@ -100,7 +103,7 @@ leifui ui --offen
 
 ## MCP for AI coding agents
 
-`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`.
+`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`.
 
 ```bash
 claude mcp add leifui -- node /path/to/leifui/src/leifui-mcp.mjs
@@ -152,6 +155,18 @@ ids and numbers stay in `.leifui/lernen/ausrichtung.json`. Opt out with `--ohne-
 attribute to add. On local pages (localhost, 127.0.0.1, file) it also types and submits in a throwaway browser context
 to find errors shown too early, errors outside the viewport and lost input. Writing requests and navigations are held
 back; forms that delete, buy or sign out are skipped. Use `--nur-lesen` to only read.
+
+## Seeing, limits and AI-free replays
+
+- `leifui sehen` suggests the nearest text colour that reaches the contrast target, preferring your own design tokens, in
+  light and dark. It names the elements that make a page too wide and tries the fix in the browser (also at 320 px, WCAG
+  1.4.10). In Studio: select "Sicht" or key `S`. Colour blindness uses the published matrices of Machado et al. 2009;
+  blur, cataract, glaucoma and sunlight are illustrations, not measurements.
+- `leifui pruefen --alle-seiten 12` only walks local pages or hosts listed in `leifui.json`. Limits:
+  `"grenzen": { "hoch": 0, "punkte": 70, "ladezeitMs": 3000, "arten": { "kontrast": 0 } }`.
+- `leifui entdecken` stores every successful path in `.leifui/wege` (role and name, no XPath). `--wiederholen` replays them
+  for free, `--heilen` lets the AI find a new way from the broken step. `--speicher an` reuses answers for an identical
+  screenshot and prompt; reused runs are not a new sample, and the report says so.
 
 ## Animated mascots and stick figures
 

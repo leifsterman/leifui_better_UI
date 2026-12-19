@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // LeifUI Synthetische Verschlechterung & Sensibilitätstest (TRAINING-KONZEPT.md, Baustein B).
-//   leifui synthese                  (schneller Offline-Selbsttest aller 15 Eingriffe gegen die Regelschicht)
-//   leifui synthese --url https://…  (injiziert alle 15 Eingriffe im echten Browser und misst Recall)
+//   leifui synthese                  (schneller Offline-Selbsttest aller 17 Eingriffe gegen die Regelschicht)
+//   leifui synthese --url https://…  (injiziert alle 17 Eingriffe im echten Browser und misst Recall)
 //   leifui synthese --sitzung        (nutzt leifui.json → sitzung für lokale Apps ohne Anmeldung)
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +10,7 @@ import { berichtBasis, browserPfad } from "./orte.mjs";
 import { EINGRIFFE, sensibilitaetAuswerten, syntheseBericht } from "./synthese-regeln.mjs";
 import { bewerten, personasLaden } from "./testpersonen-regeln.mjs";
 import { seiteMessen, gestaltungMessen } from "./testpersonen-browser.mjs";
+import { farbmarkenMessen } from "./sehen-messen.mjs";
 import { formulareMessen, formularVerhalten, netzWaechter } from "./formular-browser.mjs";
 import { browserSitzung, sitzungsProfil } from "./browser-sitzung.mjs";
 
@@ -54,8 +55,8 @@ export async function browserSynthese(page, { schwelle = 0.8 } = {}) {
   const messen = async () => {
     const basis = await page.evaluate(seiteMessen);
     const gestaltung = await page.evaluate(gestaltungMessen);
-    const formulare = await page.evaluate(formulareMessen);
-    return bewerten({ ...basis, gestaltung, formulare }, persona, geraet, { vorbilder: null }).befunde.map((b) => b.art);
+    const formulare = await page.evaluate(formulareMessen), farbmarken = await page.evaluate(farbmarkenMessen);
+    return bewerten({ ...basis, gestaltung, formulare, farbmarken }, persona, geraet, { vorbilder: null }).befunde.map((b) => b.art);
   };
   const vorher = await messen();
   const laeufe = [];

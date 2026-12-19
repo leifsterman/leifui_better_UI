@@ -10,7 +10,9 @@ const TOKEN_ART_QUELLTEXT = `return (${tokenArt.toString()})(name, wert);`;
 
 /** Läuft im Browser: sammelt alles, was die Regeln brauchen, und nummeriert die Bedienelemente. */
 export function seiteMessen() {
-  const vw = innerWidth, vh = innerHeight;
+  // Ragt etwas seitlich heraus, zoomt Chrome am Handy heraus und innerWidth wächst mit. Maßstab bleibt der Bildschirm.
+  const wurzel = document.documentElement, gezoomt = document.compatMode === "CSS1Compat" && innerWidth > wurzel.clientWidth + 20;
+  const vw = gezoomt ? wurzel.clientWidth : innerWidth, vh = gezoomt ? wurzel.clientHeight : innerHeight;
   const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05 && !e.closest("[hidden],[aria-hidden=true],dialog:not([open])"); };
   const imBild = (r) => r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
   const selektor = (e) => e.id ? `#${e.id}` : e.tagName.toLowerCase() + (e.classList[0] ? `.${e.classList[0]}` : "");
@@ -32,7 +34,19 @@ export function seiteMessen() {
       ort: e.closest("footer, [role=contentinfo]") || r.y + scrollY > document.documentElement.scrollHeight - vh * 0.6 ? "fuss" : (e.closest("header, nav, [role=banner], [role=navigation]") && r.y < vh) || r.y < vh * 0.12 ? "kopf" : r.y < vh ? "bildschirm" : "unten",
       x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
   });
-  const farbe = (c) => { const m = c.match(/[\d.]+/g); return m ? { r: +m[0], g: +m[1], b: +m[2], a: m[3] === undefined ? 1 : +m[3] } : null; };
+  // rgb() direkt; oklch(), oklab(), color() und Co. rechnet der Browser über einen Bildpunkt um.
+  const modern = new Map(); let punkt = null;
+  const farbe = (c) => {
+    c = String(c);
+    if (c.startsWith("rgb")) { const m = c.match(/[\d.]+/g); return m && m.length >= 3 ? { r: +m[0], g: +m[1], b: +m[2], a: m[3] === undefined ? 1 : +m[3] } : null; }
+    if (!/^[a-z-]+\(/.test(c)) return null;
+    if (!modern.has(c)) {
+      if (!punkt) { const l = document.createElement("canvas"); l.width = l.height = 1; punkt = l.getContext("2d", { willReadFrequently: true }); }
+      punkt.clearRect(0, 0, 1, 1); punkt.fillStyle = "rgba(0,0,0,0)"; punkt.fillStyle = c; punkt.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = punkt.getImageData(0, 0, 1, 1).data; modern.set(c, { r, g, b, a: a / 255 });
+    }
+    return modern.get(c);
+  };
   const lum = ({ r, g, b }) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const hintergrund = (e) => { for (let p = e; p; p = p.parentElement) { const s = getComputedStyle(p); if (s.backgroundImage !== "none") return null; const c = farbe(s.backgroundColor); if (c && c.a > 0.9) return c; } return { r: 255, g: 255, b: 255, a: 1 }; };
   const schriften = [], kontraste = [], texte = [], bloecke = new Set();
@@ -54,7 +68,7 @@ export function seiteMessen() {
     if (!e.hasAttribute("data-tp-k") && kontraste.length < 400) {
       e.setAttribute("data-tp-k", "");
       const vg = farbe(s.color), hg = hintergrund(e);
-      if (vg && hg) { const [a, b] = [lum(vg), lum(hg)].sort((x, y) => y - x); kontraste.push({ text: t.slice(0, 40), verhaeltnis: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, gross: px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700), textFarbe: [vg.r, vg.g, vg.b], grundFarbe: [hg.r, hg.g, hg.b], schriftPx: Math.round(px * 10) / 10, gewicht: Number(s.fontWeight) || 400 }); }
+      if (vg && hg) { const [a, b] = [lum(vg), lum(hg)].sort((x, y) => y - x); kontraste.push({ text: t.slice(0, 40), verhaeltnis: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, gross: px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700), textFarbe: [vg.r, vg.g, vg.b], grundFarbe: [hg.r, hg.g, hg.b], schriftPx: Math.round(px * 10) / 10, gewicht: Number(s.fontWeight) || 400, selektor: selektor(e), box: { x: Math.round(r.x + scrollX), y: Math.round(r.y + scrollY), w: Math.round(r.width), h: Math.round(r.height) } }); }
     }
   }
   for (const e of document.querySelectorAll("[data-tp-k]")) e.removeAttribute("data-tp-k");
@@ -164,7 +178,19 @@ export function eindruckDom() {
 export function gestaltungMessen() {
   const vw = innerWidth, vh = innerHeight;
   const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05 && !e.closest("[hidden],[aria-hidden=true],dialog:not([open])"); };
-  const rgb = (c) => { const m = String(c).match(/[\d.]+/g); return m && m.length >= 3 ? { r: +m[0], g: +m[1], b: +m[2], a: m[3] === undefined ? 1 : +m[3] } : null; };
+  // rgb() direkt; oklch(), oklab(), color() und Co. rechnet der Browser über einen Bildpunkt um.
+  const modern = new Map(); let punkt = null;
+  const rgb = (c) => {
+    c = String(c);
+    if (c.startsWith("rgb")) { const m = c.match(/[\d.]+/g); return m && m.length >= 3 ? { r: +m[0], g: +m[1], b: +m[2], a: m[3] === undefined ? 1 : +m[3] } : null; }
+    if (!/^[a-z-]+\(/.test(c)) return null;
+    if (!modern.has(c)) {
+      if (!punkt) { const l = document.createElement("canvas"); l.width = l.height = 1; punkt = l.getContext("2d", { willReadFrequently: true }); }
+      punkt.clearRect(0, 0, 1, 1); punkt.fillStyle = "rgba(0,0,0,0)"; punkt.fillStyle = c; punkt.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = punkt.getImageData(0, 0, 1, 1).data; modern.set(c, { r, g, b, a: a / 255 });
+    }
+    return modern.get(c);
+  };
   const hex = (c) => "#" + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
   const sel = (e) => e.id ? `#${e.id}` : e.tagName.toLowerCase() + (e.classList[0] ? `.${e.classList[0]}` : "");
   const box = (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) }; };

@@ -9,6 +9,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { GERAETE_MM, daumenkarteSvg, kennzahlen } from "./bedienung-regeln.mjs";
 import { claudeEntscheider, entdeckeLauf } from "./entdecken.mjs";
+import { speicherEntscheider } from "./ki-speicher.mjs";
 import { laufAuswerten } from "./entdecken-regeln.mjs";
 import { berichtBasis, browserPfad, playwrightModul } from "./orte.mjs";
 import { SCHWARM_STUFEN, schwarmAuswerten, schwarmMd, schwarmPlan } from "./schwarm-regeln.mjs";
@@ -159,7 +160,7 @@ async function main() {
       app: { type: "string" }, apps: { type: "string" }, aufgaben: { type: "string" },
       stufe: { type: "string", default: "smoke" }, personen: { type: "string" }, alter: { type: "string" },
       vorwissen: { type: "string" }, wiederholungen: { type: "string" }, "max-schritte": { type: "string" },
-      parallel: { type: "string", default: "3" }, modell: { type: "string", default: "sonnet" },
+      parallel: { type: "string", default: "3" }, modell: { type: "string", default: "sonnet" }, speicher: { type: "string", default: "aus" },
       geraet: { type: "string", default: "handy" }, hand: { type: "string", default: "rechts" },
       streuung: { type: "string", default: "an" }, seed: { type: "string", default: "1" },
       netz: { type: "string", default: "app" }, ausgabe: { type: "string" },
@@ -228,7 +229,7 @@ Personen: ${alle.map((p) => p.id).join(", ")} (oder --alter 18,30,65)
     for (const app of apps) if (app.starten) stopps.push(await app.starten());
     ergebnis = await schwarmAusfuehren({
       browser, apps, aufgaben, personas: personen, stufe: o.stufe, vorwissen, wiederholungen,
-      parallel: Number(o.parallel), entscheider: claudeEntscheider({ modell: o.modell }),
+      parallel: Number(o.parallel), entscheider: o.speicher === "an" ? speicherEntscheider(claudeEntscheider({ modell: o.modell }), { modell: o.modell }) : claudeEntscheider({ modell: o.modell }),
       geraet: o.geraet, hand: o.hand, maxSchritte, streuung: o.streuung !== "aus",
       seed, netz: o.netz, bilderOrdner, kartenOrdner, log: (t) => console.log(t),
     });

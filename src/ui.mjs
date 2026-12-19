@@ -22,6 +22,8 @@ import { auftraegeLaden, auftragMarkieren } from "./auftraege.mjs";
 import { profilLaden } from "./leifui-profil.mjs";
 import { ausrichtungMessen, hilfslinienZeichnen } from "./ausrichtung-messen.mjs";
 import { ausrichtungPruefen, buendeln, linienWaehlen, probeFolge } from "./ausrichtung-regeln.mjs";
+import { daumenSvg } from "./sehen.mjs";
+import { filterCss, filterSvg, SICHTEN } from "./sehen-regeln.mjs";
 import { rasterHinweise } from "./ausrichtung-lernen-regeln.mjs";
 import { lernen, lernbar, seitenName, standLaden, urteilSpeichern as ausrichtungUrteil } from "./ausrichtung-lernen.mjs";
 import { variantenBewerten } from "./mission-regeln.mjs";
@@ -534,6 +536,7 @@ export function server() {
         await rm(ordner, { recursive: true, force: true });
         return senden(res, 200, { ok: true, zurueck: liste.map((e) => e.datei) });
       }
+      if (u.pathname === "/api/studio/sichten") return senden(res, 200, { svg: filterSvg(), sichten: SICHTEN.map((s) => ({ id: s.id, name: s.name, filter: filterCss(s), ueber: s.ueber || "none" })), daumen: { rechts: daumenSvg("rechts"), links: daumenSvg("links") } });
       if (u.pathname === "/api/studio/ausrichtung" && req.method === "POST") {
         const b = await body(req), m = b?.messung;
         if (!m || !["bedien", "reihen", "serien", "flaechen", "texte"].every((k) => Array.isArray(m[k]))) return senden(res, 400, { fehler: "Messung fehlt." });

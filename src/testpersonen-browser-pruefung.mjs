@@ -31,6 +31,10 @@ import { profilLaden, empfehlungenBerechnen } from "./leifui-profil.mjs";
 import { ausrichtungPruefen, ausrichtungsKorrekturen } from "./ausrichtung-regeln.mjs";
 import { formulareMessen, formularVerhalten, netzWaechter } from "./formular-browser.mjs";
 import { formularKorrekturen, formularPruefen } from "./formular-regeln.mjs";
+import { farbmarkenMessen, ueberlaufMessen } from "./sehen-messen.mjs";
+import { sehenKorrekturen } from "./sehen-regeln.mjs";
+import { grenzenNormalisieren, grenzenPruefen } from "./grenzen-regeln.mjs";
+import { seitenFinden } from "./seiten-finden.mjs";
 import { lernZeile } from "./ausrichtung-lernen-regeln.mjs";
 import { lernen, lernbar, seitenName, standLaden } from "./ausrichtung-lernen.mjs";
 import { empfehlungenMd } from "./testpersonen-empfehlungen.mjs";
@@ -120,6 +124,11 @@ const tokenDatei = arg("tokens");
 const tokenRoh = tokenDatei ? tokensAusDatei(await readFile(path.resolve(tokenDatei), "utf8"), tokenDatei) : null;
 const bilderSpeichern = lokal || process.argv.includes("--bilder");
 
+// Vor dem Browserstart prüfen: ein Tippfehler in den Grenzen soll nicht erst nach dem Lauf auffallen.
+let grenzen = null;
+try { const roh = arg("grenzen", null) ? JSON.parse(arg("grenzen")) : !process.argv.includes("--ohne-grenzen") && projektProfil?.grenzen; if (roh) grenzen = grenzenNormalisieren(roh); }
+catch (e) { console.error(`Grenzen: ${e.message}`); process.exit(2); }
+
 // Stoppuhr je Phase (Ausgabe am Ende), um Engpässe zu sehen.
 const uhr = {}, uhrStart = Date.now();
 const zeitleiste = process.env.LEIFUI_ZEITLEISTE ? [] : null;
@@ -192,6 +201,8 @@ async function erfassen(geraet, url) {
     // Gestaltung der ganzen Seite und freie Fläche im ersten Bildschirm (vor den Aufgaben, die die Seite verändern).
     const erfasst = await gemessen("design", () => designErfassen(page, png, { tokens: tokenRoh }));
     Object.assign(messung, { gestaltung: erfasst.gestaltung, weissraum: erfasst.weissraum, design: erfasst.design });
+    messung.farbmarken = await page.evaluate(farbmarkenMessen).catch(() => []);
+    messung.ueberlaufStellen = messung.ueberlauf > 4 ? await page.evaluate(ueberlaufMessen).catch(() => []) : [];
     const ohneFormulare = process.argv.includes("--ohne-formulare");
     messung.formulare = ohneFormulare ? null : await page.evaluate(formulareMessen).catch(() => null);
     // Tippen und Abschicken: eigener Kontext je Probe, nur lokal, ändernde Anfragen bleiben im Browser.
@@ -265,8 +276,18 @@ async function laufen(persona, geraet, url) {
     // Textauszug für die KI-Stufe: was die Person auf dem ersten Bildschirm liest.
     const textAuszug = messung.text.slice(0, 2500);
     console.log(`${ampelZeile(ergebnis.bereiche)}  ${persona.id.padEnd(9)} ${geraet.id.padEnd(8)} ${anzeige}  (${ergebnis.befunde.length} Befunde, Orientierung ${ergebnis.zeiten.orientierung} s, Aufgaben: ${messung.aufgaben.map((a) => `${a.aufgabe} → ${a.ergebnis}`).join("; ")})`);
-    return { url: anzeige, titel: messung.titel, persona: persona.id, geraet: geraet.id, aesthetik: messung.aesthetik, weissraum: messung.weissraum, signatur: gestaltungSignatur(messung.gestaltung), design: messung.design, momente: messung.momente, kennzahlen: kennzahlenAus(messung), korrekturen: [...aus.korrekturen, ...(ausgerichtet ? ausrichtungsKorrekturen(ausgerichtet) : []), ...formularKorrekturen(formularPruefen(messung.formulare, { touch: geraet.eingabe === "daumen", verhalten: messung.formularVerhalten }))], bilder, aufgaben: messung.aufgaben, bild, textAuszug, ergebnis };
+    return { url: anzeige, titel: messung.titel, persona: persona.id, geraet: geraet.id, aesthetik: messung.aesthetik, weissraum: messung.weissraum, signatur: gestaltungSignatur(messung.gestaltung), design: messung.design, momente: messung.momente, kennzahlen: kennzahlenAus(messung), korrekturen: [...aus.korrekturen, ...(ausgerichtet ? ausrichtungsKorrekturen(ausgerichtet) : []), ...formularKorrekturen(formularPruefen(messung.formulare, { touch: geraet.eingabe === "daumen", verhalten: messung.formularVerhalten })), ...sehenKorrekturen(messung, { mindest: persona.werte?.kontrastMin?.wert ?? 4.5 })], ladezeitMs: messung.ladezeitMs, bilder, aufgaben: messung.aufgaben, bild, textAuszug, ergebnis };
   } finally { await page.close(); }
+}
+
+// --alle-seiten [n]: eigene Website ab den Startadressen durchgehen, je Vorlage eine Seite.
+if (process.argv.includes("--alle-seiten")) {
+  const hoechstens = Math.min(60, Math.max(1, Number(arg("alle-seiten", 12)) || 12)), k = await browser.newContext();
+  try {
+    const f = await seitenFinden(k, urls, { hoechstens, eigen: lokal ? async () => true : undefined });
+    urls = f.gewaehlt;
+    console.log(f.grund ? `Nur die angegebenen Seiten: ${f.grund}.` : `Website: ${urls.length} Seiten geprüft, ${f.ausgelassen.length} gleichartige ausgelassen.`);
+  } finally { await k.close(); }
 }
 
 try {
@@ -367,6 +388,12 @@ if (process.argv.includes("--oeffentlich")) {
 console.log(`\nBericht: ${path.join(ausgabe, "testpersonen.md")}`);
 const streng = arg("streng", null);
 if (streng && laeufe.some((l) => l.ergebnis.punkte < Number(streng))) { console.error(`Mindestens ein Lauf unter ${streng} Punkten.`); process.exitCode = 1; }
+// Grenzen aus leifui.json („grenzen“) oder --grenzen '{"hoch":0}': Verstöße lassen den Lauf scheitern (CI).
+if (grenzen) {
+  const verstoesse = grenzenPruefen(laeufe, grenzen);
+  if (verstoesse.length) { console.error(`${verstoesse.length} Grenzen überschritten:`); for (const v of verstoesse.slice(0, 20)) console.error(`  ${v.url} (${v.geraet}, ${v.persona}): ${v.grenze} ${v.ist}, erlaubt ${v.soll}`); process.exitCode = 1; }
+  else console.log("Alle Grenzen eingehalten.");
+}
 // --blockieren: mit Baseline scheitert der Lauf nur an neuen oder schlimmeren Befunden ab „mittel“.
 if (process.argv.includes("--blockieren") && baselineStand) {
   const block = blockierendeBefunde(laeufe);

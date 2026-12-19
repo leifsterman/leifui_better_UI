@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "daten/beispiele/sehen-fehler.html"
+        ],
+        "createdAt": "2026-12-19T18:43:57.079Z",
+        "reason": "Claude: absichtlich eingebauter Testfehler, Beispielseite fuer leifui sehen"
+      }
+    ]
+  }
+}

@@ -81,6 +81,10 @@ export function auftragBauen(name, p = {}) {
       if (p.paket) throw new Error("Formular braucht eine Adresse oder die Sitzung, kein App-Paket.");
       return { skript: "formular.mjs", argumente: [...ziel(), ...auth(), ...geraet(["handy", "desktop"]), ...(p.nurLesen ? ["--nur-lesen"] : []), "--json"] };
     }
+    case "sehen": {
+      if (p.paket) throw new Error("Sehen braucht eine Adresse oder die Sitzung, kein App-Paket.");
+      return { skript: "sehen.mjs", argumente: [...ziel(), ...auth(), ...geraet(["handy", "desktop"]), "--json"] };
+    }
     case "synthese": {
       if (p.sitzung) return { skript: "synthese.mjs", argumente: ["--sitzung"] };
       if (p.url) { if (!adresseOk(p.url)) throw new Error("Adresse muss mit http(s):// beginnen."); return { skript: "synthese.mjs", argumente: ["--url", p.url] }; }

@@ -137,6 +137,26 @@ Recherchiert am 16.12.2026 mit Firecrawl. Übernommen sind Regeln und Zahlen, ke
 Grenzen: Die Prüfungen bewerten Messwerte, keine Ästhetik. Die 60-%-Grenze für
 Gesichtslinien ist eine Hausregel aus dem Leifplanner, keine Norm.
 
+## Sehen, Wege und Grenzen
+
+Abgeglichen am 19.12.2026. Aus diesen Werkzeugen stammen nur Ideen; es wurde kein Code übernommen.
+
+| Quelle | Lizenz | Idee in LeifUI |
+|---|---|---|
+| [Midscene](https://github.com/web-infra-dev/midscene) | MIT | Antworten der KI speichern und Abläufe wiederholen |
+| [Stagehand](https://github.com/browserbase/stagehand) | MIT | gebrochene Schritte von der KI heilen lassen |
+| [Unlighthouse](https://github.com/harlan-zw/unlighthouse) | MIT | ganze Website prüfen, je Vorlage nur eine Auswahl |
+| [Lighthouse CI](https://github.com/GoogleChrome/lighthouse-ci) | Apache-2.0 | Grenzen, die einen Lauf scheitern lassen |
+| [Polypane](https://polypane.app/) | geschlossen | Sichtweisen nebeneinander, Ersatzfarben, Verursacher von Überlauf |
+
+| Daten und Formeln | Verwendung |
+|---|---|
+| Machado, Oliveira, Fernandes 2009, veröffentlichte Matrizen der Autoren | Farbfehlsicht (die Studie selbst ist nicht im Volltext gelesen) |
+| Björn Ottosson, OKLab (gemeinfrei) | Ersatzfarben mit gleichem Farbton |
+| WCAG 2.2, SC 1.4.1, 1.4.3, 1.4.10 | Farbe allein, Kontrast, 320 px Breite |
+
+Grenzen: Unschärfe, grauer und grüner Star und Sonne sind angenommene Werte zur Veranschaulichung. Das Daumenmodell gilt für 6,1 Zoll.
+
 ## Veröffentlichen
 
 Keine Rechtsberatung; diese Punkte halten das Werkzeug veröffentlichungsfähig:

@@ -20,6 +20,8 @@ import { ENTDECKEN_SCHEMA, antwortPruefen, entdeckenMd, laufAuswerten, schrittAu
 import { berichtBasis, browserPfad, playwrightModul } from "./orte.mjs";
 import { bildZeichnen } from "./testpersonen-browser.mjs";
 import { personasLaden, personaVollstaendig } from "./testpersonen-regeln.mjs";
+import { speicherEntscheider, wegeLaden, wegeOrdner, wegSpeichern } from "./ki-speicher.mjs";
+import { nummerVon, wegAus, wegEntscheider, wegeMd } from "./wege-regeln.mjs";
 import { VERGLEICH_APPS, VERGLEICH_AUFGABEN } from "./vergleich-apps.mjs";
 import { SPRACHE, WARTE_MS, ZEITZONE, eigeneAppLaden, messeAufgabe } from "./vergleich.mjs";
 
@@ -94,7 +96,7 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
   const kontext = await browser.newContext({ ...kontextFuer(geraet), locale: SPRACHE, timezoneId: ZEITZONE, ...(app.kontextOptionen || {}) });
   const verlauf = [];
   const gesehen = new Set();
-  let erreicht = false, abbruch = null, kosten = 0, ungueltigInFolge = 0;
+  let erreicht = false, abbruch = null, kosten = 0, ungueltigInFolge = 0, ausSpeicher = 0;
   try {
     if (netz === "app") {
       const erlaubt = new Set(app.hosts || []);
@@ -121,7 +123,8 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
       const { system, prompt } = schrittAuftrag({ persona, ziel, elemente, verlauf, schritt, maxSchritte, geraet: g, heute, vorwissen });
       let antwort;
       try {
-        const e = await entscheider({ system, prompt, bild, elemente });
+        const e = await entscheider({ system, prompt, bild, elemente, name, heute });
+        if (e.ausSpeicher) ausSpeicher++;
         antwort = e.antwort; kosten += e.kostenUsd || 0;
       } catch (e) { antwort = null; log(`  KI-Fehler: ${String(e.message || e).split("\n")[0]}`); }
       const h = antwortPruefen(antwort, elemente);
@@ -143,7 +146,7 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
           const box = { x: h.ziel.x, y: h.ziel.y, width: h.ziel.w, height: h.ziel.h };
           const punkt = streuPunkt(tapPunkt(box, g, hand), { sigmaMm, mmProPx: g.mmProPx, breite: g.breitePx, hoehe: g.hoehePx }, rnd);
           const unter = await unterPunkt(page, punkt);
-          Object.assign(eintrag, { element: h.element, name: h.ziel.name, fehltap: unter.nr !== h.element, ...(unter.nr !== h.element ? { getroffen: unter.name || "leere Fläche" } : {}) });
+          Object.assign(eintrag, { element: h.element, name: h.ziel.name, rolle: h.ziel.rolle, nummer: nummerVon(h.ziel, elemente), fehltap: unter.nr !== h.element, ...(unter.nr !== h.element ? { getroffen: unter.name || "leere Fläche" } : {}) });
           const t = await r.tippe(punkt, { name: h.ziel.name });
           eintrag.wirkung = t.wirkung;
           if (h.aktion === "eingeben") {
@@ -161,7 +164,7 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
       if (await def.erfolg(page)) { erreicht = true; break; }
       if (schritt === maxSchritte) abbruch = "zu viele Schritte";
     }
-    return { erreicht, abbruch, verlauf, geseheneElemente: [...gesehen], kennzahlen: r.kennzahlen(), protokoll: r.protokoll(), kostenUsd: Math.round(kosten * 10000) / 10000 };
+    return { erreicht, abbruch, verlauf, geseheneElemente: [...gesehen], kennzahlen: r.kennzahlen(), protokoll: r.protokoll(), kostenUsd: Math.round(kosten * 10000) / 10000, ...(ausSpeicher ? { ausSpeicher } : {}) };
   } finally {
     await kontext.close().catch(() => {});
   }
@@ -200,6 +203,26 @@ export async function entdecke({ browser, apps, aufgaben, personen, wiederholung
   return laeufe;
 }
 
+/**
+ * Gemerkte Wege ohne KI gehen. Mit entscheider sucht die KI ab der Bruchstelle einen neuen Weg („heilen“).
+ * @returns {Promise<{app,aufgabe,stand:"ok"|"geheilt"|"gebrochen",bruch,kostenUsd,kennzahlen,neuerWeg}[]>}
+ */
+export async function wegeWiederholen({ browser, apps, wege, entscheider = null, persona, netz = "app", maxSchritte = 12, log = () => {} }) {
+  const aus = [];
+  for (const weg of wege) {
+    const app = apps.find((a) => a.id === weg.app), kopf = { app: weg.app, aufgabe: weg.aufgabe };
+    if (!app?.aufgaben[weg.aufgabe]) { aus.push({ ...kopf, stand: "gebrochen", bruch: { schritt: 1, grund: "App oder Aufgabe nicht geladen (--app …)" } }); continue; }
+    const geher = wegEntscheider(weg, { ersatz: entscheider });
+    let lauf;
+    try { lauf = await entdeckeLauf({ browser, app, aufgabe: weg.aufgabe, persona, entscheider: geher, geraet: weg.geraet, hand: weg.hand, streuung: false, netz, maxSchritte: weg.schritte.length + (entscheider ? maxSchritte : 1), name: `weg-${weg.app}-${weg.aufgabe}` }); }
+    catch (e) { lauf = { erreicht: false, abbruch: String(e.message || e).split("\n")[0] }; }
+    const stand = !lauf.erreicht ? "gebrochen" : geher.stand.geheilt ? "geheilt" : "ok";
+    aus.push({ ...kopf, stand, bruch: geher.stand.bruch || (lauf.erreicht ? null : { schritt: weg.schritte.length, grund: lauf.abbruch || "Ziel nicht erreicht" }), kostenUsd: lauf.kostenUsd || 0, kennzahlen: lauf.kennzahlen || null, neuerWeg: stand === "geheilt" ? wegAus(lauf, weg) : null });
+    log(`${app.name} · ${weg.aufgabe} → ${stand}${aus.at(-1).bruch ? ` (${aus.at(-1).bruch.grund})` : ""}`);
+  }
+  return aus;
+}
+
 const liste = (s) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : null);
 
 async function main() {
@@ -208,11 +231,12 @@ async function main() {
       app: { type: "string" }, apps: { type: "string" }, aufgaben: { type: "string" }, personen: { type: "string" }, wiederholungen: { type: "string", default: "1" },
       "max-schritte": { type: "string", default: "12" }, modell: { type: "string", default: "sonnet" }, geraet: { type: "string", default: "handy" }, hand: { type: "string", default: "rechts" },
       streuung: { type: "string", default: "an" }, seed: { type: "string", default: "1" }, netz: { type: "string", default: "app" }, ausgabe: { type: "string" }, hilfe: { type: "boolean", short: "h" },
+      speicher: { type: "string", default: "aus" }, wiederholen: { type: "boolean" }, heilen: { type: "boolean" }, wege: { type: "string" },
     },
   });
   const alle = (await personasLaden()).personas.map(personaVollstaendig);
   if (o.hilfe) {
-    console.log(`leifui entdecken – KI-Testpersonen finden den Weg selbst\n\nApps: ${VERGLEICH_APPS.map((a) => a.id).join(", ")} (eigene mit --app datei.mjs)\nAufgaben: ${Object.keys(VERGLEICH_AUFGABEN).join(", ")}\nPersonen: ${alle.map((p) => p.id).join(", ")}\n\n  --wiederholungen n   Läufe je App, Aufgabe und Person (Standard 1)\n  --max-schritte n     Abbruch nach n Schritten (Standard 12)\n  --modell name        Claude-Modell (Standard sonnet)\n  --streuung an|aus    Fingerstreuung (Standard an)\n  --seed n             Zufall reproduzierbar machen\n  --ausgabe ordner     Standard <berichte>/entdecken`);
+    console.log(`leifui entdecken – KI-Testpersonen finden den Weg selbst\n\nApps: ${VERGLEICH_APPS.map((a) => a.id).join(", ")} (eigene mit --app datei.mjs)\nAufgaben: ${Object.keys(VERGLEICH_AUFGABEN).join(", ")}\nPersonen: ${alle.map((p) => p.id).join(", ")}\n\n  --speicher an         gleiche Frage nicht zweimal bezahlen (Bild und Prompt unverändert)\n  --wiederholen         gemerkte Wege ohne KI gehen; Exit 1, wenn einer bricht (--heilen: KI sucht neuen Weg, --wege ordner)\n  --wiederholungen n   Läufe je App, Aufgabe und Person (Standard 1)\n  --max-schritte n     Abbruch nach n Schritten (Standard 12)\n  --modell name        Claude-Modell (Standard sonnet)\n  --streuung an|aus    Fingerstreuung (Standard an)\n  --seed n             Zufall reproduzierbar machen\n  --ausgabe ordner     Standard <berichte>/entdecken`);
     return;
   }
   const wahl = liste(o.apps);
@@ -226,25 +250,46 @@ async function main() {
   const personen = pw ? alle.filter((p) => pw.includes(p.id)) : alle.slice(0, 1);
   if (pw && personen.length !== pw.length) throw new Error(`Unbekannte Person. Bekannt: ${alle.map((p) => p.id).join(", ")}`);
   if (!GERAETE_MM[o.geraet]) throw new Error(`Unbekanntes Gerät „${o.geraet}“.`);
-  const ordner = path.resolve(o.ausgabe || path.join(berichtBasis(), "entdecken"));
+  const ordner = path.resolve(o.ausgabe || path.join(berichtBasis(), "entdecken")), wegePfad = o.wege ? path.resolve(o.wege) : wegeOrdner();
+  const frage = claudeEntscheider({ modell: o.modell }), entscheider = o.speicher === "an" ? speicherEntscheider(frage, { modell: o.modell }) : frage;
   const bilderOrdner = path.join(ordner, "schritte");
   mkdirSync(bilderOrdner, { recursive: true });
 
   const stopps = [];
   const { chromium } = await import(playwrightModul() || "@playwright/test");
   const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
-  let laeufe;
+  let laeufe, wiederholt = null;
   try {
     for (const app of apps) if (app.starten) stopps.push(await app.starten());
-    laeufe = await entdecke({ browser, apps, aufgaben, personen, wiederholungen: Number(o.wiederholungen), entscheider: claudeEntscheider({ modell: o.modell }),
+    if (o.wiederholen) {
+      const alleWege = (await wegeLaden(wegePfad)).filter((w) => apps.some((a) => a.id === w.app) && (!o.aufgaben || aufgaben.includes(w.aufgabe)));
+      wiederholt = await wegeWiederholen({ browser, apps, wege: alleWege, entscheider: o.heilen ? entscheider : null, persona: personen[0], netz: o.netz, maxSchritte: Number(o["max-schritte"]), log: (t) => console.log(t) });
+      for (const w of wiederholt) if (w.neuerWeg) await wegSpeichern(w.neuerWeg, wegePfad);
+      laeufe = [];
+    } else
+    laeufe = await entdecke({ browser, apps, aufgaben, personen, wiederholungen: Number(o.wiederholungen), entscheider,
       geraet: o.geraet, hand: o.hand, maxSchritte: Number(o["max-schritte"]), streuung: o.streuung !== "aus", seed: Number(o.seed), netz: o.netz, bilderOrdner, log: (t) => console.log(t) });
   } finally {
     await browser.close();
     for (const s of stopps) await s?.();
   }
+  if (wiederholt) {
+    const md = wegeMd(wiederholt), datei = path.join(ordner, "wege.md");
+    writeFileSync(datei, md); writeFileSync(path.join(ordner, "wege.json"), `${JSON.stringify(wiederholt, null, 2)}\n`);
+    console.log(`\n${md}\n\nBericht: ${datei}`);
+    if (!wiederholt.length) console.error("Noch kein Weg gemerkt: erst „leifui entdecken“ ohne --wiederholen laufen lassen.");
+    process.exitCode = !wiederholt.length || wiederholt.some((w) => w.stand === "gebrochen") ? 1 : 0;
+    return;
+  }
+  // Je App und Aufgabe den kürzesten gefundenen Weg merken.
+  const kurz = new Map();
+  for (const l of laeufe) { const w = wegAus(l, { app: l.app.id, aufgabe: l.aufgabe, geraet: o.geraet, hand: o.hand }), k = `${l.app.id}|${l.aufgabe}`; if (w && (!kurz.has(k) || w.schritte.length < kurz.get(k).schritte.length)) kurz.set(k, w); }
+  for (const w of kurz.values()) await wegSpeichern(w, wegePfad);
+  if (kurz.size) console.log(`${kurz.size} Weg(e) gemerkt. Ohne KI wiederholen: leifui entdecken … --wiederholen`);
   const kosten = laeufe.reduce((s, l) => s + (l.kostenUsd || 0), 0);
   const bedingungen = [`Modell: ${o.modell} über Claude Code, ohne Werkzeuge; sieht Bild mit nummerierten Elementen und Elementliste`, `Gerät: ${o.geraet}, Hand ${o.hand}; Fingerstreuung ${o.streuung === "aus" ? "aus" : "an (σ je Persona, sonst Bi 2013)"}; Seed ${o.seed}`,
-    `Höchstens ${o["max-schritte"]} Schritte; Netz: ${o.netz}`, `Kosten laut Claude Code: ${kosten.toFixed(4)} USD`];
+    `Höchstens ${o["max-schritte"]} Schritte; Netz: ${o.netz}`, `Kosten laut Claude Code: ${kosten.toFixed(4)} USD`,
+    ...(entscheider.statistik ? [`KI-Speicher: ${entscheider.statistik.treffer} von ${entscheider.statistik.treffer + entscheider.statistik.gefragt} Antworten wiederverwendet (gespart ${entscheider.statistik.gespartUsd.toFixed(4)} USD). Wiederverwendete Läufe sind keine neue Stichprobe.`] : [])];
   writeFileSync(path.join(ordner, "bericht.md"), entdeckenMd(laeufe, { bedingungen }));
   writeFileSync(path.join(ordner, "entdecken.json"), `${JSON.stringify({ erstellt: new Date().toISOString(), bedingungen, laeufe }, null, 2)}\n`);
   console.log(`\nBericht: ${path.join(ordner, "bericht.md")} (Kosten ${kosten.toFixed(4)} USD)`);

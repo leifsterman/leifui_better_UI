@@ -153,7 +153,10 @@ leifui varianten ./entwuerfe       # 3-Achsen-Bewertung (Ruhe, Hierarchie, Chara
 leifui ausrichtung --url …         # Mitten, Kanten, Raster messen, Korrekturen ausprobieren, mitlernen
 leifui ziele                       # Designziel-Profile (ultra-minimal, adhs-fokus, fokus-verspielt, neobrutalismus …)
 leifui formular --url …            # Eingabefelder: Tastatur, Autofill, Beschriftung, Verhalten bei Fehlern
-leifui synthese [--url …|--sitzung]# Sensibilitätstest: 15 eingebaute Fehler müssen gefunden werden
+leifui sehen --url …               # mit anderen Augen: Farbfehlsicht, Star, Sonne, dunkel, Daumenzonen, Ersatzfarben
+leifui pruefen --alle-seiten [12]  # eigene Website durchgehen, je Vorlage eine Seite
+leifui entdecken … --wiederholen   # gefundene Wege ohne KI gehen (--heilen: KI sucht neuen Weg)
+leifui synthese [--url …|--sitzung]# Sensibilitätstest: 17 eingebaute Fehler müssen gefunden werden
 leifui kalibrieren                 # Simulation mit echten Beobachtungen abgleichen
 leifui diff vorher.json nachher.json # Semantischer Layout-Diff (verschwunden, abgeschnitten, überlappt)
 leifui stelle --url … --x 50 --y 80  # Punkt im Bild → Element, Selektor, Stil
@@ -161,7 +164,7 @@ leifui windows --liste | --titel "…" # native Windows-Programme (UI Automation
 leifui init [--mcp --gitignore] · anmelden · datenschutz · doctor · update · --version
 ```
 
-Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`).
+Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`).
 
 ## Läuft etwas nicht? `leifui doctor`
 
@@ -322,6 +325,48 @@ leifui formular --url http://localhost:5173 --geraet handy     # --nur-lesen: ni
 
 Läuft auch in `leifui pruefen` mit (abschaltbar mit `--ohne-formulare`). Geprüft werden höchstens drei sichtbare
 `<form>`-Elemente der geöffneten Ansicht; Felder in geschlossenen Dialogen sieht LeifUI nicht.
+
+## Mit anderen Augen
+
+```powershell
+leifui sehen --url http://localhost:5173 --geraet handy
+```
+
+- **Bogen:** Ein Bild mit allen Sichtweisen (Farbfehlsicht, ohne Lesebrille, Star, grelle Sonne, dunkle Ansicht) und den
+  Daumenzonen für beide Hände. Im Studio: Auswahl „Sicht“ oder Taste `S`.
+- **Ersatzfarben:** Die nächstliegende Farbe mit genug Kontrast, hell und dunkel. Eine passende eigene Variable
+  (`var(--…)`) hat Vorrang vor einer neuen Farbe.
+- **Zu breite Seiten:** Nennt die Elemente, die seitlich herausragen, und probiert die Korrektur im Browser aus, auch bei
+  320 px Breite (WCAG 1.4.10).
+- **Farbe allein:** Statuspunkte, die jemand mit Farbfehlsicht nicht unterscheiden kann (WCAG 1.4.1).
+
+Ersatzfarben, Überlauf und „Farbe allein“ laufen auch in jedem `leifui pruefen` mit. Die Farbfehlsicht nutzt die
+veröffentlichten Matrizen von Machado u. a. 2009. Unschärfe, Star und Sonne sind Veranschaulichungen und erzeugen nie einen Befund.
+
+## Ganze Website und Grenzen
+
+```powershell
+leifui pruefen --url http://localhost:5173 --alle-seiten 12
+```
+
+Folgt Links und `sitemap.xml` der eigenen Website und prüft je Vorlage eine Seite (`/termin/1` und `/termin/2` zählen als
+eine). Fremde Websites werden nie durchsucht, Abmelden und Löschen nie aufgerufen. Grenzen in `leifui.json` lassen den Lauf
+mit Exit 1 scheitern, zum Beispiel in der CI:
+
+```json
+"grenzen": { "hoch": 0, "mittel": 5, "punkte": 70, "ladezeitMs": 3000, "arten": { "kontrast": 0 } }
+```
+
+Einmalig: `--grenzen '{"hoch":0}'`, aussetzen: `--ohne-grenzen`.
+
+## Wege der KI wiederholen
+
+`leifui entdecken` merkt sich jeden erfolgreichen Weg in `.leifui/wege` (Rolle und Name, keine Pixel). Danach geht
+`--wiederholen` ihn ohne KI und ohne Kosten und meldet mit Exit 1, an welchem Schritt er bricht. Mit `--heilen` sucht die KI
+ab dort einen neuen Weg. `--wege ordner` legt die Wege an einen anderen Ort, etwa ins Git.
+
+`--speicher an` (auch bei `schwarm`) beantwortet eine Frage nur einmal, solange Bild und Prompt gleich bleiben. Solche Läufe
+sind keine neue Stichprobe; der Bericht weist sie aus. Deshalb ist der Speicher von sich aus ausgeschaltet.
 
 ## Maskottchen und Strichfiguren prüfen
 
