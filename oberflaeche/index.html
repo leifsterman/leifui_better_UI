@@ -1574,11 +1574,44 @@ function elementPanelRendern(el) {
   const info = $("stElemInfo");
   const k = el.kontrast != null ? `${el.kontrast}:1 (${el.kontrast >= 4.5 ? "AA OK" : "niedrig"})` : "–";
   const tipp = el.b >= 44 && el.h >= 44 ? "≥ 44 px OK" : "< 44 px (klein)";
-  info.replaceChildren(
+  const z = el.zentrierung || null;
+  const zeilen = [
     Object.assign(document.createElement("strong"), { textContent: el.selektor }),
     Object.assign(document.createElement("div"), { textContent: `Größe: ${el.b}×${el.h} px (${tipp}) · Kontrast: ${k}` }),
     Object.assign(document.createElement("div"), { className: "hinweis", textContent: el.text ? `Text: „${el.text}“` : "(kein sichtbarer Text)" }),
-  );
+  ];
+  let schiefHinweis = "";
+  if (z) {
+    const zBox = document.createElement("div");
+    zBox.style.cssText = "margin-top:6px;padding-top:6px;border-top:1px dashed var(--rand-farbe, #bbb);display:grid;gap:3px;font-size:12px;";
+    if (z.imKasten) {
+      const m = z.imKasten;
+      const sx = m.mittigX ? "Mittig ✓" : `ΔX ${Math.round(m.diffX)} px`;
+      const sy = m.mittigY ? "Mittig ✓" : `ΔY ${Math.round(m.diffY)} px`;
+      zBox.append(Object.assign(document.createElement("div"), { textContent: `Im Kasten (${m.eltern}): L ${Math.round(m.links)} · R ${Math.round(m.rechts)} px (${sx})` }));
+      zBox.append(Object.assign(document.createElement("div"), { textContent: `Vertikal: O ${Math.round(m.oben)} · U ${Math.round(m.unten)} px (${sy})` }));
+      if (!m.mittigX || !m.mittigY) schiefHinweis = `Richte ${el.selektor} in ${m.eltern} mittig aus (L ${Math.round(m.links)} / R ${Math.round(m.rechts)} / O ${Math.round(m.oben)} / U ${Math.round(m.unten)} px)`;
+    }
+    if (z.inhalt) {
+      const ih = z.inhalt;
+      const istOk = ih.mittigX && ih.mittigY;
+      zBox.append(Object.assign(document.createElement("div"), { textContent: `Inhalt: L ${Math.round(ih.links)} · R ${Math.round(ih.rechts)} · O ${Math.round(ih.oben)} · U ${Math.round(ih.unten)} px (${istOk ? "Mittig ✓" : `ΔX ${Math.round(ih.diffX)} / ΔY ${Math.round(ih.diffY)} px`})` }));
+      if (!schiefHinweis && !istOk) schiefHinweis = `Zentriere den Inhalt von ${el.selektor} (L ${Math.round(ih.links)} / R ${Math.round(ih.rechts)} / O ${Math.round(ih.oben)} / U ${Math.round(ih.unten)} px)`;
+    }
+    if (z.nachbarn) {
+      const n = z.nachbarn;
+      zBox.append(Object.assign(document.createElement("div"), { textContent: `Abstände (${n.richtung === "x" ? "Reihe" : "Spalte"}): ${n.luecken.join(" / ")} px (${n.gleichmaessig ? "gleichmäßig ✓" : `ungleich Δ ${n.diff} px`})` }));
+      if (!schiefHinweis && !n.gleichmaessig) schiefHinweis = `Gleicht Abstände um ${el.selektor} an (${n.luecken.join(" / ")} px, Δ ${n.diff} px)`;
+    }
+    if (schiefHinweis) {
+      const btn = Object.assign(document.createElement("button"), { type: "button", className: "klein", textContent: "Mittig ausrichten" });
+      btn.style.marginTop = "4px";
+      btn.onclick = () => { $("stKiWunsch").value = schiefHinweis; $("stKiWunsch").focus(); };
+      zBox.append(btn);
+    }
+    zeilen.push(zBox);
+  }
+  info.replaceChildren(...zeilen);
   $("stElemRegler").style.display = "flex";
   $("elBg").value = el.stil?.backgroundColor || "";
   $("elColor").value = el.stil?.color || "";

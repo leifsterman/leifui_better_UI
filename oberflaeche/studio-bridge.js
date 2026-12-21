@@ -297,6 +297,167 @@
     });
   }, true);
 
+  // ── Zentrierungs- & Abstands-Messung (Spiegel von zentrierung-regeln.mjs) ──
+  const Z_TOL = 3;
+  const Z_TOL_KLEIN = 2;
+  const A_TOL = 3;
+  const r1 = (n) => Math.round(Number(n || 0) * 10) / 10;
+
+  const innenBoxVon = (el) => {
+    const r = el.getBoundingClientRect();
+    const st = getComputedStyle(el);
+    const bl = parseFloat(st.borderLeftWidth) || 0;
+    const br = parseFloat(st.borderRightWidth) || 0;
+    const bt = parseFloat(st.borderTopWidth) || 0;
+    const bb = parseFloat(st.borderBottomWidth) || 0;
+    return {
+      left: r.left + bl,
+      top: r.top + bt,
+      width: Math.max(0, r.width - bl - br),
+      height: Math.max(0, r.height - bt - bb),
+    };
+  };
+
+  const sichtbareFlussKinder = (el) => {
+    const liste = [];
+    for (const k of el.children) {
+      if (k.id?.startsWith("__leifui_") || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(k.tagName)) continue;
+      const ks = getComputedStyle(k);
+      if (ks.display === "none" || ks.visibility === "hidden" || Number(ks.opacity) === 0) continue;
+      if (ks.position === "absolute" || ks.position === "fixed") continue;
+      const kr = k.getBoundingClientRect();
+      if (kr.width < 1 || kr.height < 1) continue;
+      liste.push({ el: k, left: kr.left, top: kr.top, width: kr.width, height: kr.height });
+    }
+    return liste;
+  };
+
+  const inhaltRectVon = (el) => {
+    let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
+    const add = (r) => {
+      if (!r || r.width < 0.5 || r.height < 0.5) return;
+      if (r.left < minL) minL = r.left;
+      if (r.top < minT) minT = r.top;
+      if (r.left + r.width > maxR) maxR = r.left + r.width;
+      if (r.top + r.height > maxB) maxB = r.top + r.height;
+    };
+    const fluss = sichtbareFlussKinder(el);
+    for (const k of fluss) add(k);
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const rr of range.getClientRects()) add(rr);
+    }
+    if (!Number.isFinite(minL)) return null;
+    return { left: minL, top: minT, width: maxR - minL, height: maxB - minT };
+  };
+
+  const boxAbstaende = (aussen, innen, tol = Z_TOL) => {
+    if (!aussen || !innen || !(aussen.width > 0) || !(aussen.height > 0) || !(innen.width > 0) || !(innen.height > 0)) return null;
+    const links = r1(innen.left - aussen.left);
+    const rechts = r1((aussen.left + aussen.width) - (innen.left + innen.width));
+    const oben = r1(innen.top - aussen.top);
+    const unten = r1((aussen.top + aussen.height) - (innen.top + innen.height));
+    const diffX = r1(Math.abs(links - rechts));
+    const diffY = r1(Math.abs(oben - unten));
+    return {
+      links, rechts, oben, unten, diffX, diffY,
+      versatzX: r1((links - rechts) / 2),
+      versatzY: r1((oben - unten) / 2),
+      mittigX: diffX <= tol,
+      mittigY: diffY <= tol,
+    };
+  };
+
+  const nachbarnAnalyse = (container, refEl = null) => {
+    const kinder = sichtbareFlussKinder(container);
+    if (kinder.length < 3) return null;
+    const zeilen = [];
+    for (const k of kinder) {
+      const mitteY = k.top + k.height / 2;
+      let z = zeilen.find((g) => Math.abs(g.mitteY - mitteY) <= Math.max(g.maxH, k.height) * 0.55);
+      if (!z) { z = { mitteY, maxH: k.height, items: [] }; zeilen.push(z); }
+      z.items.push(k);
+      z.maxH = Math.max(z.maxH, k.height);
+    }
+    const zielZeile = zeilen.find((z) => z.items.length >= 3 && (!refEl || z.items.some((x) => x.el === refEl)));
+    let richtung = "x";
+    let items = zielZeile?.items || null;
+    if (!items) {
+      const spalten = [];
+      for (const k of kinder) {
+        const mitteX = k.left + k.width / 2;
+        let sp = spalten.find((g) => Math.abs(g.mitteX - mitteX) <= Math.max(g.maxW, k.width) * 0.45);
+        if (!sp) { sp = { mitteX, maxW: k.width, items: [] }; spalten.push(sp); }
+        sp.items.push(k);
+        sp.maxW = Math.max(sp.maxW, k.width);
+      }
+      const zielSpalte = spalten.find((s) => s.items.length >= 3 && (!refEl || s.items.some((x) => x.el === refEl)));
+      if (zielSpalte) { richtung = "y"; items = zielSpalte.items; }
+    }
+    if (!items || items.length < 3) return null;
+    const istX = richtung === "x";
+    const sortiert = [...items].sort((a, b) => (istX ? a.left - b.left : a.top - b.top));
+    const luecken = [];
+    for (let i = 1; i < sortiert.length; i++) {
+      const l = istX ? sortiert[i].left - (sortiert[i - 1].left + sortiert[i - 1].width) : sortiert[i].top - (sortiert[i - 1].top + sortiert[i - 1].height);
+      if (l >= -1) luecken.push(Math.round(Math.max(0, l)));
+    }
+    if (luecken.length < 2) return null;
+    const minL = Math.min(...luecken);
+    const maxL = Math.max(...luecken);
+    const sortL = [...luecken].sort((a, b) => a - b);
+    const med = sortL[Math.floor(sortL.length / 2)];
+    const grosse = luecken.filter((l) => l > Math.max(48, med * 2.5));
+    const spacer = grosse.length === 1 && luecken.length >= 3 && (() => {
+      const rest = luecken.filter((l) => l !== grosse[0]);
+      return Math.max(...rest) - Math.min(...rest) <= A_TOL;
+    })();
+    const diff = maxL - minL;
+    return {
+      richtung,
+      luecken,
+      diff,
+      median: med,
+      bewussterSpacer: spacer,
+      gleichmaessig: spacer || diff < A_TOL,
+      sortiert,
+    };
+  };
+
+  const zentrierungFuerElement = (el) => {
+    const r = el.getBoundingClientRect();
+    const elBox = { left: r.left, top: r.top, width: r.width, height: r.height };
+    let imKasten = null;
+    let p = el.parentElement;
+    while (p && p !== document.documentElement) {
+      const pr = p.getBoundingClientRect();
+      if (pr.width > r.width + 2 || pr.height > r.height + 2) {
+        const m = boxAbstaende(innenBoxVon(p), elBox, Z_TOL);
+        if (m) imKasten = { eltern: selektorFuer(p), ...m };
+        break;
+      }
+      p = p.parentElement;
+    }
+    const vw = window.innerWidth;
+    const imBildschirm = {
+      links: r1(r.left),
+      rechts: r1(vw - r.right),
+      diffX: r1(Math.abs(r.left - (vw - r.right))),
+      mittigX: Math.abs(r.left - (vw - r.right)) <= Z_TOL,
+    };
+    const ir = inhaltRectVon(el);
+    const innenM = ir ? boxAbstaende(innenBoxVon(el), ir, Math.min(r.width, r.height) <= 64 ? Z_TOL_KLEIN : Z_TOL) : null;
+    const nachbarn = el.parentElement ? nachbarnAnalyse(el.parentElement, el) : null;
+    return {
+      imKasten,
+      imBildschirm,
+      inhalt: innenM,
+      nachbarn: nachbarn ? { richtung: nachbarn.richtung, luecken: nachbarn.luecken, diff: nachbarn.diff, gleichmaessig: nachbarn.gleichmaessig } : null,
+    };
+  };
+
   document.addEventListener("click", (e) => {
     // Nach einem Klick kann eine andere Ansicht offen sein: Linien neu messen lassen.
     if (!inspektorAn && hilfe) setTimeout(() => senden({ typ: "leifui:bewegt" }), 600);
@@ -325,6 +486,7 @@
         b: Math.round(r.width),
         h: Math.round(r.height),
         kontrast: kontrastVerhaeltnis(el),
+        zentrierung: zentrierungFuerElement(el),
         stil: {
           backgroundColor: bg && bg.a > 0 ? hexVonRgba(bg) : "",
           color: fg ? hexVonRgba(fg) : "",
@@ -347,7 +509,14 @@
     if (document.documentElement.scrollWidth > vw + 1) {
       befunde.push({ art: "ueberlauf", schwere: "hoch", text: `Horizontaler Überlauf: Inhalt ${document.documentElement.scrollWidth} px > Fenster ${vw} px`, x: 92, y: 10, box: null });
     }
-    const ziele = [...document.querySelectorAll("button, a, input, select, textarea, [role='button']")];
+    const offeneDialoge = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((d) => {
+      const ds = getComputedStyle(d);
+      if (ds.display === "none" || ds.visibility === "hidden" || Number(ds.opacity) === 0) return false;
+      const dr = d.getBoundingClientRect();
+      return dr.width > 0 && dr.height > 0;
+    });
+    const wurzel = offeneDialoge.at(-1) || document;
+    const ziele = [...wurzel.querySelectorAll("button, a, input, select, textarea, [role='button']")];
     for (const el of ziele) {
       const st = getComputedStyle(el);
       if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) continue;
@@ -357,8 +526,10 @@
       const box = { left: r.left, top: r.top, width: r.width, height: r.height };
       const xp = Math.max(4, Math.min(96, Math.round(((r.left + r.width / 2) / vw) * 100)));
       const yp = Math.max(4, Math.min(96, Math.round(((r.top + r.height / 2) / vh) * 100)));
-      if ((el.tagName === "BUTTON" || el.getAttribute("role") === "button") && (r.width < 44 || r.height < 44)) {
-        befunde.push({ art: "zielgroesse", schwere: "mittel", text: `${sel}: Tippfläche ${Math.round(r.width)}×${Math.round(r.height)} px (< 44 px)`, x: xp, y: yp, box });
+      const rb = Math.round(r.width);
+      const rh = Math.round(r.height);
+      if ((el.tagName === "BUTTON" || el.getAttribute("role") === "button") && (rb < 44 || rh < 44)) {
+        befunde.push({ art: "zielgroesse", schwere: "mittel", text: `${sel}: Tippfläche ${rb}×${rh} px (< 44 px)`, x: xp, y: yp, box });
       }
       const txt = (el.innerText || "").trim();
       const label = el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.value || "";
@@ -376,15 +547,103 @@
           befunde.push({ art: "kontrast", schwere: "mittel", text: `${sel}: Kontrast ${k}:1 < ${minK}:1`, x: xp, y: yp, box });
         }
       }
+      // Zentrierungs-Prüfung innerhalb kompakter Knöpfe/Pillen/Karten (ohne seitliches Zusatz-Badge)
+      const istKlein = r.width <= 64 || r.height <= 64;
+      const hatZusatzRechts = el.matches("button.jk-start") && Boolean(el.parentElement?.querySelector(".jk-start-zeit"));
+      const zAbsichtX = st.textAlign === "center"
+        || ((st.display.includes("flex") || st.display.includes("grid")) && (st.justifyContent === "center" || st.placeItems === "center" || st.justifyItems === "center"))
+        || (el.tagName === "BUTTON" && !hatZusatzRechts);
+      const zAbsichtY = istKlein || r.height <= 96
+        || ((st.display.includes("flex") || st.display.includes("grid")) && (st.alignItems === "center" || st.placeItems === "center"));
+      const ir = !hatZusatzRechts ? inhaltRectVon(el) : null;
+      if (ir && ir.width >= 4 && ir.height >= 4) {
+        const tol = istKlein ? Z_TOL_KLEIN : Z_TOL;
+        const m = boxAbstaende(innenBoxVon(el), ir, tol);
+        if (m) {
+          const minR = Math.min(m.links, m.rechts);
+          const fastMittig = minR >= 6 && m.diffX > tol && m.diffX <= Math.min(28, r.width * 0.16);
+          const schiefX = (zAbsichtX || fastMittig) && m.diffX > tol;
+          const schiefY = zAbsichtY && m.oben >= -1 && m.unten >= -1 && m.diffY > tol;
+          if (schiefX || schiefY) {
+            const maxD = Math.max(schiefX ? m.diffX : 0, schiefY ? m.diffY : 0);
+            const parts = [];
+            if (schiefX) parts.push(`L ${Math.round(m.links)} / R ${Math.round(m.rechts)} px (Δ ${Math.round(m.diffX)})`);
+            if (schiefY) parts.push(`O ${Math.round(m.oben)} / U ${Math.round(m.unten)} px (Δ ${Math.round(m.diffY)})`);
+            befunde.push({
+              art: "zentrierung",
+              schwere: maxD >= 8 ? "mittel" : "niedrig",
+              text: `${sel}: Inhalt nicht mittig (${parts.join(", ")})`,
+              x: xp,
+              y: yp,
+              box,
+              mittigLinie: schiefX,
+            });
+          }
+        }
+      }
     }
+
+    // Gleichmäßige Abstände & Gruppen-Zentrierung in Reihen/Spalten (>= 3 Geschwister)
+    const reihenKandidaten = [...wurzel.querySelectorAll("nav, .start-symbole, .stufen, .mini-tabs, .chips-leiste, [role='radiogroup'], [role='tablist'], [role='toolbar']")];
+    for (const c of reihenKandidaten) {
+      const cs = getComputedStyle(c);
+      if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+      const cr = c.getBoundingClientRect();
+      if (cr.width < 20 || cr.height < 20 || cr.bottom < 0 || cr.top > vh * 1.5) continue;
+      const na = nachbarnAnalyse(c);
+      if (!na) continue;
+      const cSel = selektorFuer(c);
+      const cBox = { left: cr.left, top: cr.top, width: cr.width, height: cr.height };
+      const cxp = Math.max(4, Math.min(96, Math.round(((cr.left + cr.width / 2) / vw) * 100)));
+      const cyp = Math.max(4, Math.min(96, Math.round(((cr.top + cr.height / 2) / vh) * 100)));
+      if (!na.gleichmaessig) {
+        befunde.push({
+          art: "abstand-ungleich",
+          schwere: na.diff >= 8 ? "mittel" : "niedrig",
+          text: `${cSel}: ungleiche Abstände (${na.luecken.join(" / ")} px, Δ ${na.diff} px)`,
+          x: cxp,
+          y: cyp,
+          box: cBox,
+        });
+      }
+      if (na.richtung === "x" && (cs.justifyContent === "center" || cs.textAlign === "center")) {
+        const innen = innenBoxVon(c);
+        const erstes = na.sortiert[0];
+        const letztes = na.sortiert[na.sortiert.length - 1];
+        const gLinks = r1(erstes.left - innen.left);
+        const gRechts = r1((innen.left + innen.width) - (letztes.left + letztes.width));
+        const gDiff = r1(Math.abs(gLinks - gRechts));
+        if (gLinks >= 6 && gRechts >= 6 && gDiff > Z_TOL) {
+          befunde.push({
+            art: "zentrierung",
+            schwere: gDiff >= 8 ? "mittel" : "niedrig",
+            text: `${cSel}: Gruppe nicht mittig (L ${Math.round(gLinks)} / R ${Math.round(gRechts)} px, Δ ${Math.round(gDiff)})`,
+            x: cxp,
+            y: cyp,
+            box: cBox,
+            mittigLinie: true,
+          });
+        }
+      }
+    }
+
+    const rangSchwere = { hoch: 0, mittel: 1, niedrig: 2 };
+    befunde.sort((a, b) => (rangSchwere[a.schwere] ?? 2) - (rangSchwere[b.schwere] ?? 2));
 
     auditBox = document.createElement("div");
     auditBox.id = "__leifui_audit_box__";
     auditBox.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483644;";
-    befunde.slice(0, 12).forEach((b, idx) => {
+    befunde.slice(0, 14).forEach((b, idx) => {
       if (!b.box) return;
       const f = document.createElement("div");
-      f.style.cssText = `position:fixed;left:${b.box.left}px;top:${b.box.top}px;width:${b.box.width}px;height:${b.box.height}px;border:2px dashed ${b.schwere === "hoch" ? "#e11d48" : "#d97706"};`;
+      const istAusrichtung = b.art === "zentrierung" || b.art === "abstand-ungleich";
+      const farbe = b.schwere === "hoch" ? "#e11d48" : istAusrichtung ? "#0284c7" : "#d97706";
+      f.style.cssText = `position:fixed;left:${b.box.left}px;top:${b.box.top}px;width:${b.box.width}px;height:${b.box.height}px;border:2px dashed ${farbe};`;
+      if (b.mittigLinie) {
+        const linie = document.createElement("span");
+        linie.style.cssText = "position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed #0284c7;opacity:0.85;";
+        f.append(linie);
+      }
       const nr = document.createElement("span");
       nr.textContent = String(idx + 1);
       nr.style.cssText = "position:absolute;top:-10px;left:-2px;background:#111;color:#ffd93d;font:700 10px/14px monospace;padding:0 4px;";
@@ -399,7 +658,7 @@
         hoehe: vh,
         titel: document.title,
         route: `${location.pathname}${location.search}${location.hash}`,
-        befunde: befunde.slice(0, 20).map(({ box, ...rest }, i) => ({ nr: i + 1, ...rest })),
+        befunde: befunde.slice(0, 24).map(({ box, mittigLinie, ...rest }, i) => ({ nr: i + 1, ...rest })),
       },
     });
   }
