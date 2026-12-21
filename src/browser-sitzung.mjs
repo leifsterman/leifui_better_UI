@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { browserPfad, projektWurzel } from "./orte.mjs";
+import { projektWurzel } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 
 /** Sitzungsprofil aus leifui.json lesen; null ohne Eintrag. */
 export async function sitzungsProfil(wurzel = projektWurzel()) {
@@ -34,7 +35,7 @@ export async function browserSitzung(o, wurzel = projektWurzel()) {
   const zu = () => (o.browser ? context?.close() : browser?.close())?.catch(() => {});
   try {
     // o.browser: laufenden Browser mitbenutzen (nur neuer Kontext); dann wird am Ende auch nur der Kontext geschlossen.
-    browser = o.browser || await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+    browser = o.browser || await browserStarten(chromium);
     const mobil = o.geraet !== "desktop";
     const authDatei = o.auth ? path.resolve(wurzel, o.auth) : null;
     const ctxOpt = {

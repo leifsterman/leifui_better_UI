@@ -7,7 +7,8 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { berichtBasis, browserPfad, projektWurzel } from "./orte.mjs";
+import { berichtBasis, projektWurzel } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { browserSitzung, sitzungsProfil } from "./browser-sitzung.mjs";
 import { jurorVergleich, rubrikLaden } from "./juror.mjs";
 import { istFatalerJurorFehler } from "./juror-regeln.mjs";
@@ -68,7 +69,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const v = await browserSitzung(prof); page = v.page; schliessen = v.schliessen; app = `Sitzung ${new URL(prof.url).pathname}`;
     } else if (arg("url", null)) {
       const { chromium } = await import("@playwright/test");
-      const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+      const browser = await browserStarten(chromium);
       const auth = arg("auth", null);
       const authPfad = auth ? path.resolve(projektWurzel(), auth) : null;
       page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...(authPfad && existsSync(authPfad) ? { storageState: authPfad } : {}) })).newPage(); schliessen = () => browser.close();

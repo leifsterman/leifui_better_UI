@@ -4,7 +4,8 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { berichtBasis, browserPfad, projektWurzel } from "./orte.mjs";
+import { berichtBasis, projektWurzel } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { jurorVergleich, rubrikLaden } from "./juror.mjs";
 import { anbieterKette, geschmackAusUrteilen, istFatalerJurorFehler, kernListe } from "./juror-regeln.mjs";
 import { zielProfilAufloesen } from "./ziele.mjs";
@@ -207,7 +208,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (ordner) varianten = (await readdir(ordner)).filter((f) => /\.(png|jpe?g)$/i.test(f)).sort().map((f) => ({ name: f.replace(/\.[^.]+$/, ""), bild: path.join(ordner, f) }));
   else if (arg("urls", null)) {
     const { chromium } = await import("@playwright/test");
-    const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+    const browser = await browserStarten(chromium);
     const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true })).newPage();
     for (const [i, u] of arg("urls").split(",").entries()) { const d = path.join(ausgabe, "bilder", `variante-${i + 1}.png`); await page.goto(u.trim(), { waitUntil: "load", timeout: 30000 }).catch(() => {}); await page.waitForTimeout(800); await page.screenshot({ path: d }); varianten.push({ name: u.trim(), bild: d }); }
     await browser.close();

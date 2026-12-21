@@ -2,7 +2,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { browserPfad } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { cliStarten, codexIsoliertVorbereiten } from "./cli-start.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
 import { anbieterKette, istFatalerJurorFehler, schemaStrikt } from "./juror-regeln.mjs";
@@ -106,7 +106,7 @@ async function browserHolen() {
   schliessUhr = setTimeout(() => browserSchliessen(), 60000); schliessUhr.unref?.();
   if (browser?.isConnected()) return browser;
   const { chromium } = await import("@playwright/test");
-  browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+  browser = await browserStarten(chromium);
   return browser;
 }
 export async function browserSchliessen() { clearTimeout(schliessUhr); const b = browser; browser = null; await b?.close().catch(() => {}); }

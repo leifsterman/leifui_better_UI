@@ -17,7 +17,8 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { bedienRekorder, kontextFuer } from "./bedienung-browser.mjs";
 import { GERAETE_MM, kennzahlen } from "./bedienung-regeln.mjs";
-import { berichtBasis, browserPfad, playwrightModul } from "./orte.mjs";
+import { berichtBasis, playwrightModul } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { VERGLEICH_APPS, VERGLEICH_AUFGABEN, vergleichHosts } from "./vergleich-apps.mjs";
 import { laeufeAusBericht, reihenfolge, vergleichMd, zusammenfassen } from "./vergleich-regeln.mjs";
 
@@ -160,7 +161,7 @@ async function main() {
 
   const stopps = [];
   const { chromium } = await import(playwrightModul() || "@playwright/test");
-  const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+  const browser = await browserStarten(chromium);
   let laeufe;
   try {
     for (const app of apps) if (app.starten) stopps.push(await app.starten());

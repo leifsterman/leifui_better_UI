@@ -9,7 +9,8 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFil
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DATEN, PAKET, SRC, berichtBasis, projektWurzel, browserPfad } from "./orte.mjs";
+import { DATEN, PAKET, SRC, berichtBasis, projektWurzel } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { auftragBauen, zugriffErlaubt, feedbackAuftrag } from "./ui-regeln.mjs";
 import { GERAET_PRESETS, STUDIO_FORMEN, STUDIO_KI_AENDERN_SCHEMA, STUDIO_KI_VARIANTEN_SCHEMA, STUDIO_SCHRIFT_PAARE, androidAktionPruefen, entwurfName, htmlMitStudioBridge, kiBilderPruefen, proxyZielPruefen, regelnAnwenden, regelnLesen, studioKiAuftrag, tokensAnwenden } from "./studio-regeln.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
@@ -694,7 +695,7 @@ export function server() {
         if (authAngabe && (authAngabe.includes("..") || !/^[\w.\-/\\]{1,120}\.json$/i.test(authAngabe))) return senden(res, 400, { fehler: "Ungültiger Auth-Pfad." });
         const authPfad = authAngabe ? path.resolve(projektWurzel(), authAngabe) : null;
         const { chromium } = await import("@playwright/test");
-        const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+        const browser = await browserStarten(chromium);
         try {
           const vp = geraet === "desktop" ? { viewport: { width: 1280, height: 800 } } : geraet === "tablet" ? { viewport: { width: 768, height: 1024 }, hasTouch: true } : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
           const ctx = await browser.newContext({ ...vp, ...(authPfad && existsSync(authPfad) ? { storageState: authPfad } : {}) });

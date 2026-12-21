@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mitZeitlimit, sanftSchliessen, absturzWaechter } from "../src/testpersonen-absturz.mjs";
+import { skip } from "./helfer/browser.mjs";
 
 const nie = () => new Promise(() => {});
 function falscherBrowser() {
@@ -58,13 +59,8 @@ test("Wächter: reguläres Schließen gilt nicht als Absturz, Browser-Ende ohne 
 // Ende-zu-Ende ohne Netz: echter Tester, lokale Seite, Chromium-Absturz mitten im Lauf (hängende Aufrufe wie bei Duolingo).
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-async function browserPfad() {
-  if (process.env.LEIFPLANNER_BROWSER) return existsSync(process.env.LEIFPLANNER_BROWSER) ? process.env.LEIFPLANNER_BROWSER : null;
-  try { const { chromium } = await import("@playwright/test"); return existsSync(chromium.executablePath()) ? "" : null; } catch { return null; }
-}
-const pfad = await browserPfad();
 
-test("Tester endet nach Seitenabsturz sofort mit Fehlermeldung statt zu hängen", { skip: pfad === null && "kein Chromium für Playwright installiert", timeout: 90000 }, async () => {
+test("Tester endet nach Seitenabsturz sofort mit Fehlermeldung statt zu hängen", { skip, timeout: 90000 }, async () => {
   const server = createServer((_, ant) => ant.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end('<!doctype html><html lang="de"><title>Probe</title><h1>Hallo</h1><p>Kurzer Text.</p><button>Los</button>'));
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
   const ausgabe = mkdtempSync(path.join(tmpdir(), "leifui-absturz-"));
@@ -73,7 +69,7 @@ test("Tester endet nach Seitenabsturz sofort mit Fehlermeldung statt zu hängen"
     const { code, log } = await new Promise((ok) => {
       const p = spawn(process.execPath, [path.join(wurzel, "src", "testpersonen-browser-pruefung.mjs"), "--url", `http://127.0.0.1:${server.address().port}/`,
         "--persona", "sara-30", "--ohne-profil", "--ohne-empfehlungen", "--ohne-cache"], {
-        env: { ...process.env, ...(pfad ? { LEIFPLANNER_BROWSER: pfad } : {}), LEIFPLANNER_UI_AUSGABE: ausgabe, LEIFUI_OHNE_VORBILDER: "1",
+        env: { ...process.env, LEIFPLANNER_UI_AUSGABE: ausgabe, LEIFUI_OHNE_VORBILDER: "1",
           LEIFPLANNER_PLAYWRIGHT_MODULE: path.join(wurzel, "test", "helfer", "playwright-absturz.mjs"), LEIFUI_ABSTURZ_MS: "1500", LEIFUI_ABSTURZ_HAENGT: "1" },
         stdio: ["ignore", "pipe", "pipe"] });
       let log = ""; p.stdout.on("data", (d) => { log += d; }); p.stderr.on("data", (d) => { log += d; });

@@ -1,10 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { browserPfad } from "../src/orte.mjs";
 import {
   SCHWARM_STUFEN,
   belegPruefen,
@@ -15,6 +13,7 @@ import {
   schwarmPlan,
 } from "../src/schwarm-regeln.mjs";
 import { personasFuerSchwarm, schwarmAusfuehren } from "../src/schwarm.mjs";
+import { chromium, skip } from "./helfer/browser.mjs";
 
 const demoApp = {
   id: "demo",
@@ -171,15 +170,6 @@ test("personasFuerSchwarm wählt nach ID oder Alter inklusive Standard-Personas"
   assert.equal(p[2].alter, 65);
 });
 
-async function chromiumOderNull() {
-  try {
-    const { chromium } = await import("@playwright/test");
-    const eigen = browserPfad();
-    if (eigen) return existsSync(eigen) ? { launch: (o = {}) => chromium.launch({ ...o, executablePath: eigen }) } : null;
-    return existsSync(chromium.executablePath()) ? chromium : null;
-  } catch { return null; }
-}
-const chromium = await chromiumOderNull();
 
 const SEITE = `<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><style>body{margin:0;font:16px sans-serif}
 #neu{position:fixed;right:16px;bottom:24px;width:56px;height:56px}#winzig{position:fixed;left:8px;top:8px;width:8px;height:8px;padding:0}
@@ -196,7 +186,7 @@ f.onsubmit=(e)=>{e.preventDefault();const li=document.createElement("li");li.tex
 abhaken.onclick=()=>{liste.firstElementChild.dataset.done="true";abhaken.setAttribute("aria-pressed","true")};
 </script>`;
 
-test("Browser-Gegenprobe: Smoke-Matrix mit 6 parallelen Testern (3 Worker, 2 Aufgaben)", { skip: !chromium && "kein Chromium für Playwright installiert", timeout: 120000 }, async () => {
+test("Browser-Gegenprobe: Smoke-Matrix mit 6 parallelen Testern (3 Worker, 2 Aufgaben)", { skip, timeout: 120000 }, async () => {
   const browser = await chromium.launch();
   const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-schwarm-"));
   try {

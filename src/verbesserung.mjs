@@ -12,7 +12,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { berichtBasis, browserPfad, playwrightModul } from "./orte.mjs";
+import { berichtBasis, playwrightModul } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { VERGLEICH_AUFGABEN } from "./vergleich-apps.mjs";
 import { eigeneAppLaden, vergleiche } from "./vergleich.mjs";
 import { aenderungBewerten, verbesserungMd } from "./verbesserung-regeln.mjs";
@@ -23,7 +24,7 @@ const lesen = (d) => JSON.parse(readFileSync(d, "utf8"));
 async function messen(appDatei, { aufgaben, wiederholungen, geraete, haende }) {
   const app = await eigeneAppLaden(appDatei);
   const { chromium } = await import(playwrightModul() || "@playwright/test");
-  const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+  const browser = await browserStarten(chromium);
   const stopp = app.starten ? await app.starten() : null;
   try {
     return await vergleiche({ apps: [app], aufgaben: aufgaben.filter((a) => app.aufgaben[a]), geraete, haende, wiederholungen, browser, log: (t) => console.log(t) });

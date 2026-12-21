@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { AKTIONEN, ENTDECKEN_SCHEMA, antwortPruefen, elementZeilen, entdeckenMd, laufAuswerten, lageWort, schrittAuftrag, streuPunkt, verlaufZeilen, zufall } from "../src/entdecken-regeln.mjs";
 import { geraetMm } from "../src/bedienung-regeln.mjs";
-import { browserPfad } from "../src/orte.mjs";
+import { chromium, skip } from "./helfer/browser.mjs";
 
 const g = geraetMm("handy");
 const el = [
@@ -79,15 +78,6 @@ test("Auswertung und Bericht: Erfolg, Fehltaps, Wirkungsgrad gegen den Idealweg"
 });
 
 // Gegenprobe im Browser mit einem vorgegebenen Entscheider statt KI: Schleife, Fehltap-Erkennung, Erfolg.
-async function chromiumOderNull() {
-  try {
-    const { chromium } = await import("@playwright/test");
-    const eigen = browserPfad();
-    if (eigen) return existsSync(eigen) ? { launch: (o = {}) => chromium.launch({ ...o, executablePath: eigen }) } : null;
-    return existsSync(chromium.executablePath()) ? chromium : null;
-  } catch { return null; }
-}
-const chromium = await chromiumOderNull();
 const SEITE = `<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><style>body{margin:0;font:16px sans-serif}
 #neu{position:fixed;right:16px;bottom:24px;width:56px;height:56px}#winzig{position:fixed;left:8px;top:8px;width:8px;height:8px;padding:0}
 form{display:none;padding:16px}form.offen{display:block}input{width:100%;height:48px}</style>
@@ -95,7 +85,7 @@ form{display:none;padding:16px}form.offen{display:block}input{width:100%;height:
 <form id="f"><input id="t" aria-label="Titel"></form>
 <script>neu.onclick=()=>{f.classList.add("offen");t.focus()};f.onsubmit=(e)=>{e.preventDefault();const li=document.createElement("li");li.textContent=t.value;liste.append(li);f.classList.remove("offen")}</script>`;
 
-test("Gegenprobe im Browser: Testperson findet den Weg, Fehltaps werden erkannt", { skip: !chromium && "kein Chromium für Playwright installiert", timeout: 90000 }, async () => {
+test("Gegenprobe im Browser: Testperson findet den Weg, Fehltaps werden erkannt", { skip, timeout: 90000 }, async () => {
   const { entdeckeLauf } = await import("../src/entdecken.mjs");
   const browser = await chromium.launch();
   try {

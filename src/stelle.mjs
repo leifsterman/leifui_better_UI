@@ -4,7 +4,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserPfad, projektWurzel } from "./orte.mjs";
+import { projektWurzel } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { browserSitzung, sitzungsProfil } from "./browser-sitzung.mjs";
 
 /** Im Seitenkontext: Element am Punkt, Selektor, Text, Maße, Stil, Eltern. */
@@ -33,7 +34,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   else if (process.argv.includes("--sitzung")) { const prof = await sitzungsProfil(); if (!prof) { console.error("Kein „sitzung“ in leifui.json."); process.exit(2); } const v = await browserSitzung(prof); page = v.page; schliessen = v.schliessen; }
   else {
     const { chromium } = await import("@playwright/test");
-    const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+    const browser = await browserStarten(chromium);
     const gross = arg("geraet", "handy") === "desktop";
     const auth = arg("auth", null);
     const authPfad = auth ? path.resolve(projektWurzel(), auth) : null;

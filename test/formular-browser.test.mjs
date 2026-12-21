@@ -1,24 +1,14 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { browserSitzung } from "../src/browser-sitzung.mjs";
-import { browserPfad, DATEN } from "../src/orte.mjs";
+import { DATEN } from "../src/orte.mjs";
 import { formulareMessen, formularVerhalten, netzWaechter } from "../src/formular-browser.mjs";
 import { formularPruefen, FORMULAR_ARTEN } from "../src/formular-regeln.mjs";
+import { chromium, skip } from "./helfer/browser.mjs";
 
-async function chromiumOderNull() {
-  try {
-    const { chromium } = await import("@playwright/test");
-    const eigen = browserPfad();
-    if (eigen) return existsSync(eigen) ? { launch: () => chromium.launch({ executablePath: eigen }) } : null;
-    return existsSync(chromium.executablePath()) ? chromium : null;
-  } catch { return null; }
-}
-const chromium = await chromiumOderNull();
-const skip = !chromium && "kein Chromium für Playwright installiert";
 const browser = chromium ? await chromium.launch() : null;
 after(() => browser?.close());
 

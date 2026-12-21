@@ -7,6 +7,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { projektWurzel } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { sollwerte, sollRegeln, sollVergleich } from "./konzept-regeln.mjs";
 import { dateiPruefen, konzeptName } from "./konzept.mjs";
 
@@ -54,7 +55,7 @@ export async function sollPruefen(datei, { url, sitzung = false, breite = 390 } 
   let page, schliessen;
   if (sitzung) { const { browserSitzung, sitzungsProfil } = await import("./browser-sitzung.mjs"); ({ page, schliessen } = await browserSitzung({ ...(await sitzungsProfil()), ...(url ? { url } : {}) })); }
   else {
-    const { chromium } = await import("@playwright/test"); const b = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
+    const { chromium } = await import("@playwright/test"); const b = await browserStarten(chromium);
     page = await b.newPage({ viewport: { width: breite, height: 844 }, deviceScaleFactor: 2 }); await page.goto(url, { waitUntil: "load", timeout: 30000 }); schliessen = () => b.close();
   }
   try { await page.waitForTimeout(800); const messung = await oberflaecheMessen(page); return { regeln, messung, befunde: sollVergleich(regeln, messung) }; }

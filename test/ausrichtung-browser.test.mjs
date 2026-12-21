@@ -1,25 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { browserPfad, DATEN } from "../src/orte.mjs";
+import { DATEN } from "../src/orte.mjs";
 import { ausrichtungMessen, hilfslinienZeichnen } from "../src/ausrichtung-messen.mjs";
 import { ausrichtungPruefen, linienWaehlen } from "../src/ausrichtung-regeln.mjs";
 import { korrekturenProben } from "../src/ausrichtung.mjs";
+import { chromium, skip } from "./helfer/browser.mjs";
 
-async function chromiumOderNull() {
-  try {
-    const { chromium } = await import("@playwright/test");
-    const eigen = browserPfad();
-    if (eigen) return existsSync(eigen) ? { launch: (o = {}) => chromium.launch({ ...o, executablePath: eigen }) } : null;
-    return existsSync(chromium.executablePath()) ? chromium : null;
-  } catch { return null; }
-}
-const chromium = await chromiumOderNull();
-const skip = !chromium && "kein Chromium für Playwright installiert";
 const beispiel = (n) => readFile(path.join(DATEN, "beispiele", `ausrichtung-${n}.html`), "utf8");
 async function mitSeite(html, f, viewport = { width: 390, height: 844 }) {
   const browser = await chromium.launch();

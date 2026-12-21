@@ -43,7 +43,8 @@ import { momenteMessen, vorherNachher, MOMENT_TITEL } from "./testpersonen-momen
 import { seiteMessen, eindruckMessen, bannerSchliessen, aufgabeSimulieren, designErfassen, designAuswerten, ruhigWarten, axePruefen, seiteBereit, seiteBeruhigen, ladenMitFingerabdruck } from "./testpersonen-browser.mjs";
 import { GERAETE, geraetProfil, pruefeSeite, androidSeite } from "./testpersonen-api.mjs";
 import { absturzWaechter, sanftSchliessen } from "./testpersonen-absturz.mjs";
-import { DATEN, berichtOrdner, projektWurzel, browserPfad, playwrightModul } from "./orte.mjs";
+import { DATEN, berichtOrdner, projektWurzel, playwrightModul } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 
 // Projektprofil (leifui.json): ergänzt fehlende Argumente; ausdrückliche Argumente haben Vorrang (arg() nimmt das erste).
 const { profil: projektProfil, vorhanden: profilDa } = process.argv.includes("--ohne-profil") ? { profil: null, vorhanden: false } : await profilLaden();
@@ -133,7 +134,7 @@ catch (e) { console.error(`Grenzen: ${e.message}`); process.exit(2); }
 const uhr = {}, uhrStart = Date.now();
 const zeitleiste = process.env.LEIFUI_ZEITLEISTE ? [] : null;
 const gemessen = async (phase, f) => { const t0 = Date.now(); try { return await f(); } finally { uhr[phase] = (uhr[phase] || 0) + Date.now() - t0; zeitleiste?.push([phase, t0 - uhrStart, Date.now() - uhrStart]); } };
-const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : {});
+const browser = await browserStarten(chromium, {}, { zuerst: "playwright" }).catch((e) => { console.error(e.message); process.exit(1); });
 // Absturzschutz: Stürzt eine Seite ab („Page crashed“), bleiben offene Aufrufe sonst für immer hängen.
 // Der Wächter bricht dann sofort ab; jeder Auftrag hat zusätzlich ein Zeitlimit (--auftrag-limit Sekunden, 0 = aus).
 const waechter = absturzWaechter();

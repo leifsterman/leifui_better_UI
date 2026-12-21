@@ -15,16 +15,24 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - name: Run unit tests
+      # Erster Lauf wie bei neuen Nutzern: nur das Chrome des Rechners, noch kein Chromium von Playwright.
+      - name: First run with system Chrome only
+        shell: bash
+        run: |
+          npm run doctor
+          node src/cli.mjs pruefen --persona sara-30 --url "$(node -p "url.pathToFileURL('daten/beispiele/formular-sauber.html').href")"
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run all tests (browser tests must not be skipped)
         run: npm test
+        env:
+          LEIFUI_BROWSERTESTS: pflicht
       - name: Run synthetic defect sensitivity gate (17 defects)
         run: npm run synthese
-      - name: Run leifui doctor (core)
-        run: npm run doctor
-        continue-on-error: true

@@ -8,7 +8,8 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { berichtBasis, browserPfad, projektWurzel } from "./orte.mjs";
+import { berichtBasis, projektWurzel } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { browserSitzung, sitzungsProfil } from "./browser-sitzung.mjs";
 import { bildschirmAbdruck, graphBauen, inkonsistenzen, istGefaehrlich, erkunderBericht } from "./erkunder-regeln.mjs";
 import { ariaBaumFormatieren, zustaendePruefen } from "./aria-regeln.mjs";
@@ -126,7 +127,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else {
     const url = arg("url", null); if (!url) { console.error("Aufruf: leifui erkunden --url https://… | --android <paket>"); process.exit(2); }
     const { chromium } = await import("@playwright/test");
-    const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+    const browser = await browserStarten(chromium);
     const auth = arg("auth", null);
     const authPfad = auth ? path.resolve(projektWurzel(), auth) : null;
     page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, ...(authPfad && existsSync(authPfad) ? { storageState: authPfad } : {}) })).newPage();

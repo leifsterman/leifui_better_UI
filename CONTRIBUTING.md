@@ -26,6 +26,8 @@ For browser-based checks, install the required Playwright browser:
 npx playwright install chromium
 ```
 
+LeifUI falls back to an installed Chrome or Edge. Without any browser, browser tests are skipped; set `LEIFUI_BROWSERTESTS=pflicht` (as CI does) to make that a failure.
+
 Run the repository checks before submitting:
 
 ```bash

@@ -8,7 +8,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { PAKET, berichtBasis, projektWurzel, browserPfad } from "./orte.mjs";
+import { PAKET, berichtBasis, projektWurzel } from "./orte.mjs";
+import { browserStartenMitQuelle } from "./browser-start.mjs";
 import { anzeigen, bericht, exitCode, versionAb, adbGeraete } from "./doctor-regeln.mjs";
 
 const flag = (n) => process.argv.includes(`--${n}`);
@@ -31,14 +32,15 @@ for (const [id, name] of [["playwright", "@playwright/test"], ["axe", "axe-core"
   try { version = JSON.parse(await readFile(require.resolve(`${name}/package.json`), "utf8")).version; } catch { /* fehlt */ }
   add(id, `Paket ${name}`, "kern", version ? "ok" : "fehler", version ? `Version ${version}` : "nicht gefunden", `Im Projektordner ausführen: npm install ${name}`);
 }
-// Browser: eigener Pfad, Chrome/Edge am System oder von Playwright heruntergeladen.
+// Browser: wirklich starten, auf demselben Weg wie `leifui pruefen`; eine gefundene Datei allein beweist nichts.
 {
-  const kandidaten = [browserPfad(), ...(win ? ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", path.join(process.env.LOCALAPPDATA || "", "Google/Chrome/Application/chrome.exe")]
-    : process.platform === "darwin" ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"] : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"])].filter(Boolean);
-  let gefunden = kandidaten.find((k) => existsSync(k));
-  let quelle = gefunden ? "System" : "";
-  if (!gefunden) try { const { chromium } = await import("@playwright/test"); const p = chromium.executablePath(); if (existsSync(p)) { gefunden = p; quelle = "Playwright"; } } catch { /* ohne Paket */ }
-  add("browser", "Browser (Chrome, Edge oder Playwright-Chromium)", "kern", gefunden ? "ok" : "fehler", gefunden ? `${quelle}: ${path.basename(gefunden)}` : "keiner gefunden", "Chrome installieren oder `npx playwright install chromium` ausführen; eigener Pfad: Umgebungsvariable LEIFUI_BROWSER");
+  let detail = "", ok = false;
+  try {
+    const { chromium } = await import("@playwright/test");
+    const { browser, quelle } = await browserStartenMitQuelle(chromium, { timeout: 20000 }, { zuerst: "playwright" });
+    detail = `${quelle} ${browser.version()} startet`; ok = true; await browser.close();
+  } catch (e) { detail = String(e.message).split("\n").slice(0, -1).map((z) => z.trim()).join(" · ") || String(e.message); }
+  add("browser", "Browser (Chrome, Edge oder Playwright-Chromium)", "kern", ok ? "ok" : "fehler", detail, "Chrome installieren oder `npx playwright install chromium` ausführen; eigener Pfad: Umgebungsvariable LEIFUI_BROWSER");
 }
 // Schreibrecht im Berichtsordner
 {

@@ -6,7 +6,8 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { browserPfad, projektWurzel } from "./orte.mjs";
+import { projektWurzel } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
@@ -18,7 +19,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const ziel = path.resolve(projektWurzel(), arg("ausgabe", path.join(".leifui", "auth.json")));
   const gross = arg("geraet", "handy") === "desktop";
   const { chromium } = await import("@playwright/test");
-  const browser = await chromium.launch({ headless: false, ...(browserPfad() ? { executablePath: browserPfad() } : {}) });
+  const browser = await browserStarten(chromium, { headless: false }, { zuerst: "playwright" });
   try {
     const context = await browser.newContext(gross ? { viewport: { width: 1280, height: 800 } } : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await context.newPage();

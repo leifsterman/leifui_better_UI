@@ -11,7 +11,8 @@ import { GERAETE_MM, daumenkarteSvg, kennzahlen } from "./bedienung-regeln.mjs";
 import { claudeEntscheider, entdeckeLauf } from "./entdecken.mjs";
 import { speicherEntscheider } from "./ki-speicher.mjs";
 import { laufAuswerten } from "./entdecken-regeln.mjs";
-import { berichtBasis, browserPfad, playwrightModul } from "./orte.mjs";
+import { berichtBasis, playwrightModul } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { SCHWARM_STUFEN, schwarmAuswerten, schwarmMd, schwarmPlan } from "./schwarm-regeln.mjs";
 import { personaFuerAlter, personaVollstaendig, personasLaden } from "./testpersonen-regeln.mjs";
 import { VERGLEICH_APPS, VERGLEICH_AUFGABEN } from "./vergleich-apps.mjs";
@@ -223,7 +224,7 @@ Personen: ${alle.map((p) => p.id).join(", ")} (oder --alter 18,30,65)
 
   const stopps = [];
   const { chromium } = await import(playwrightModul() || "@playwright/test");
-  const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+  const browser = await browserStarten(chromium);
   let ergebnis;
   try {
     for (const app of apps) if (app.starten) stopps.push(await app.starten());

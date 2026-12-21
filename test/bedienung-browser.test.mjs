@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { bedienRekorder, kontextFuer, wirkungAus, aehnlichkeit, neuAnteil } from "../src/bedienung-browser.mjs";
 import { befundeAus } from "../src/bedienung-regeln.mjs";
+import { chromium, skip } from "./helfer/browser.mjs";
 
 // Gegenprobe im echten Browser: dieselbe Aufgabe („Aufgabe anlegen“) in einer guten und einer schlechteren
 // Fassung. Misst das Werkzeug etwas, muss die schlechtere Fassung schlechtere Zahlen liefern.
@@ -18,18 +18,7 @@ ${gut ? '<button id="plus" aria-label="Neue Aufgabe">+</button>' : ""}
 <form id="f"><input id="titel" aria-label="Titel"><button id="speichern" type="submit">Speichern</button>${gut ? '<button type="button" id="abbrechen">Abbrechen</button>' : ""}</form>
 <script>plus.onclick=()=>{f.classList.add("offen");titel.focus()};f.onsubmit=(e)=>{e.preventDefault();const li=document.createElement("li");li.textContent=titel.value;liste.append(li);f.classList.remove("offen");titel.value=""}</script>`;
 
-import { browserPfad } from "../src/orte.mjs";
 
-// Eigener Browser über LEIFUI_BROWSER (wie im übrigen Paket), sonst der Chromium von Playwright.
-async function chromiumOderNull() {
-  try {
-    const { chromium } = await import("@playwright/test");
-    const eigen = browserPfad();
-    if (eigen) return existsSync(eigen) ? { launch: (o = {}) => chromium.launch({ ...o, executablePath: eigen }) } : null;
-    return existsSync(chromium.executablePath()) ? chromium : null;
-  } catch { return null; }
-}
-const chromium = await chromiumOderNull();
 
 test("Wirkung: Ansicht, Änderung, keine", () => {
   assert.equal(wirkungAus({ url: "a", signatur: ["x"], mut: 1 }, { url: "b", signatur: ["x"], mut: 1 }), "ansicht");
@@ -45,7 +34,7 @@ test("Wirkung: Ansicht, Änderung, keine", () => {
   assert.equal(neuAnteil([], []), 0);
 });
 
-test("Gegenprobe im Browser: schlechtere Fassung misst schlechter", { skip: !chromium && "kein Chromium für Playwright installiert", timeout: 60000 }, async () => {
+test("Gegenprobe im Browser: schlechtere Fassung misst schlechter", { skip, timeout: 60000 }, async () => {
   const browser = await chromium.launch();
   try {
     const lauf = async (gut) => {
@@ -103,7 +92,7 @@ const springend = `<!doctype html><html lang="de"><meta name="viewport" content=
 <div id="oben"></div><ul>${"<li>Eintrag</li>".repeat(8)}</ul><button id="weiter">Weiter</button>
 <script>setTimeout(()=>{oben.style.height="160px";oben.textContent="Angebot"},800)</script>`;
 
-test("Gegenprobe im Browser: Warten und Springen werden gemessen", { skip: !chromium && "kein Chromium für Playwright installiert", timeout: 60000 }, async () => {
+test("Gegenprobe im Browser: Warten und Springen werden gemessen", { skip, timeout: 60000 }, async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext(kontextFuer("handy"));
@@ -155,7 +144,7 @@ input{width:26px;height:26px;margin:0}
 <label><input type="checkbox" id="haken" aria-label="Erledigt"></label>
 <button id="knopf" aria-label="Knopf">+</button><div id="nachbar"></div>`;
 
-test("Gegenprobe im Browser: wirksame Trefferfläche statt Kasten", { skip: !chromium && "kein Chromium für Playwright installiert", timeout: 60000 }, async () => {
+test("Gegenprobe im Browser: wirksame Trefferfläche statt Kasten", { skip, timeout: 60000 }, async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext(kontextFuer("handy"));
@@ -176,7 +165,7 @@ test("Gegenprobe im Browser: wirksame Trefferfläche statt Kasten", { skip: !chr
   }
 });
 
-test("Gegenprobe im Browser: Autofokus beim Laden spart auf dem Handy keinen Tap", { skip: !chromium && "kein Chromium für Playwright installiert", timeout: 60000 }, async () => {
+test("Gegenprobe im Browser: Autofokus beim Laden spart auf dem Handy keinen Tap", { skip, timeout: 60000 }, async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext(kontextFuer("handy"));

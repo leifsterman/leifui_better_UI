@@ -17,7 +17,8 @@ import { bedienRekorder, kontextFuer } from "./bedienung-browser.mjs";
 import { ANNAHMEN, GERAETE_MM, geraetMm, tapPunkt } from "./bedienung-regeln.mjs";
 import { claudeFragen } from "./claude.mjs";
 import { ENTDECKEN_SCHEMA, antwortPruefen, entdeckenMd, laufAuswerten, schrittAuftrag, streuPunkt, zufall } from "./entdecken-regeln.mjs";
-import { berichtBasis, browserPfad, playwrightModul } from "./orte.mjs";
+import { berichtBasis, playwrightModul } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { bildZeichnen } from "./testpersonen-browser.mjs";
 import { personasLaden, personaVollstaendig } from "./testpersonen-regeln.mjs";
 import { speicherEntscheider, wegeLaden, wegeOrdner, wegSpeichern } from "./ki-speicher.mjs";
@@ -257,7 +258,7 @@ async function main() {
 
   const stopps = [];
   const { chromium } = await import(playwrightModul() || "@playwright/test");
-  const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+  const browser = await browserStarten(chromium);
   let laeufe, wiederholt = null;
   try {
     for (const app of apps) if (app.starten) stopps.push(await app.starten());

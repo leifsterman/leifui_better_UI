@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 import { personasLaden, personaVollstaendig, personaFuerAlter, kiAuftrag, kiAntwortLesen, kiPruefen, KI_SCHEMA, berichtMd } from "./testpersonen-regeln.mjs";
 import { cliStarten } from "./cli-start.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
-import { berichtOrdner, browserPfad } from "./orte.mjs";
+import { berichtOrdner } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { bildZeichnen } from "./testpersonen-browser.mjs";
 
 const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : std; };
@@ -75,7 +76,7 @@ for (const lauf of auswahl) {
 // KI-Kritik einzeichnen (Prozentangaben → Pixel des Bildschirmfotos, Größe aus dem PNG-Kopf).
 if (kiBilder.length) {
   const { chromium } = await import("@playwright/test");
-  const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : {});
+  const browser = await browserStarten(chromium, {}, { zuerst: "playwright" });
   const page = await browser.newPage();
   for (const { lauf, daten } of kiBilder) {
     const breite = daten.readUInt32BE(16), hoehe = daten.readUInt32BE(20);

@@ -6,7 +6,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { berichtBasis, browserPfad } from "./orte.mjs";
+import { berichtBasis } from "./orte.mjs";
+import { browserStarten } from "./browser-start.mjs";
 import { EINGRIFFE, sensibilitaetAuswerten, syntheseBericht } from "./synthese-regeln.mjs";
 import { bewerten, personasLaden } from "./testpersonen-regeln.mjs";
 import { seiteMessen, gestaltungMessen } from "./testpersonen-browser.mjs";
@@ -103,7 +104,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       quelle = `Live-Browser Sitzung (${prof.url})`;
     } else {
       const { chromium } = await import("@playwright/test");
-      const browser = await chromium.launch(browserPfad() ? { executablePath: browserPfad() } : { channel: "chrome" }).catch(() => chromium.launch());
+      const browser = await browserStarten(chromium);
       page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
       schliessen = () => browser.close();
       await page.goto(url, { waitUntil: "load", timeout: 30000 });

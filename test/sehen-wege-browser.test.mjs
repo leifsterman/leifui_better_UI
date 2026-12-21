@@ -1,11 +1,10 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { browserPfad, DATEN } from "../src/orte.mjs";
+import { DATEN } from "../src/orte.mjs";
 import { sehenErfassen } from "../src/sehen.mjs";
 import { gestaltungMessen, seiteMessen } from "../src/testpersonen-browser.mjs";
 import { ueberlaufMessen } from "../src/sehen-messen.mjs";
@@ -14,17 +13,8 @@ import { speicherEntscheider, wegeLaden, wegSpeichern } from "../src/ki-speicher
 import { wegAus } from "../src/wege-regeln.mjs";
 import { seitenFinden } from "../src/seiten-finden.mjs";
 import { personasLaden, personaVollstaendig } from "../src/testpersonen-regeln.mjs";
+import { chromium, skip } from "./helfer/browser.mjs";
 
-async function chromiumOderNull() {
-  try {
-    const { chromium } = await import("@playwright/test");
-    const eigen = browserPfad();
-    if (eigen) return existsSync(eigen) ? { launch: () => chromium.launch({ executablePath: eigen }) } : null;
-    return existsSync(chromium.executablePath()) ? chromium : null;
-  } catch { return null; }
-}
-const chromium = await chromiumOderNull();
-const skip = !chromium && "kein Chromium für Playwright installiert";
 const browser = chromium ? await chromium.launch() : null;
 after(() => browser?.close());
 const persona = personaVollstaendig((await personasLaden()).personas[0]);
