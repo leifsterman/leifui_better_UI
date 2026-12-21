@@ -1,6 +1,6 @@
 {
   "name": "leifui-tools",
-  "version": "3.10.0",
+  "version": "3.10.1",
   "description": "Measure how usable a web or Android app is: taps, thumb travel in real millimetres, reach zones, detours and KLM time per task, plus WCAG 2.2/APCA rules, simulated personas and an MCP server for Claude Code, Codex and Gemini CLI.",
   "private": false,
   "type": "module",

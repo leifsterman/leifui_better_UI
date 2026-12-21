@@ -10,7 +10,7 @@ design-token fidelity), simulated personas (12–90 years) and an MCP server for
 
 *(Deutsch: [LIESMICH.md](LIESMICH.md) · Concept: [BEDIENBARKEIT-KONZEPT.md](BEDIENBARKEIT-KONZEPT.md) · Evidence: [EVIDENZ.md](EVIDENZ.md) · Rules & personas: [KONZEPT.md](KONZEPT.md) · Sources: [QUELLEN.md](QUELLEN.md))*
 
-**Status:** v3.8 combines the deterministic **usability measurement core** (`bedienung`, `vergleich`, `entdecken`, `schwarm`, `verbesserung`, `abgleich`), **Studio v2 Dual-Emulator** (`leifui ui` with built-in demo app & 390/1280 live view), **3-Axis Variants & Goal Profiles** (`leifui varianten`, `leifui ziele`), and **multi-provider freedom** (Claude Code, Codex CLI, Gemini CLI, or 100 % offline rules). The earlier ML/GPU training scripts (goldset, Bradley-Terry weight training, UIClip/Colab GPU) remain frozen in git history up to `d116b9e`.
+**Status:** v3.10 combines the deterministic **usability measurement core** (`bedienung`, `vergleich`, `entdecken`, `schwarm`, `verbesserung`, `abgleich`), **checks for alignment, forms and vision** (`ausrichtung`, `formular`, `sehen`), the **Atelier** for generating and comparing designs (`leifui atelier`), **Studio v2 Dual-Emulator** (`leifui ui` with built-in demo app & 390/1280 live view), **3-Axis Variants & Goal Profiles** (`leifui varianten`, `leifui ziele`), and **multi-provider freedom** (Claude Code, Codex CLI, Gemini CLI, or 100 % offline rules). The earlier ML/GPU training scripts (goldset, Bradley-Terry weight training, UIClip/Colab GPU) remain frozen in git history up to `d116b9e`.
 
 ## Evidence layers
 
@@ -98,6 +98,8 @@ Or install directly from GitHub:
 ```bash
 npm install -g github:leifsterman/leifui_better_UI
 ```
+
+The Playwright download is optional if Chrome or Edge is installed; LeifUI then uses that browser. `leifui doctor` shows which one starts.
 
 In your app folder:
 
