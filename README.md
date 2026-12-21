@@ -89,8 +89,14 @@ test("add a task", async ({ browser }) => {
 Requires **Node.js ≥ 22**. Works locally with zero lock-in (Claude Code, Codex CLI, Gemini CLI, or pure offline rules).
 
 ```bash
-git clone https://github.com/leifsterman/leifui.git
-cd leifui && npm install && npx playwright install chromium && npm link
+git clone https://github.com/leifsterman/leifui_better_UI.git
+cd leifui_better_UI && npm install && npx playwright install chromium && npm link
+```
+
+Or install directly from GitHub:
+
+```bash
+npm install -g github:leifsterman/leifui_better_UI
 ```
 
 In your app folder:
@@ -198,8 +204,8 @@ Every rule module (`src/*-regeln.mjs`) is pure JavaScript with zero network or f
 - [Contributing guidelines](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Code of conduct](CODE_OF_CONDUCT.md)
-- [Open an issue](https://github.com/leifsterman/leifui/issues)
-- [View the source and releases](https://github.com/leifsterman/leifui)
+- [Open an issue](https://github.com/leifsterman/leifui_better_UI/issues)
+- [View the source and releases](https://github.com/leifsterman/leifui_better_UI)
 
 ## License
 

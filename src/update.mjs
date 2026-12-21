@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { PAKET } from "./orte.mjs";
 import { updateStatus } from "./update-regeln.mjs";
 
-const RELEASE_URL = "https://api.github.com/repos/leifsterman/leifui/releases/latest";
+const RELEASE_URL = "https://api.github.com/repos/leifsterman/leifui_better_UI/releases/latest";
 
 export async function updatePruefen({ fetchFn = fetch } = {}) {
   const pkg = JSON.parse(await readFile(path.join(PAKET, "package.json"), "utf8"));
