@@ -288,7 +288,7 @@ test("Nutzen vor Politur: Finden wiegt dreifach, Geschmack halb; Kernaufgabe ist
   assert.match(md, /Menschen gleichen Alters unterscheiden sich erheblich/);
   assert.match(md, /echten Menschen/);
   // Der Vorschlag zur verlorenen Aufgabe steht vor der Politur.
-  assert.ok(md.indexOf("Den gesuchten Weg") < md.indexOf("_Politur:_"));
+  assert.ok(md.indexOf("Den gesuchten Weg") > 0 && md.indexOf("Den gesuchten Weg") < md.indexOf("Geschmack und Modellwerte"));
 });
 
 test("Sechs-Regeln-Check und Varianten-Rangliste", () => {

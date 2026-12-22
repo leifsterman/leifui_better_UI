@@ -11,6 +11,8 @@ import { apcaPruefen } from "./apca-regeln.mjs";
 import { ausrichtungPruefen, ausrichtungsBefunde } from "./ausrichtung-regeln.mjs";
 import { formularPruefen } from "./formular-regeln.mjs";
 import { sehenBefunde } from "./sehen-regeln.mjs";
+import { fehlerquote } from "./bedienung-regeln.mjs";
+import { wichtigstesMd, klappe } from "./testpersonen-wichtigstes.mjs";
 export { hexZuLab, bunteFarben };
 import { readFile } from "node:fs/promises";
 import { vorbildAbgleich, normVergleich } from "./leifui-vorbilder-regeln.mjs";
@@ -27,6 +29,10 @@ const GEWICHT = { hoch: 15, mittel: 7, niedrig: 3 };
 export async function personasLaden(datei = new URL("../daten/personas.json", import.meta.url)) {
   return JSON.parse(await readFile(datei, "utf8"));
 }
+/** Empfohlene Zielgröße (WCAG 2.5.5, Apple HIG): darunter ist ein Daumenziel klar zu klein. */
+export const ZIEL_PX = 44;
+/** Unter so vielen Wörtern je Satz sind es Beschriftungen, keine Sätze (Annahme); Lesbarkeitsformeln gelten dort nicht. */
+export const SATZ_MINDEST = 3;
 export const wert = (persona, name) => persona.werte[name]?.wert;
 
 // ── Altersmodell ─────────────────────────────────────────────────────────
@@ -105,7 +111,7 @@ export function silben(wort) {
 export function lesbarkeit(text) {
   const saetze = String(text || "").split(/[.!?…]+(?:\s|$)|\n+/).map((s) => s.trim()).filter((s) => /\p{L}/u.test(s));
   const woerter = saetze.flatMap((s) => s.split(/\s+/)).map((x) => x.replace(/[^\p{L}\p{N}-]/gu, "")).filter((x) => /\p{L}/u.test(x));
-  if (woerter.length < 20) return { woerter: woerter.length, saetze: saetze.length, genug: false };
+  if (woerter.length < 20 || woerter.length / saetze.length < SATZ_MINDEST) return { woerter: woerter.length, saetze: saetze.length, genug: false };
   const s = woerter.map(silben);
   const satzlaenge = woerter.length / saetze.length;
   const silbenProWort = s.reduce((x, y) => x + y, 0) / woerter.length;
@@ -362,6 +368,8 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
   const g = persona.gewohnheiten || {};
   // Seitentyp: Bei Artikeln ist Lesen das Ziel, längere Texte und Lesezeit sind dort kein Mangel.
   const artikel = messung.typ === "artikel";
+  // Formular: Die Felder sind die Aufgabe. Blick auf Beschriftungen, wenig Inhalt und fehlende Navigation sind dort richtig.
+  const formular = messung.typ === "formular";
 
   const laden = messung.ladezeitMs / 1000;
   if (laden > wert(persona, "ladezeitMaxSekunden")) neu("hoch", "ladezeit", `Laden dauert ${f(laden)} s; ab ${wert(persona, "ladezeitMaxSekunden")} s bricht ein großer Teil mobil ab.`, { quelle: "google2016" });
@@ -382,16 +390,22 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
 
   const minPx = daumen ? wert(persona, "zielMinMm") / MM_PRO_PX : wert(persona, "zielMinPxMaus") ?? 24;
   const ziele = messung.ziele || [];
-  const klein = ziele.filter((z) => Math.min(z.w, z.h) < minPx);
+  // Am Handy zwei Stufen: unter 44 px klar zu klein; bis 9,2 mm (≈ 56 px) steigt nur die Fehlerquote etwas.
+  const kante = (z) => Math.min(z.w, z.h), klarPx = daumen ? Math.min(minPx, ZIEL_PX) : minPx;
+  const klein = ziele.filter((z) => kante(z) < klarPx - 0.5);
+  const knapp = daumen ? ziele.filter((z) => kante(z) >= klarPx - 0.5 && kante(z) < minPx) : [];
   if (klein.length) neu(klein.length / ziele.length > 0.25 ? "hoch" : "mittel", "zielgroesse",
-    `${klein.length} von ${ziele.length} Bedienelementen kleiner als ${daumen ? `${wert(persona, "zielMinMm")} mm` : `${Math.round(minPx)} px`}.`,
+    `${klein.length} von ${ziele.length} Bedienelementen kleiner als ${Math.round(klarPx)} px${daumen ? ` (${f(runden(klarPx * MM_PRO_PX))} mm)` : ""}.`,
     { quelle: daumen ? "parhi2006" : "wcag22", beispiele: namen(klein) });
+  else if (knapp.length) neu("niedrig", "zielgroesse",
+    `${knapp.length} von ${ziele.length} Bedienelementen sind groß genug, aber unter ${f(wert(persona, "zielMinMm"))} mm; geschätzt bis ${Math.round(100 * fehlerquote(Math.min(...knapp.map(kante)) * MM_PRO_PX))} % Fehltaps.`,
+    { quelle: "parhi2006", sicherheit: "wahrscheinlich", beispiele: namen(knapp), vorschlag: "Nur die häufigsten Aktionen auf etwa 56 px (9,2 mm) vergrößern." });
   const stumm = ziele.filter((z) => !z.text && !z.name);
-  if (stumm.length) neu("hoch", "ohne-namen", `${stumm.length} Bedienelemente haben weder sichtbaren Text noch Namen.`, { beispiele: stumm.slice(0, 5).map((z) => z.selektor) });
+  if (stumm.length) neu("hoch", "ohne-namen", `${stumm.length} ${stumm.length === 1 ? "Bedienelement hat" : "Bedienelemente haben"} weder sichtbaren Text noch Namen.`, { beispiele: stumm.slice(0, 5).map((z) => z.selektor), boxen: stumm.map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h })) });
   const nurSymbol = ziele.filter((z) => !z.text && z.name);
   if (nurSymbol.length > 3) neu(wert(persona, "symbolSchwere") || "niedrig", "nur-symbol", `${nurSymbol.length} Bedienelemente zeigen nur ein Symbol.`, { quelle: "leung2009", beispiele: namen(nurSymbol) });
   const oben = ziele.filter((z) => z.y >= 0 && z.y + z.h / 2 < messung.vh * (wert(persona, "daumenSchwerOben") ?? 0));
-  if (daumen && geraet.einhaendig && oben.length) neu("niedrig", "daumenzone", `${oben.length} Bedienelemente liegen im oberen Bildschirmfünftel.`, { quelle: "hoober2013", beispiele: namen(oben) });
+  if (daumen && geraet.einhaendig && oben.length) neu("niedrig", "daumenzone", `${oben.length} ${oben.length === 1 ? "Bedienelement liegt" : "Bedienelemente liegen"} im oberen Bildschirmfünftel.`, { quelle: "hoober2013", beispiele: namen(oben) });
 
   const sichtbar = ziele.filter((z) => z.y < messung.vh && z.y + z.h > 0);
   const entscheidung = suchzeit(sichtbar.length);
@@ -422,7 +436,7 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
   if (hv) {
     const n = hv.laut.length + hv.bewegt;
     if (n > 2) neu(n >= 5 ? "hoch" : "mittel", "zu-viele-hervorhebungen", `${n} Dinge rufen auf dem ersten Bildschirm gleichzeitig nach Aufmerksamkeit${hv.bewegt ? " (eins davon bewegt sich)" : ""}; mehr als zwei heißt meist, die Hauptaktion ist nicht entschieden.`, { quelle: "theeuwes1992", beispiele: hv.laut.filter(Boolean).slice(0, 5) });
-    else if (n === 0 && !artikel && ziele.length > 3) neu("niedrig", "keine-hauptaktion", "Keine hervorgehobene Hauptaktion auf dem ersten Bildschirm.", { quelle: "appbreakdown" });
+    else if (n === 0 && !artikel && !formular && ziele.length > 3) neu("niedrig", "keine-hauptaktion", "Keine hervorgehobene Hauptaktion auf dem ersten Bildschirm.", { quelle: "appbreakdown" });
   }
 
   // Gestaltung über die ganze Seite: Einheitlichkeit (Knöpfe, Schatten, Farben, Schrift) und Ordnung (Kanten, Abstände, Weißraum).
@@ -440,12 +454,12 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
     if (ae.farbigkeit < fi - 2.5) neu(persona.alter >= 51 ? "mittel" : "niedrig", "farblos", `Wahrgenommene Farbigkeit ${beleg(ae.farbigkeit, fi)}.`, { quelle: "reinecke2014" });
     if (ae.farbigkeit > fi + 1.5) neu("niedrig", "zu-bunt", `Wahrgenommene Farbigkeit ${beleg(ae.farbigkeit, fi)}.`, { quelle: "reinecke2014" });
     if (ae.komplexitaet >= ki + 1.3) neu(ae.komplexitaet >= ki + 2.3 ? "hoch" : "mittel", "unruhe", `Wahrgenommene Komplexität ${beleg(ae.komplexitaet, ki)}.`, { quelle: "reinecke2014" });
-    if (ae.komplexitaet < ki - 2) neu("niedrig", "leer", `Wahrgenommene Komplexität ${beleg(ae.komplexitaet, ki)}.`, { quelle: "reinecke2014" });
+    if (ae.komplexitaet < ki - 2 && !formular) neu("niedrig", "leer", `Wahrgenommene Komplexität ${beleg(ae.komplexitaet, ki)}.`, { quelle: "reinecke2014" });
   }
 
   // Gewohnheiten aus anderen Apps (Jakob-Gesetz).
   const m = messung.muster || {};
-  if (daumen && g.navigationUnten && !m.navUnten && ziele.length > 6) neu("niedrig", "gewohnheit-navigation", "Keine Navigationsleiste unten, wie sie diese Altersgruppe aus anderen Apps kennt.", { quelle: "jakob2000" });
+  if (daumen && g.navigationUnten && !m.navUnten && !artikel && !formular && ziele.length > 6) neu("niedrig", "gewohnheit-navigation", "Keine Navigationsleiste unten, wie sie diese Altersgruppe aus anderen Apps kennt.", { quelle: "jakob2000" });
   if (g.erstAusprobieren && m.passwortOben) neu("mittel", "gewohnheit-konto-zuerst", "Schon auf dem ersten Bildschirm wird ein Passwort verlangt.", { quelle: "annahme" });
   if (g.hilfeSichtbar && !m.hilfe) neu("mittel", "gewohnheit-hilfe", "Kein sichtbarer Weg zu Hilfe oder Kontakt.", { quelle: "bitkom2026" });
   if (g.sucheErwartet && !m.suche && ziele.length > 40) neu("niedrig", "gewohnheit-suche", `${ziele.length} Bedienelemente, aber keine Suche.`, { quelle: "jakob2000" });
@@ -580,7 +594,7 @@ const VORSCHLAG = {
   "lesbarkeit-flesch": "Kürzere Wörter und Sätze; zusammengesetzte Wörter auflösen.",
   fachwoerter: "Alltagswörter verwenden (z. B. „Anmelden“ statt „Login“, „Abgleichen“ statt „Sync“) oder beim ersten Auftreten erklären.",
   abkuerzungen: "Abkürzungen ausschreiben oder mit <abbr title> erklären.",
-  zielgroesse: "Tippflächen mindestens 44 × 44 px (am Handy ≥ 9,2 mm), Abstand zwischen Zielen.",
+  zielgroesse: "Tippflächen mindestens 44 × 44 px, die häufigsten Aktionen am Handy besser 56 px (9,2 mm).",
   "ohne-namen": "Jedem Bedienelement sichtbaren Text oder mindestens aria-label geben.",
   "nur-symbol": "Wichtige Symbole mit kurzem Text beschriften; nur sehr bekannte Symbole allein verwenden.",
   daumenzone: "Häufige Aktionen nach unten in den Daumenbereich legen, oben nur Seltenes.",
@@ -699,9 +713,11 @@ const AXE_SCHWERE = { critical: "hoch", serious: "mittel", moderate: "niedrig", 
 /** Je verletzter axe-Regel ein Befund „barriere-<id>“ (● sicher: axe meldet nur Eindeutiges). */
 export function barriereBefunde(axe, befunde, neu) {
   if (!axe?.length) return;
-  const eigene = new Set(befunde.map((b) => b.art));
+  const eigene = new Set(befunde.map((b) => b.art)), stumm = befunde.find((b) => b.art === "ohne-namen")?.beispiele || [];
   for (const v of axe) {
     if (AXE_DOPPELT[v.id] && eigene.has(AXE_DOPPELT[v.id])) continue;
+    // Feld ohne Beschriftung: nur überspringen, wenn „ohne-namen“ genau diese Stellen schon nennt.
+    if (v.id === "label" && v.stellen.length && v.anzahl === v.stellen.length && v.stellen.every((s) => stumm.includes(s.selektor))) continue;
     neu(AXE_SCHWERE[v.wirkung] || "niedrig", `barriere-${v.id}`, `${v.hilfe} (${v.anzahl}×, axe „${v.id}“).`, {
       quelle: "axe-core", beispiele: v.stellen.map((s) => s.text || s.selektor).slice(0, 3), boxen: v.stellen.map((s) => s.box).filter(Boolean),
       sicht: "(Mit Vorlesefunktion oder Tastatur:) Hier komme ich nicht weiter.", vorschlag: `${v.beschreibung} Anleitung: ${v.link}`,
@@ -790,7 +806,7 @@ export function minimalCheck(laeufe, { zielprofil = null } = {}) {
   const minWeiss = gr.weissraumMin ?? 0.4;
   const kriterien = [
     ["Wenige Elemente", (l) => { const k = l.kennzahlen; if (!k) return null; const grenze = /handy|iphone|android/.test(l.geraet) ? maxHandy : maxDesktop; return [k.aktionen <= grenze ? "gut" : k.aktionen <= grenze * 1.6 ? "prüfen" : "problem", `${k.aktionen} Bedienelemente auf dem ersten Bildschirm (Ziel ≤ ${grenze}).`]; }],
-    ["Eine Hauptaktion", (l) => { const k = l.kennzahlen; if (!k) return null; return [k.laut === 1 ? "gut" : k.laut === 2 ? "prüfen" : "problem", k.laut === 1 ? "Genau eine Sache sticht heraus." : `${k.laut} hervorgehobene Elemente (Ziel: genau 1).`]; }],
+    ["Eine Hauptaktion", (l) => { const k = l.kennzahlen; if (!k || (k.laut === 0 && l.ergebnis?.typ === "formular")) return null; return [k.laut === 1 ? "gut" : k.laut === 2 ? "prüfen" : "problem", k.laut === 1 ? "Genau eine Sache sticht heraus." : `${k.laut} hervorgehobene Elemente (Ziel: genau 1).`]; }],
     ["Ruhe", (l) => { const k = l.kennzahlen, d = l.design; if (!k || !d) return null; const ok = [d.unordnung <= 3, k.bunte <= maxBunt, (l.weissraum ?? 0) >= minWeiss]; const n = ok.filter(Boolean).length; return [n === 3 ? "gut" : n === 2 ? "prüfen" : "problem", `Unordnung ${d.unordnung} (≤ 3), ${k.bunte} bunte Farben (≤ ${maxBunt}), Weißraum ${Math.round((l.weissraum ?? 0) * 100)} % (≥ ${Math.round(minWeiss * 100)} %).`]; }],
     ["Funktionen erreichbar", (l) => { const a = l.aufgaben || []; if (!a.length) return null; const g = a.filter((x) => x.ergebnis.startsWith("gefunden")); const schritte = g.length ? g.reduce((s, x) => s + x.schritte.length, 0) / g.length : 0; return [g.length === a.length && schritte <= 3 ? "gut" : g.length / a.length >= 0.66 ? "prüfen" : "problem", `${g.length} von ${a.length} Aufgaben gefunden${g.length ? `, im Schnitt ${runden(schritte, 1)} Schritte` : ""}.`]; }],
     ["Verborgenes auffindbar", (l) => { const m = l.momente?.menue; if (!m) return null; if (!m.vorhanden) return [(l.aufgaben || []).every((x) => x.ergebnis.startsWith("gefunden")) ? "gut" : "prüfen", "Kein Menü; alles liegt offen."]; const ok = m.geoeffnet && m.schliessenKnopf !== false && m.ariaNachher === "true"; return [ok ? "gut" : m.geoeffnet ? "prüfen" : "problem", ok ? `Menü „${m.knopf}“ öffnet, meldet seinen Zustand und lässt sich schließen.` : `Menü „${m.knopf}“: ${[!m.geoeffnet && "öffnet nicht", m.ariaNachher !== "true" && "meldet Zustand nicht", m.schliessenKnopf === false && "kein Schließen"].filter(Boolean).join(", ")}.`]; }],
@@ -809,7 +825,7 @@ function designBefunde(messung, neu, artikel) {
   if (d) {
     // Blickverlauf (Itti u. a. 1998): Landet keiner der ersten drei Blicke auf einer Bedienung, geht die Hauptaktion unter.
     const erste = (d.blick || []).slice(0, 3);
-    if (!artikel && erste.length >= 3 && !erste.some((p) => p.interaktiv)) neu("mittel", "hauptaktion-untergeht", `Die ersten Blicke fallen auf ${erste.map((p) => `„${p.text.slice(0, 25)}“`).join(", ")} – keine davon ist etwas zum Tippen oder Klicken.`, { quelle: "itti1998", beispiele: erste.map((p) => p.text) });
+    if (!artikel && messung.typ !== "formular" && erste.length >= 3 && !erste.some((p) => p.interaktiv)) neu("mittel", "hauptaktion-untergeht", `Die ersten Blicke fallen auf ${erste.map((p) => `„${p.text.slice(0, 25)}“`).join(", ")} – keine davon ist etwas zum Tippen oder Klicken.`, { quelle: "itti1998", beispiele: erste.map((p) => p.text) });
     if (d.layout && d.layout.elemente >= 6 && d.layout.balance < 0.45) neu("niedrig", "unausgewogen", `Der erste Bildschirm ist einseitig gewichtet (Balance ${d.layout.balance} von 1).`, { quelle: "ngo2003" });
     const grenze = messung.vw && messung.vw < 600 ? 6 : 10;
     if (d.layout && d.layout.elemente >= 8 && d.layout.fluchtlinien > grenze) neu(d.layout.fluchtlinien > grenze * 2 ? "mittel" : "niedrig", "viele-fluchtlinien", `${d.layout.fluchtlinien} verschiedene linke Kanten auf dem ersten Bildschirm; ein Raster mit wenigen Spalten wirkt ordentlicher.`, { quelle: "miniukovich2015" });
@@ -1017,11 +1033,22 @@ const QUELLEN_KURZ = "Lesen: Brysbaert 2019, Weinreich u. a. 2008, PIAAC 2023 ·
  */
 export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleich = null, vergleichName = "", regeln = null, rangliste = null, baseline = null, nurNeu = false, profil = null } = {}) {
   const url = (u) => (oeffentlich ? u.replace(/^lokal\s*/, "") : u);
-  const zeilen = ["# LeifUI Live-Tester – Testpersonen-Prüfung", "", `Stand: ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, "",
-    "Parametrisierte Heuristik zum Vergleichen von Fassungen, keine repräsentative Personengruppe und kein Ersatz für Beobachtungen mit echten Menschen (TESTPROTOKOLL.md, `leifui kalibrieren`). Menschen gleichen Alters unterscheiden sich erheblich in Lesetempo, Geduld, Motorik und Suchverhalten; die Profilwerte stammen aus Literaturwerten oder sind als Annahme gekennzeichnet.", ""];
+  const zeilen = ["# LeifUI Live-Tester – Testpersonen-Prüfung", "", `Stand: ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, ""];
   if (oeffentlich) zeilen.push("**Methode:** Ein Browser öffnet jede Seite einmal so, wie es die jeweilige Person täte (Gerät, Bildschirm, Eingabe). Gemessen werden Ladezeit, Text, Bedienelemente, Kontraste und der erste Eindruck; bewertet wird mit Forschungswerten. Es werden keine Formulare abgeschickt und keine Daten eingegeben.", "", `**Quellen:** ${QUELLEN_KURZ}.`, "");
   if (profil?.designziel || profil?.zielgruppe?.beschreibung) zeilen.push(`**Projektprofil:** ${[profil.designziel ? `Ziel „${profil.designziel}“` : "", profil.stil ? `Stil ${profil.stil}` : "", profil.zielgruppe?.beschreibung ? `Zielgruppe „${profil.zielgruppe.beschreibung}“` : ""].filter(Boolean).join(" · ")}`, "");
   if (baseline) zeilen.push(`**Seit Baseline:** ${baseline.neu} neu 🆕 · ${baseline.schlimmer} schlimmer ⬆ · ${baseline.bekannt} bekannt · ${baseline.behoben.length} behoben${nurNeu ? " (bekannte Befunde ausgeblendet)" : ""}`, "");
+  if (rangliste?.length > 1) {
+    zeilen.push("## Varianten-Rangliste", "", "Gelöste Aufgaben zuerst, dann rote Ampeln, dann gewichtete Befunde (Finden zählt am meisten, Politur am wenigsten).", "", "| Rang | Entwurf | Aufgaben gelöst | rote Ampeln | Last |", "|---:|---|---|---:|---:|");
+    rangliste.forEach((v, i) => zeilen.push(`| ${i + 1} | ${url(v.url)} | ${v.geloest} / ${v.aufgaben} | ${v.rot} | ${f(v.last)} |`));
+  }
+  if (rangliste?.length > 1) zeilen.push("");
+  if (vergleich) {
+    zeilen.push(`## Vergleich mit „${vergleichName}“`, "", "| Seite | Persona | Gerät | Punkte | Ampeln | Aufgaben | behoben | neu |", "|---|---|---|---:|---|---|---|---|");
+    for (const v of vergleich) if (!v.neu) zeilen.push(`| ${url(v.url)} | ${v.persona} | ${v.geraet} | ${v.punkte >= 0 ? "+" : ""}${v.punkte} | ${v.ampeln?.join(", ") || "gleich"} | ${v.aufgaben?.join(", ") || "–"} | ${v.behoben.join(", ") || "–"} | ${v.hinzu.join(", ") || "–"} |`);
+  }
+  if (vergleich) zeilen.push("");
+  zeilen.push(...wichtigstesMd(laeufe, { personas, url, bilder: !oeffentlich, nurNeu }));
+  const kopf = zeilen.splice(0);
   zeilen.push("Ampel je Bereich: Wahrnehmen · Verstehen · Bedienen · Finden · Gewohnheit · Momente · Gestaltung (🟢 gut, 🟡 prüfen, 🔴 Problem, ⚪ nicht geprüft). Punkte gibt es nur im Vergleich zweier Fassungen.", "", "Sicherheit je Befund: ● sicher (gemessen, eindeutig) · ◐ wahrscheinlich (Grenze ist eine Annahme) · ○ Hinweis (Modell oder Geschmack). Nummern in eckigen Klammern sind im markierten Bild eingezeichnet.", "",
     "| Seite | Typ | Persona | Gerät | W | V | B | F | G | Mo | Ge | Orientierung | Lesbarkeit (Wien/Flesch) | Farbigkeit / Komplexität |", "|---|---|---|---|---|---|---|---|---|---|---|---:|---|---|");
   for (const l of laeufe) {
@@ -1044,22 +1071,7 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
     zeilen.push("", "## Im Vergleich zu guten Apps", "", `Median aus ${VORBILDER_GELERNT.seiten} Vorbildern (${(VORBILDER_GELERNT.namen || []).slice(0, 4).join(", ")} …). Nur deutliche Abweichungen; kein Urteil, ein Anhaltspunkt.`, "", "| Wo | Kennwert | hier | gute Apps |", "|---|---|---:|---:|");
     for (const v of normen) zeilen.push(`| ${v.wo} | ${v.name} | ${v.ist} | ${v.gute} |`);
   }
-  if (rangliste?.length > 1) {
-    zeilen.push("", "## Varianten-Rangliste", "", "Gelöste Aufgaben zuerst, dann rote Ampeln, dann gewichtete Befunde (Finden zählt am meisten, Politur am wenigsten).", "", "| Rang | Entwurf | Aufgaben gelöst | rote Ampeln | Last |", "|---:|---|---|---:|---:|");
-    rangliste.forEach((v, i) => zeilen.push(`| ${i + 1} | ${url(v.url)} | ${v.geloest} / ${v.aufgaben} | ${v.rot} | ${f(v.last)} |`));
-  }
-  if (vergleich) {
-    zeilen.push("", `## Vergleich mit „${vergleichName}“`, "", "| Seite | Persona | Gerät | Punkte | Ampeln | Aufgaben | behoben | neu |", "|---|---|---|---:|---|---|---|---|");
-    for (const v of vergleich) if (!v.neu) zeilen.push(`| ${url(v.url)} | ${v.persona} | ${v.geraet} | ${v.punkte >= 0 ? "+" : ""}${v.punkte} | ${v.ampeln?.join(", ") || "gleich"} | ${v.aufgaben?.join(", ") || "–"} | ${v.behoben.join(", ") || "–"} | ${v.hinzu.join(", ") || "–"} |`);
-  }
-  // Häufigste Vorschläge über alle Personas: was am meisten Menschen hilft.
-  const zaehl = new Map();
-  for (const l of laeufe) for (const b of l.ergebnis.befunde) { const z = zaehl.get(b.art) || { b, personas: new Set(), punkte: 0 }; z.personas.add(l.persona); z.punkte += wirkung(b); zaehl.set(b.art, z); }
-  const top = [...zaehl.values()].sort((x, y) => y.punkte - x.punkte).slice(0, 8);
-  if (top.length) {
-    zeilen.push("", "## Verbesserungsvorschläge (nach Wirkung)", "", "Nutzen vor Politur: Was das Finden und Bedienen verbessert, steht vorn; reine Geschmacksfragen sind als Politur markiert.", "");
-    top.forEach((z, i) => zeilen.push(`${i + 1}. ${POLITUR.includes(z.b.art) ? "_Politur:_ " : ""}**${z.b.vorschlag}** – ${bereichVonArt(z.b.art)}, betrifft ${[...z.personas].join(", ")}`));
-  }
+  const messwerte = klappe("Messwerte, Design-Regeln und Vergleich mit guten Apps", zeilen.splice(0));
   for (const l of laeufe) {
     const p = personas.find((x) => x.id === l.persona);
     zeilen.push("", `## ${p ? `${p.name}, ${p.alter}` : l.persona} · ${l.geraet} · ${url(l.url)}`, "");
@@ -1122,7 +1134,8 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
       }
     }
   }
-  return zeilen.join("\n") + "\n";
+  const hinweis = "Parametrisierte Heuristik zum Vergleichen von Fassungen, keine repräsentative Personengruppe und kein Ersatz für Beobachtungen mit echten Menschen (TESTPROTOKOLL.md, `leifui kalibrieren`). Menschen gleichen Alters unterscheiden sich erheblich in Lesetempo, Geduld, Motorik und Suchverhalten; die Profilwerte stammen aus Literaturwerten oder sind als Annahme gekennzeichnet.";
+  return [...kopf, ...messwerte, ...klappe("Einzelheiten je Testperson", zeilen), `_${hinweis}_`].join("\n") + "\n";
 }
 // ── Kalibrierung mit echten Tests ────────────────────────────────────────
 // Echte Ergebnisse (siehe daten/kalibrierung/vorlage.json) gegen den letzten Simulationslauf.

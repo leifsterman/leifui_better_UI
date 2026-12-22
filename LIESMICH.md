@@ -379,6 +379,12 @@ Herkunft: Strichfigur des Leifplanners, Quellen in [QUELLEN.md](QUELLEN.md).
 
 ## Was im Bericht steht
 
+- **Das Wichtigste:** bis zu drei klare Probleme mit Bildausschnitt, Grund und konkreter Änderung. Klar heißt: mindestens
+  „mittel“ und gemessen oder wahrscheinlich. Die Konsole und `leifui_pruefen` zeigen sie als „Zuerst beheben“.
+- **Danach:** kleinere Verbesserungen in je einer Zeile. Geschmack, Modellwerte, Tabellen und die Einzelheiten je Testperson
+  sind eingeklappt.
+- **Zielgröße am Handy:** unter 44 px ein Problem; von 44 px bis 9,2 mm (≈ 56 px) nur ein leichter Hinweis mit geschätzter Fehlerquote.
+- **Formulare** (Typ `formular`) brauchen keine Leiste unten und keine hervorgehobene Hauptaktion; Beschriftungen zählen nicht als Sätze.
 - **Messwerte:** Unordnung, Balance, Symmetrie, Fluchtlinien, Weißraum.
 - **Blickverlauf:** wohin der Blick vermutlich zuerst fällt (🖱 = Bedienelement).
 - **Bilder** im Berichtsordner: `markiert-…png` (Befunde nummeriert auf der Seite),

@@ -45,6 +45,7 @@ import { GERAETE, geraetProfil, pruefeSeite, androidSeite } from "./testpersonen
 import { absturzWaechter, sanftSchliessen } from "./testpersonen-absturz.mjs";
 import { DATEN, berichtOrdner, projektWurzel, playwrightModul } from "./orte.mjs";
 import { browserStarten } from "./browser-start.mjs";
+import { wichtigstesZeilen } from "./testpersonen-wichtigstes.mjs";
 
 // Projektprofil (leifui.json): ergänzt fehlende Argumente; ausdrückliche Argumente haben Vorrang (arg() nimmt das erste).
 const { profil: projektProfil, vorhanden: profilDa } = process.argv.includes("--ohne-profil") ? { profil: null, vorhanden: false } : await profilLaden();
@@ -268,6 +269,7 @@ async function laufen(persona, geraet, url) {
     const bilder = {};
     const tBild = Date.now();
     if (aus.markiert) { bilder.markiert = `markiert-${stamm}.png`; await writeFile(path.join(ausgabe, bilder.markiert), aus.markiert); }
+    for (const [art, png] of Object.entries(aus.ausschnitte || {})) { bilder.ausschnitte ??= {}; bilder.ausschnitte[art] = `stelle-${bildName(art)}-${stamm}.png`; await writeFile(path.join(ausgabe, bilder.ausschnitte[art]), png); }
     bilder.blick = `blick-${stamm}.png`; await writeFile(path.join(ausgabe, bilder.blick), aus.blick);
     for (const [name, png] of Object.entries(er.momentBilder)) { bilder.momente ??= {}; bilder.momente[name] = `moment-${name}-${stamm}.png`; await writeFile(path.join(ausgabe, bilder.momente[name]), png); }
     // Bildschirmfoto immer speichern (Bericht und KI-Stufe); der Berichtsordner ist nicht im Git.
@@ -379,6 +381,7 @@ bericht.empfehlungen = empfehlung.empfehlungen;
 await writeFile(path.join(ausgabe, "testpersonen.json"), JSON.stringify(bericht, null, 2));
 await writeFile(path.join(ausgabe, "testpersonen.md"), [berichtMd(laeufe, { personas: auswahl, vergleich, vergleichName, regeln, rangliste, baseline: baselineStand, nurNeu, profil: profilDa ? projektProfil : null }), empfehlungenMd(empfehlung)].filter(Boolean).join("\n\n"));
 for (const e of empfehlung.empfehlungen) console.log(`Empfehlung (kostenlos, optional): ${e.name} – hilft bei ${e.hilftBei.map((h) => h.art).join(", ")} · ablehnen: npm run leifui-live:empfehlung -- ablehnen ${e.id}`);
+console.log(`\n${wichtigstesZeilen(laeufe, { nurNeu }).join("\n")}`);
 console.log(`\nSechs Regeln (Nützlich · Einzigartig · Hervorheben · Zahlen · Menschen · Entwürfe): ${regelZeile(regeln)}`);
 console.log(`Minimal und mächtig (Wenig · Eine Hauptaktion · Ruhe · Erreichbar · Verborgenes · Klar): ${regelZeile(minimalCheck(laeufe))}`);
 if (rangliste) rangliste.forEach((v, i) => console.log(`  ${i + 1}. ${v.url}  Aufgaben ${v.geloest}/${v.aufgaben}, rot ${v.rot}, Last ${v.last}`));

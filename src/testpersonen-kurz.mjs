@@ -4,6 +4,7 @@
 
 import { ampelZeile, minimalCheck } from "./testpersonen-regeln.mjs";
 import { SICHERHEIT_ZEICHEN, sicherheitVonArt, TOKEN_ARTEN as TOKEN_ARTEN_NAMEN } from "./testpersonen-design.mjs";
+import { wichtigstesZeilen } from "./testpersonen-wichtigstes.mjs";
 
 const RANG = { hoch: 3, mittel: 2, niedrig: 1 };
 const STAND = { gut: "🟢", "prüfen": "🟡", problem: "🔴", offen: "⚪" };
@@ -24,6 +25,7 @@ export function kurzfassung(bericht, { je = 5, zeichen = 4000, berichtPfad = "" 
   if (!laeufe.length) return "Kein Lauf vorhanden.";
   const z = [];
   const gezeigt = new Set();
+  z.push(...wichtigstesZeilen(laeufe), "");
   z.push(`Ampel: Wahrnehmen · Verstehen · Bedienen · Finden · Gewohnheit · Momente · Gestaltung`);
   for (const l of laeufe) {
     const b = l.ergebnis?.befunde || [];

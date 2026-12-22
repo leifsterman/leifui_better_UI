@@ -5,6 +5,7 @@
 import { reineckeMerkmale, reineckeModell, REINECKE_BREITE, REINECKE_HOEHE, duft, zeigezeit, suchSchritt, UEBERFLIEGEN_S, GEFAEHRLICH, EINSTIEG, MENUE, BANNER_ABLEHNEN, wert, weissraumAnteil } from "./testpersonen-regeln.mjs";
 import { aufmerksamkeitsKarte, blickverlauf, blickZiele, subbandEntropie, layoutMetriken, korrekturen, stellenFuer, stilErkennen, tokenArt, tokenAbgleich, TOKEN_ARTEN } from "./testpersonen-design.mjs";
 import { ausrichtungMessen } from "./ausrichtung-messen.mjs";
+import { istKlar } from "./testpersonen-wichtigstes.mjs";
 // Die Token-Zuordnung läuft auch im Browser; dafür als Quelltext übergeben.
 const TOKEN_ART_QUELLTEXT = `return (${tokenArt.toString()})(name, wert);`;
 
@@ -396,8 +397,8 @@ export async function designErfassen(page, ansichtPng = null, { tokens = null } 
  * Zeichnet im Browser auf ein Bildschirmfoto: Aufmerksamkeit als Wärmebild mit nummerierten Blickpunkten
  * oder nummerierte Rahmen um Befundstellen. Koordinaten in CSS-Pixeln; skaliert auf die Bildbreite.
  */
-export async function bildZeichnen(page, png, { cssBreite, karte = null, blick = [], marken = [] }) {
-  const b64 = await page.evaluate(async ([daten, cssBreite, karte, blick, marken]) => {
+export async function bildZeichnen(page, png, { cssBreite, karte = null, blick = [], marken = [], ausschnitt = null }) {
+  const b64 = await page.evaluate(async ([daten, cssBreite, karte, blick, marken, ausschnitt]) => {
     const bild = new Image(); bild.src = `data:image/png;base64,${daten}`; await bild.decode();
     const c = document.createElement("canvas"); c.width = bild.width; c.height = bild.height;
     const k = c.getContext("2d"); k.drawImage(bild, 0, 0);
@@ -418,11 +419,17 @@ export async function bildZeichnen(page, png, { cssBreite, karte = null, blick =
     for (const m of marken) {
       k.lineWidth = 3 * s; k.strokeStyle = farben[m.schwere] || "#dc2626"; k.setLineDash([8 * s, 4 * s]);
       k.strokeRect(m.x * s, m.y * s, Math.max(6, m.w * s), Math.max(6, m.h * s)); k.setLineDash([]);
-      nummer(Math.max(14 * s, m.x * s), Math.max(14 * s, m.y * s), m.nr, farben[m.schwere] || "#dc2626");
+      if (m.nr != null) nummer(Math.max(14 * s, m.x * s), Math.max(14 * s, m.y * s), m.nr, farben[m.schwere] || "#dc2626");
+    }
+    if (ausschnitt) {
+      const x = Math.max(0, ausschnitt.x * s), y = Math.max(0, ausschnitt.y * s), w = Math.min(ausschnitt.w * s, c.width - x), h = Math.min(ausschnitt.h * s, c.height - y);
+      if (w < 1 || h < 1) return null;
+      const a = document.createElement("canvas"); a.width = w; a.height = h; a.getContext("2d").drawImage(c, x, y, w, h, 0, 0, w, h);
+      return a.toDataURL("image/png").split(",")[1];
     }
     return c.toDataURL("image/png").split(",")[1];
-  }, [png.toString("base64"), cssBreite, karte ? { breite: karte.breite, hoehe: karte.hoehe, werte: Array.from(karte.karte, (v) => Math.round(v * 1000) / 1000) } : null, blick, marken]);
-  return Buffer.from(b64, "base64");
+  }, [png.toString("base64"), cssBreite, karte ? { breite: karte.breite, hoehe: karte.hoehe, werte: Array.from(karte.karte, (v) => Math.round(v * 1000) / 1000) } : null, blick, marken, ausschnitt]);
+  return b64 ? Buffer.from(b64, "base64") : null;
 }
 
 /**
@@ -438,7 +445,16 @@ export async function designAuswerten(page, erfasst, ergebnis, ziele = []) {
   });
   const markiert = marken.length ? await bildZeichnen(page, erfasst.seite, { cssBreite: erfasst.vw, marken }) : null;
   const blick = await bildZeichnen(page, erfasst.ansicht, { cssBreite: erfasst.vw, karte: erfasst.karte, blick: erfasst.design.blick });
-  return { korrekturen: korr, markiert, blick };
+  // Ausschnitt um die erste Stelle der klaren Probleme (Rahmen mit Abstand, ohne Nummer, damit nichts verdeckt ist), für „Das Wichtigste“ im Bericht.
+  const ausschnitte = {};
+  for (const b of ergebnis.befunde) {
+    const s = b.stellen[0];
+    if (!s || !istKlar(b) || ausschnitte[b.art]) continue;
+    const w = Math.min(erfasst.vw, Math.max(390, s.w + 80)), x = Math.min(Math.max(0, s.x + s.w / 2 - w / 2), erfasst.vw - w);
+    const bild = await bildZeichnen(page, erfasst.seite, { cssBreite: erfasst.vw, marken: b.stellen.map((m) => ({ x: m.x - 6, y: m.y - 6, w: m.w + 12, h: m.h + 12, nr: null, schwere: b.schwere })), ausschnitt: { x, y: Math.max(0, s.y - 70), w, h: Math.min(s.h, 260) + 140 } });
+    if (bild) ausschnitte[b.art] = bild;
+  }
+  return { korrekturen: korr, markiert, blick, ausschnitte };
 }
 
 /** Erster Eindruck der schon geöffneten Seite: Fenster kurz auf 1024 × 768 wie im Paper, danach zurück. */
