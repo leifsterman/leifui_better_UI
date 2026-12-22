@@ -107,8 +107,10 @@ export function zugriffErlaubt({ host, token, erwartet, herkunft = "" }) {
 /** Feedback an einer Stelle als Auftragstext für Claude. Der Wunsch ist der Auftrag, die Angaben zur Stelle sind Zitate der Seite. */
 export function feedbackAuftrag({ stelle, text, bild, quelle }) {
   stelle = texteWandeln(stelle, (t) => fremd(t));
-  const z = ["# Änderungswunsch an einer Stelle (LeifUI)", "", `Wunsch: ${String(text || "").trim() || "(kein Text)"}`, "", `Quelle: ${fremd(quelle || "?")}`];
-  if (stelle) z.push("", "Gewählte Stelle:", BLOCK_ANFANG.trimEnd(), `- Selektor: \`${stelle.selektor}\``, `- Text: „${stelle.text}“`, `- Fläche: ${stelle.flaeche?.b}×${stelle.flaeche?.h} px`, `- Stil: Schrift ${stelle.stil?.schrift}, Farbe ${stelle.stil?.farbe}, Grund ${stelle.stil?.grund}, Radius ${stelle.stil?.radius}`, `- Eltern: ${(stelle.eltern || []).map((e) => `\`${e}\``).join(" › ")}`, ...(stelle.datei ? [`- Quelle im Code: ${stelle.datei}`] : []), BLOCK_ENDE.trimStart());
+  const z = ["# Änderungswunsch an einer Stelle (LeifUI)", "", `Wunsch: ${String(text || "").trim() || "(kein Text)"}`];
+  z.push("", "Gewählte Stelle:", BLOCK_ANFANG.trimEnd(), `Quelle: ${fremd(quelle || "?")}`);
+  if (stelle) z.push(`- Selektor: \`${stelle.selektor}\``, `- Text: „${stelle.text}“`, `- Fläche: ${stelle.flaeche?.b}×${stelle.flaeche?.h} px`, `- Stil: Schrift ${stelle.stil?.schrift}, Farbe ${stelle.stil?.farbe}, Grund ${stelle.stil?.grund}, Radius ${stelle.stil?.radius}`, `- Eltern: ${(stelle.eltern || []).map((e) => `\`${e}\``).join(" › ")}`, ...(stelle.datei ? [`- Quelle im Code: ${stelle.datei}`] : []));
+  z.push(BLOCK_ENDE.trimStart());
   if (bild) z.push("", `Bild: ${bild}`);
   z.push("", "Bitte genau dort ändern, danach mit LeifUI erneut prüfen (leifui_pruefen) und das Ergebnis nennen.");
   return z.join("\n");

@@ -17,12 +17,28 @@ export function auftragZusammenfassen(id, markdown = "", statusEintrag = null) {
   };
 }
 
+// Zeilen, die Angaben der geprüften Seite tragen.
+const SEITENZEILE = /^(?:Quelle:|- Selektor:|Gewählte Stelle:).*$/m;
+const GANZER_BLOCK = /(Der Block <seitendaten>[^\n]*\n<seitendaten>\n[\s\S]*?\n<\/seitendaten>)/;
+
+function markdownMarkieren(roh) {
+  const md = String(roh).replace(/\r\n?/g, "\n");
+  if (md.includes(BLOCK_ANFANG)) {
+    // Neues Format: nur Reste außerhalb der Blöcke nachträglich markieren.
+    return md.split(GANZER_BLOCK).map((teil, i) => (i % 2 ? teil : teil.replace(/^(?:Quelle:|- Selektor:).*$/gm, (z) => datenblock(z)))).join("");
+  }
+  // Ältere Fassungen schrieben Seitentext ungeschützt, auch mehrzeilig: ab der ersten solchen Zeile gilt alles als Seitendaten.
+  const ab = md.search(SEITENZEILE);
+  return ab < 0 ? md : `${md.slice(0, ab)}${datenblock(md.slice(ab).trimEnd())}\n\nBitte den Wunsch an der genannten Stelle umsetzen und danach mit LeifUI erneut prüfen.`;
+}
+
 /** Auftrag für die KI: Wunsch und Notiz bleiben, Angaben der Seite nur im Datenblock (auch bei Aufträgen aus älteren Fassungen). */
-export function auftragFuerKi({ selektor, quelle, markdown, ...rest }) {
+export function auftragFuerKi({ selektor, quelle, bild, markdown, ...rest }) {
   const angaben = [selektor && `Selektor: ${selektor}`, quelle && `Quelle: ${quelle}`].filter(Boolean).join("\n");
-  const alt = markdown && !markdown.includes(BLOCK_ANFANG.trimEnd());
-  return { ...rest, ...(angaben ? { stelle: datenblock(angaben) } : {}),
-    ...(markdown ? { markdown: alt ? markdown.replace(/^(?:- [^\r\n]*(?:\r?\n|$))+/m, (z) => `${datenblock(z.trimEnd())}\n`) : markdown } : {}) };
+  return { ...rest,
+    ...(/^\.leifui[\\/]auftraege[\\/][\w-]+\.png$/.test(bild || "") ? { bild } : {}), // nur der selbst vergebene Dateiname
+    ...(angaben ? { stelle: datenblock(angaben) } : {}),
+    ...(markdown ? { markdown: markdownMarkieren(markdown) } : {}) };
 }
 
 /** Sortiert Aufträge (offen vor erledigt, neueste ID zuerst) und filtert optional nur offene. */
