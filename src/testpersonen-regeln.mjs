@@ -13,6 +13,7 @@ import { formularPruefen } from "./formular-regeln.mjs";
 import { sehenBefunde } from "./sehen-regeln.mjs";
 import { fehlerquote } from "./bedienung-regeln.mjs";
 import { wichtigstesMd, klappe } from "./testpersonen-wichtigstes.mjs";
+import { mdText, texteWandeln } from "./seitentext.mjs";
 export { hexZuLab, bunteFarben };
 import { readFile } from "node:fs/promises";
 import { vorbildAbgleich, normVergleich } from "./leifui-vorbilder-regeln.mjs";
@@ -1032,6 +1033,9 @@ const QUELLEN_KURZ = "Lesen: Brysbaert 2019, Weinreich u. a. 2008, PIAAC 2023 ·
  * vergleich: Ergebnis von vergleichen() gegen eine frühere Fassung.
  */
 export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleich = null, vergleichName = "", regeln = null, rangliste = null, baseline = null, nurNeu = false, profil = null } = {}) {
+  // Seitentexte, Selektoren und KI-Antworten sind fremde Daten: vor dem Einsetzen entschärfen.
+  const sauber = (x) => texteWandeln(x, mdText, ["art", "bilder", "stand"]);
+  [laeufe, vergleich, vergleichName, regeln, rangliste, profil] = [laeufe, vergleich, vergleichName, regeln, rangliste, profil].map(sauber);
   const url = (u) => (oeffentlich ? u.replace(/^lokal\s*/, "") : u);
   const zeilen = ["# LeifUI Live-Tester – Testpersonen-Prüfung", "", `Stand: ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, ""];
   if (oeffentlich) zeilen.push("**Methode:** Ein Browser öffnet jede Seite einmal so, wie es die jeweilige Person täte (Gerät, Bildschirm, Eingabe). Gemessen werden Ladezeit, Text, Bedienelemente, Kontraste und der erste Eindruck; bewertet wird mit Forschungswerten. Es werden keine Formulare abgeschickt und keine Daten eingegeben.", "", `**Quellen:** ${QUELLEN_KURZ}.`, "");

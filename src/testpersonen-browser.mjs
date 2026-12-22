@@ -344,6 +344,7 @@ export function tokenNutzungMessen([roh, artenRegeln]) {
 /**
  * Barrierefreiheit mit axe-core (WCAG 2.2 A/AA), Meldungen auf Deutsch. Liefert je verletzter Regel
  * id, Wirkung, Hilfe-Text, Link und bis zu 6 Stellen. Scheitert das Einspielen (z. B. CSP), null.
+ * Immer das eigene axe-core, nie eines der Seite; Regeltexte kommen aus dem Paket, nicht aus der Seite.
  */
 export async function axePruefen(page) {
   try {
@@ -351,14 +352,18 @@ export async function axePruefen(page) {
     const req = createRequire(import.meta.url);
     const axePfad = req.resolve("axe-core/axe.min.js");
     const deutsch = JSON.parse((await import("node:fs")).readFileSync(req.resolve("axe-core/locales/de.json"), "utf8"));
-    if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: axePfad });
-    return await page.evaluate(async (locale) => {
-      window.axe.configure({ locale });
+    const regeln = new Map(req("axe-core").getRules().map((x) => [x.ruleId, { hilfe: deutsch.rules[x.ruleId]?.help || x.help, beschreibung: deutsch.rules[x.ruleId]?.description || x.description, link: `${x.helpUrl}&lang=de` }]));
+    await page.evaluate(() => { window.__leifuiAxeVorher = window.axe; window.axe = undefined; });
+    await page.addScriptTag({ path: axePfad });
+    const verletzt = await page.evaluate(async () => {
       const r = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }, resultTypes: ["violations"] });
-      return r.violations.map((v) => ({ id: v.id, wirkung: v.impact, hilfe: v.help, beschreibung: v.description, link: v.helpUrl, anzahl: v.nodes.length,
+      return r.violations.map((v) => ({ id: v.id, wirkung: v.impact, anzahl: v.nodes.length,
         stellen: v.nodes.slice(0, 6).map((n) => { const e = document.querySelector(n.target[0]); const q = e?.getBoundingClientRect(); return { selektor: String(n.target[0]).slice(0, 80), text: (e?.innerText || e?.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 30), box: q && q.width ? { x: Math.round(q.left + scrollX), y: Math.round(q.top + scrollY), w: Math.round(q.width), h: Math.round(q.height) } : null }; }) }));
-    }, deutsch);
-  } catch { return null; }
+    });
+    return verletzt.filter((v) => regeln.has(v.id)).map((v) => ({ ...v, anzahl: Number(v.anzahl) || 0, ...regeln.get(v.id) }));
+  } catch { return null; } finally {
+    await page.evaluate(() => { if ("__leifuiAxeVorher" in window) { window.axe = window.__leifuiAxeVorher; delete window.__leifuiAxeVorher; } }).catch(() => {});
+  }
 }
 
 /** Wartet, bis einmalige Animationen (Startbildschirm, Einblenden) fertig sind, höchstens 2,5 s. */

@@ -2,6 +2,7 @@
 // Klar ist ein Befund ab „mittel“, der gemessen oder wahrscheinlich ist und keine Politur (reine Logik, ohne Browser).
 import { POLITUR, wirkung } from "./testpersonen-regeln.mjs";
 import { sicherheitVonArt } from "./testpersonen-design.mjs";
+import { einzeilig } from "./seitentext.mjs";
 
 const SCHWERE = { hoch: 0, mittel: 1, niedrig: 2 }, SICHER = { sicher: 0, wahrscheinlich: 1, hinweis: 2 };
 const sicherheit = (b) => b.sicherheit || sicherheitVonArt(b.art);
@@ -39,11 +40,11 @@ function kurz({ art, befund, lauf }) {
 /** Kurze Zeilen für Konsole und KI-Kurzfassung. */
 export function wichtigstesZeilen(laeufe, o) {
   const { top } = wichtigstes(laeufe, o);
-  return top.length ? ["Zuerst beheben:", ...top.map((g, i) => `  ${i + 1}. ${g.befund.text}\n     Ändern: ${kurz(g)}`)] : ["Keine klaren Probleme gefunden."];
+  return top.length ? ["Zuerst beheben:", ...top.map((g, i) => `  ${i + 1}. ${einzeilig(g.befund.text)}\n     Ändern: ${einzeilig(kurz(g))}`)] : ["Keine klaren Probleme gefunden."];
 }
 
 const EBENE = { sicher: "● gemessen", wahrscheinlich: "◐ wahrscheinlich" }, FARBE = { hoch: "🔴 schwer", mittel: "🟠 mittel", niedrig: "🟡 leicht" };
-/** Abschnitt „Das Wichtigste“ am Anfang des Berichts. */
+/** Abschnitt „Das Wichtigste“ am Anfang des Berichts. Erwartet entschärfte Texte (berichtMd wandelt sie mit mdText). */
 export function wichtigstesMd(laeufe, { personas = [], url = (u) => u, bilder = true, nurNeu = false } = {}) {
   const w = wichtigstes(laeufe, { nurNeu });
   const wer = (l) => `${personas.find((p) => p.id === l.persona)?.name || l.persona} (${l.geraet})`;
