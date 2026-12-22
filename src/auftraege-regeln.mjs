@@ -17,19 +17,17 @@ export function auftragZusammenfassen(id, markdown = "", statusEintrag = null) {
   };
 }
 
-// Zeilen, die Angaben der geprüften Seite tragen.
-const SEITENZEILE = /^(?:Quelle:|- Selektor:|Gewählte Stelle:).*$/m;
-const GANZER_BLOCK = /(Der Block <seitendaten>[^\n]*\n<seitendaten>\n[\s\S]*?\n<\/seitendaten>)/;
+// Erste Zeile mit Angaben der geprüften Seite.
+const SEITENZEILE = /^(?:Quelle:|- Selektor:|Gewählte Stelle:|Der Block <seitendaten>)/m;
 
 function markdownMarkieren(roh) {
-  const md = String(roh).replace(/\r\n?/g, "\n");
-  if (md.includes(BLOCK_ANFANG)) {
-    // Neues Format: nur Reste außerhalb der Blöcke nachträglich markieren.
-    return md.split(GANZER_BLOCK).map((teil, i) => (i % 2 ? teil : teil.replace(/^(?:Quelle:|- Selektor:).*$/gm, (z) => datenblock(z)))).join("");
-  }
+  const md = String(roh).replace(/\r\n?/g, "\n"), ab = md.search(SEITENZEILE);
+  if (ab < 0) return md;
+  // Neues Format nur, wenn der Datenblock vor jeder rohen Seitenangabe steht. Sein bloßes Vorkommen beweist nichts: Seitentext kann ihn nachahmen.
+  const rest = md.slice(ab).replace(/^Gewählte Stelle:\n/, "");
+  if (rest.startsWith(BLOCK_ANFANG)) return md;
   // Ältere Fassungen schrieben Seitentext ungeschützt, auch mehrzeilig: ab der ersten solchen Zeile gilt alles als Seitendaten.
-  const ab = md.search(SEITENZEILE);
-  return ab < 0 ? md : `${md.slice(0, ab)}${datenblock(md.slice(ab).trimEnd())}\n\nBitte den Wunsch an der genannten Stelle umsetzen und danach mit LeifUI erneut prüfen.`;
+  return `${md.slice(0, ab)}${datenblock(md.slice(ab).trimEnd())}\n\nBitte den Wunsch an der genannten Stelle umsetzen und danach mit LeifUI erneut prüfen.`;
 }
 
 /** Auftrag für die KI: Wunsch und Notiz bleiben, Angaben der Seite nur im Datenblock (auch bei Aufträgen aus älteren Fassungen). */
