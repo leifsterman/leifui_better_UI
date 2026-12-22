@@ -1,5 +1,7 @@
 // LeifUI Oberfläche – reine Logik des lokalen Servers: erlaubte Aufträge, Zugriffsschutz, Adressprüfung. Kein Netz, keine Dateien.
 
+import { BLOCK_ANFANG, BLOCK_ENDE, fremd, texteWandeln } from "./seitentext.mjs";
+
 /** Erlaubte Aufträge der Oberfläche → Skript und Argumente. Alles andere wird abgelehnt (keine freien Befehle). */
 export function auftragBauen(name, p = {}) {
   const text = (v, max = 400) => String(v ?? "").slice(0, max);
@@ -102,10 +104,11 @@ export function zugriffErlaubt({ host, token, erwartet, herkunft = "" }) {
   return hostOk && herkunftOk && Boolean(erwartet) && token === erwartet;
 }
 
-/** Feedback an einer Stelle als Auftragstext für Claude. */
+/** Feedback an einer Stelle als Auftragstext für Claude. Der Wunsch ist der Auftrag, die Angaben zur Stelle sind Zitate der Seite. */
 export function feedbackAuftrag({ stelle, text, bild, quelle }) {
-  const z = ["# Änderungswunsch an einer Stelle (LeifUI)", "", `Wunsch: ${String(text || "").trim() || "(kein Text)"}`, "", `Quelle: ${quelle || "?"}`];
-  if (stelle) z.push("", "Gewählte Stelle:", `- Selektor: \`${stelle.selektor}\``, `- Text: „${stelle.text}“`, `- Fläche: ${stelle.flaeche?.b}×${stelle.flaeche?.h} px`, `- Stil: Schrift ${stelle.stil?.schrift}, Farbe ${stelle.stil?.farbe}, Grund ${stelle.stil?.grund}, Radius ${stelle.stil?.radius}`, `- Eltern: ${(stelle.eltern || []).map((e) => `\`${e}\``).join(" › ")}`, ...(stelle.datei ? [`- Quelle im Code: ${stelle.datei}`] : []));
+  stelle = texteWandeln(stelle, (t) => fremd(t));
+  const z = ["# Änderungswunsch an einer Stelle (LeifUI)", "", `Wunsch: ${String(text || "").trim() || "(kein Text)"}`, "", `Quelle: ${fremd(quelle || "?")}`];
+  if (stelle) z.push("", "Gewählte Stelle:", BLOCK_ANFANG.trimEnd(), `- Selektor: \`${stelle.selektor}\``, `- Text: „${stelle.text}“`, `- Fläche: ${stelle.flaeche?.b}×${stelle.flaeche?.h} px`, `- Stil: Schrift ${stelle.stil?.schrift}, Farbe ${stelle.stil?.farbe}, Grund ${stelle.stil?.grund}, Radius ${stelle.stil?.radius}`, `- Eltern: ${(stelle.eltern || []).map((e) => `\`${e}\``).join(" › ")}`, ...(stelle.datei ? [`- Quelle im Code: ${stelle.datei}`] : []), BLOCK_ENDE.trimStart());
   if (bild) z.push("", `Bild: ${bild}`);
   z.push("", "Bitte genau dort ändern, danach mit LeifUI erneut prüfen (leifui_pruefen) und das Ergebnis nennen.");
   return z.join("\n");

@@ -450,8 +450,9 @@ Ablauf:
 Ergänzend: leifui_konzept, leifui_soll, leifui_stelle, leifui_aria, leifui_diff, leifui_bericht, leifui_urteil, leifui_windows, leifui_synthese, leifui_doctor, leifui_empfehlung.`;
 
 // Ausgaben ohne Datenblock: eigene Angaben, Aufträge des Menschen aus dem Studio und leifui_pruefen (markiert selbst).
+// Aufträge zitieren Seitentext schon beim Schreiben im Datenblock (feedbackAuftrag, vertiefenAuftrag).
 // Alles andere, auch jedes neue Werkzeug, gilt als Zitat aus einer geprüften Seite oder App.
-const OHNE_BLOCK = new Set(["leifui_pruefen", "leifui_profil", "leifui_profil_setzen", "leifui_empfehlung", "leifui_ziele", "leifui_mission", "leifui_vertiefen", "leifui_varianten_vorschlagen",
+const OHNE_BLOCK = new Set(["leifui_pruefen", "leifui_profil", "leifui_profil_setzen", "leifui_empfehlung", "leifui_ziele", "leifui_vertiefen", "leifui_varianten_vorschlagen",
   "leifui_auswahl", "leifui_auftraege", "leifui_urteil", "leifui_atelier", "leifui_doctor", "leifui_synthese"]);
 /** Texte eines Werkzeug-Ergebnisses für die KI als Daten markieren. */
 export function ergebnisMarkieren(name, ergebnis) {
