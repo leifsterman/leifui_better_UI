@@ -10,7 +10,7 @@ import { SRC, berichtOrdner, projektWurzel } from "./orte.mjs";
 import { profilLaden, profilSpeichern, letzterLauf } from "./leifui-profil.mjs";
 import { profilSetzen } from "./testpersonen-profil.mjs";
 import { urteilSpeichern } from "./urteil.mjs";
-import { fremd } from "./seitentext.mjs";
+import { BLOCK_ANFANG, BLOCK_ENDE, fremd } from "./seitentext.mjs";
 import { missionErstellen, testerStatusAktualisieren, schwachstellenAusLaeufen, auswahlAlsPaarurteile, missionKurzAmpel } from "./mission-regeln.mjs";
 
 const datei = (name, wurzel = projektWurzel()) => path.join(wurzel, ".leifui", name);
@@ -173,7 +173,7 @@ export async function auswahlSpeichern({ vorschlagId, varianteId, notiz = "" }, 
     "",
     `Bereich: ${vorschlag.bereich}`,
     `Wunsch: Variante „${gewaehlte.titel}“ (${varianteId}) übernehmen`,
-    ...(vorschlag.stelle ? [`- Selektor: \`${fremd(vorschlag.stelle)}\``] : []),
+    ...(vorschlag.stelle ? [BLOCK_ANFANG.trimEnd(), `- Selektor: \`${fremd(vorschlag.stelle)}\``, BLOCK_ENDE.trimStart()] : []),
     ...(gewaehlte.beschreibung ? [`- Beschreibung: ${gewaehlte.beschreibung}`] : []),
     ...(notiz ? [`- Notiz: ${notiz}`] : []),
     "",

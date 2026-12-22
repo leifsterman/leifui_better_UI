@@ -16,12 +16,15 @@ import { bewerten, berichtMd, personasLaden } from "./testpersonen-regeln.mjs";
 
 const ps = (script, ms = 25000) => new Promise((ok, no) => {
   if (process.platform !== "win32") return no(new Error("Live-Aufnahme benötigt Windows; nutze --dump datei.json."));
-  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  const encoded = Buffer.from(`$ProgressPreference = "SilentlyContinue"\n${script}`, "utf16le").toString("base64");
   execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], { encoding: "utf8", timeout: ms, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (e, aus, err) => {
     if (e) no(new Error((err || e.message).trim().slice(0, 400)));
     else ok(String(aus || "").trim());
   });
 });
+
+/** Fremder Text (Fenstertitel) nie im Skripttext: PowerShell beendet Zeichenketten auch bei ‘ ’ ‚ ‛. */
+const psWert = (s) => `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(String(s || ""), "utf8").toString("base64")}'))`;
 
 /** Listet alle sichtbaren Hauptfenster auf dem Windows-Desktop. */
 export async function windowsFensterListe() {
@@ -48,13 +51,20 @@ $out | ConvertTo-Json -Compress
   return Array.isArray(parsed) ? parsed : [parsed];
 }
 
+/** Alle laufenden Prozesse mit Elternprozess und Startzeit (ms). */
+export async function windowsProzesse() {
+  const roh = await ps(`Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; eltern = [int]$_.ParentProcessId; start = [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } } | ConvertTo-Json -Compress`);
+  return roh ? [].concat(JSON.parse(roh)) : [];
+}
+
 /** Liest UI-Automation-Baum (bis 400 Elemente) und optional ein Fenster-Screenshot aus Windows. */
-export async function windowsDumpHolen({ titel = "", prozess = "", bildPfad = "" } = {}) {
-  const safeTitel = String(titel || "").replace(/'/g, "''");
-  const safeProzess = String(prozess || "").replace(/'/g, "''");
-  const safeBild = String(bildPfad || "").replace(/'/g, "''");
+export async function windowsDumpHolen({ titel = "", prozess = "", pid = 0, bildPfad = "" } = {}) {
+  const nurPid = Number.isInteger(Number(pid)) ? Number(pid) : 0; // legt das Fenster eindeutig fest
   const script = `
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+$titel = ${psWert(titel)}
+$prozess = ${psWert(prozess)}
+$bild = ${psWert(bildPfad)}
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 $wins = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
 $target = $null
@@ -65,7 +75,7 @@ foreach ($w in $wins) {
     $r = $c.BoundingRectangle
     if ($r.Width -lt 40 -or $r.Height -lt 40) { continue }
     $proc = (Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue).ProcessName
-    if (('${safeTitel}' -and $c.Name -like '*${safeTitel}*') -or ('${safeProzess}' -and $proc -eq '${safeProzess}')) {
+    if ((${nurPid} -gt 0 -and $c.ProcessId -eq ${nurPid} -and $c.Name -eq $titel) -or (${nurPid} -eq 0 -and (($titel -and $c.Name -like ('*' + $titel + '*')) -or ($prozess -and $proc -eq $prozess)))) {
       $target = @{ el = $w; cur = $c; proc = $proc; rect = $r }
       break
     }
@@ -95,12 +105,12 @@ foreach ($d in $desc) {
     }
   } catch {}
 }
-if ('${safeBild}') {
+if ($bild) {
   try {
     $bmp = New-Object System.Drawing.Bitmap([int]$r.Width, [int]$r.Height)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.CopyFromScreen([int]$r.X, [int]$r.Y, 0, 0, $bmp.Size)
-    $bmp.Save('${safeBild}', [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp.Save($bild, [System.Drawing.Imaging.ImageFormat]::Png)
     $g.Dispose(); $bmp.Dispose()
   } catch {}
 }
@@ -147,12 +157,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       process.exit(2);
     }
     const bildPfad = path.join(ausgabe, "windows-fenster.png");
-    dump = await windowsDumpHolen({ titel, prozess, bildPfad });
+    dump = await windowsDumpHolen({ titel, prozess, pid: arg("pid", 0), bildPfad });
     if (existsSync(bildPfad)) bildBuffer = await readFile(bildPfad);
   }
   const laeufe = await windowsBewerten({ dump, bildBuffer });
-  const md = berichtMd(laeufe, {});
+  // Ohne lesbare Elemente ist „keine Befunde“ kein gutes Ergebnis, sondern gar keins.
+  const bewertbar = laeufe[0].messung.ziele.length + laeufe[0].messung.schriften.length > 0;
+  const md = bewertbar ? berichtMd(laeufe, {}) : "# Nicht bewertbar\n\nDas Programm meldet Windows keine Bedienelemente oder Texte (z. B. tkinter, Swing ohne Java Access Bridge, Spiele). Das ist kein bestandenes Ergebnis.\n";
+  if (!bewertbar) process.exitCode = 3;
   await writeFile(path.join(ausgabe, "windows.md"), md);
-  await writeFile(path.join(ausgabe, "windows.json"), JSON.stringify(laeufe, null, 2));
-  console.log(json ? JSON.stringify({ laeufe, bericht: path.join(ausgabe, "windows.md") }, null, 2) : md);
+  await writeFile(path.join(ausgabe, "windows.json"), JSON.stringify(bewertbar ? laeufe : [], null, 2));
+  console.log(json ? JSON.stringify({ bewertbar, laeufe: bewertbar ? laeufe : [], bericht: path.join(ausgabe, "windows.md") }, null, 2) : md);
 }

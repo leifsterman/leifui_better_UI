@@ -13,6 +13,7 @@ import { offeneFragen, profilSetzen, STILE, PROFIL_DATEI } from "./testpersonen-
 import { entscheiden } from "./testpersonen-empfehlungen.mjs";
 import { kurzfassung, befundeOrdnen } from "./testpersonen-kurz.mjs";
 import { datenblock } from "./seitentext.mjs";
+import { auftragFuerKi } from "./auftraege-regeln.mjs";
 import { auftragBauen } from "./ui-regeln.mjs";
 import { zieleLaden, zielProfilAufloesen } from "./ziele.mjs";
 import { zieleFormatieren } from "./ziele-regeln.mjs";
@@ -226,6 +227,11 @@ export const WERKZEUGE = [
     inputSchema: { type: "object", additionalProperties: false, required: ["art"], properties: { art: { type: "string" }, lauf: { type: "number", description: "Index des Laufs (0 = erster)" } } },
   },
   {
+    name: "leifui_projekt",
+    description: "Erkennt Sprachen (Kotlin, Java, Dart, JavaScript, TypeScript, C#, C++, Python, R, Julia, Mojo, PHP, Ruby, Go, Rust, SQL), startbare Teile und den passenden Prüfweg (web, android, windows) des Projekts, auch bei Mischungen. Liest nur, startet nichts. Starten und prüfen: `leifui projekt --pruefen` im Terminal, nach Zustimmung des Menschen.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
+  {
     name: "leifui_empfehlung",
     description: "Hält die Entscheidung des Menschen zu einer Empfehlung fest: annehmen, ablehnen (bleibt künftig weg), zuruecksetzen, oder alle Empfehlungen aus-/anschalten. Nur nach ausdrücklicher Antwort des Menschen aufrufen. Installiert nichts.",
     inputSchema: { type: "object", additionalProperties: false, required: ["entscheidung"], properties: { id: { type: "string" }, entscheidung: { type: "string", enum: ["annehmen", "ablehnen", "zuruecksetzen", "alle-aus", "alle-an"] }, grund: { type: "string" } } },
@@ -249,6 +255,7 @@ export async function werkzeugAufrufen(name, a = {}) {
   }
   if (name === "leifui_auswahl") {
     const auswahl = await auswahlLaden(projektWurzel());
+    if (auswahl?.stelle) auswahl.stelle = datenblock(auswahl.stelle);
     return text(auswahl || { status: "keine_auswahl", hinweis: "Der Mensch hat im Live-Dashboard noch keine Variante gewählt." });
   }
   if (name === "leifui_ziele") {
@@ -260,7 +267,7 @@ export async function werkzeugAufrufen(name, a = {}) {
     return text({ uebersicht: zieleFormatieren(alle), profile: alle });
   }
   if (name === "leifui_vertiefen") {
-    try { return text(await vertiefenErstellen(a)); }
+    try { return text((({ hinweise, ...rest }) => rest)(await vertiefenErstellen(a))); }
     catch (e) { return fehler(e.message); }
   }
   if (name === "leifui_urteil") {
@@ -269,8 +276,8 @@ export async function werkzeugAufrufen(name, a = {}) {
   }
   if (name === "leifui_auftraege") {
     try {
-      if (a.aktion === "liste") return text(await auftraegeLaden(projektWurzel(), { nurOffen: Boolean(a.nur_offen) }));
-      if (a.aktion === "lesen") return text(await auftragLesen(a.id, projektWurzel()));
+      if (a.aktion === "liste") return text((await auftraegeLaden(projektWurzel(), { nurOffen: Boolean(a.nur_offen) })).map(auftragFuerKi));
+      if (a.aktion === "lesen") return text(auftragFuerKi(await auftragLesen(a.id, projektWurzel())));
       if (a.aktion === "erledigen") return text(await auftragMarkieren(a.id, { erledigt: true, notiz: a.notiz || "" }, projektWurzel()));
       return fehler(`Unbekannte Aktion „${a.aktion}“.`);
     } catch (e) { return fehler(e.message); }
@@ -332,6 +339,7 @@ export async function werkzeugAufrufen(name, a = {}) {
       arg.push("--json");
     }
     const r = await skript("windows-pruefung.mjs", arg, { zeitMs: 60000 });
+    if (r.code === 3) return fehler("Nicht bewertbar: Das Programm meldet Windows keine Bedienelemente oder Texte. Das ist kein bestandenes Ergebnis.");
     return r.code ? fehler(r.err || r.aus || "Windows-Prüfung fehlgeschlagen") : text(r.aus);
   }
   if (name === "leifui_aria") {
@@ -383,6 +391,10 @@ export async function werkzeugAufrufen(name, a = {}) {
     if (r.code !== 0 && !bericht) return fehler(`Live-Tester ist abgebrochen (Code ${r.code}).\n${datenblock(r.err.slice(-1500))}`);
     const kopf = `Dauer ${Math.round((Date.now() - start) / 1000)} s${r.code ? ` · Rückgabe ${r.code}` : ""}`;
     return text(`${kopf}\n${kurzfassung(bericht, { je: a.befunde_je_lauf || 5, berichtPfad: BERICHT() })}${r.code && r.err ? `\n\nHinweise:\n${datenblock(r.err.slice(-800))}` : ""}`);
+  }
+  if (name === "leifui_projekt") {
+    try { const { projektLesen } = await import("./projekt.mjs"); return text(projektLesen(projektWurzel())); }
+    catch (e) { return fehler(e.message); }
   }
   if (name === "leifui_schwarm") {
     const arg = [];

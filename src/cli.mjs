@@ -10,6 +10,7 @@ export const BEFEHLE = {
   konzept: ["konzept.mjs", "Programmkonzept auf Design, Benutzer, Charakter, Konsequenz prüfen und in Runden verbessern (<datei.md> [--autonom])"],
   soll: ["soll.mjs", "Gebaute Oberfläche gegen die Sollwerte eines Konzepts messen (<konzept.md> --url <adresse> | --sitzung)"],
   pruefen: ["testpersonen-browser-pruefung.mjs", "Seiten wie Testpersonen prüfen (--url …, --ordner …, --persona …, --geraet …)"],
+  projekt: ["projekt.mjs", "Sprachen und Teile eines Projekts erkennen, starten und prüfen, auch gemischt ([ordner] [--pruefen] [--start \"…\"])"],
   android: ["android-pruefung.mjs", "native Android-App per adb prüfen (--paket …; ohne Gerät: --dump datei.xml)"],
   windows: ["windows-pruefung.mjs", "native Windows-App per UI Automation prüfen (--liste | --titel … | --prozess … | --dump datei.json)"],
   vorbilder: ["leifui-vorbilder.mjs", "an guten Apps lernen, was üblich ist (schreibt daten/vorbilder-gelernt.json)"],
@@ -52,7 +53,7 @@ export function paketVersion() {
 
 const GRUPPEN = [
   ["Start & Oberfläche", ["init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["pruefen", "ausrichtung", "formular", "sehen", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
+  ["Bedienbarkeit messen", ["pruefen", "projekt", "ausrichtung", "formular", "sehen", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
   ["Design, Varianten & Konzept", ["ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];

@@ -66,6 +66,7 @@ test("add a task", async ({ browser }) => {
 | Command | Purpose |
 |---|---|
 | `leifui init --mcp` | Auto-detect tokens & dev URL, create `leifui.json` and `.mcp.json` (`--gitignore`, `--zielprofil`) |
+| `leifui projekt [dir] [--pruefen]` | Detect the languages and parts of a project, start them and test every UI, mixed stacks included: Kotlin, Java, Dart, JavaScript, TypeScript, C#, C++, Python, R, Julia, Mojo, PHP, Ruby, Go, Rust (SQL through the app that shows the data). Starts nothing without `--pruefen`, never installs anything |
 | `leifui atelier` | **Atelier**: generate several app designs, click through them, vary, comment and refine them with self-critique (also as MCP tool `leifui_atelier`) |
 | `leifui ui --offen` | Start **Studio v2** (`390 Touch + 1280 Desktop` Dual-Emulator, built-in demo app, live check, multi-provider AI) |
 | `leifui pruefen --url <url>` | Rule layer and personas (perception, comprehension, motor/thumb, findability, conventions, moments, WCAG 2.2) |
@@ -111,7 +112,7 @@ leifui ui --offen
 
 ## MCP for AI coding agents
 
-`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`.
+`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_projekt`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`.
 
 ```bash
 claude mcp add leifui -- node /path/to/leifui/src/leifui-mcp.mjs

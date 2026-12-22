@@ -1,5 +1,7 @@
 // LeifUI Auftrags-Postfach (reine Logik): Klick-Wünsche aus leifui ui zusammenfassen, ordnen und abhaken.
 
+import { BLOCK_ANFANG, datenblock } from "./seitentext.mjs";
+
 /** Extrahiert Kerndaten aus einer .leifui/auftraege/*.md Datei samt Status. */
 export function auftragZusammenfassen(id, markdown = "", statusEintrag = null) {
   const zeile = (re) => String(markdown || "").match(re)?.[1]?.trim() || "";
@@ -13,6 +15,14 @@ export function auftragZusammenfassen(id, markdown = "", statusEintrag = null) {
     notiz: statusEintrag?.notiz || "",
     erledigtAm: statusEintrag?.zeit || null,
   };
+}
+
+/** Auftrag für die KI: Wunsch und Notiz bleiben, Angaben der Seite nur im Datenblock (auch bei Aufträgen aus älteren Fassungen). */
+export function auftragFuerKi({ selektor, quelle, markdown, ...rest }) {
+  const angaben = [selektor && `Selektor: ${selektor}`, quelle && `Quelle: ${quelle}`].filter(Boolean).join("\n");
+  const alt = markdown && !markdown.includes(BLOCK_ANFANG.trimEnd());
+  return { ...rest, ...(angaben ? { stelle: datenblock(angaben) } : {}),
+    ...(markdown ? { markdown: alt ? markdown.replace(/^(?:- [^\r\n]*(?:\r?\n|$))+/m, (z) => `${datenblock(z.trimEnd())}\n`) : markdown } : {}) };
 }
 
 /** Sortiert Aufträge (offen vor erledigt, neueste ID zuerst) und filtert optional nur offene. */

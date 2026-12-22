@@ -164,7 +164,7 @@ leifui windows --liste | --titel "…" # native Windows-Programme (UI Automation
 leifui init [--mcp --gitignore] · anmelden · datenschutz · doctor · update · --version
 ```
 
-Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`).
+Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_projekt`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`).
 
 ## Läuft etwas nicht? `leifui doctor`
 
@@ -175,6 +175,39 @@ leifui doctor --report     # schreibt .leifui/doctor-bericht.json (ohne persönl
 
 Jede Zeile mit ✗ oder ○ nennt die Lösung. **Für die KI (Claude, Codex, Gemini):** Bericht lesen, die Felder `loesung` der
 Kern-Fehler abarbeiten, `leifui doctor` wiederholen. Installationen nur mit Zustimmung des Nutzers.
+
+## Projekte in jeder Sprache, auch gemischt
+
+LeifUI prüft die sichtbare Oberfläche, nicht den Quelltext. Die Sprache entscheidet nur, wie die App startet und welcher
+Prüfweg passt. `leifui projekt` erkennt das selbst:
+
+```powershell
+leifui projekt                       # nur ansehen: Sprachen, Teile, Startbefehle
+leifui projekt --pruefen             # alle Teile starten, Oberflächen prüfen, alles wieder beenden
+leifui projekt --pruefen --teil 2    # nur Teil 2
+leifui projekt --pruefen --start "build\\app.exe" --port 8080   # eigener Startbefehl
+```
+
+| Sprache | selbst erkannt (Browser) | Desktop / Handy |
+|---|---|---|
+| JavaScript, TypeScript | npm-Skripte (Vite, Next, Angular …), Node-Server, Express, Fastify, Hono, Koa | Electron, React Native |
+| Python | Streamlit, FastAPI, Flask, Django, Dash, Gradio, NiceGUI | tkinter, PyQt, PySide, Kivy |
+| Java, Kotlin | Spring Boot, Quarkus, Ktor, Javalin, Micronaut, Vaadin | Android, JavaFX, Swing, Compose Desktop |
+| C# | ASP.NET, Blazor | WPF, WinForms, MAUI, Avalonia |
+| C++ | Crow, Drogon, httplib, Oat++ (erst bauen, dann `--start`) | Qt, wxWidgets, Win32 (ebenso) |
+| Dart | HttpServer, Shelf | Flutter (Android) |
+| PHP, Ruby | Laravel, einfaches PHP; Rails, Rack, Sinatra | – |
+| Go, Rust | net/http, Gin, Echo, Fiber; Axum, Actix, Rocket, Warp | Fyne, Gio; Tauri, egui, iced, Slint |
+| R, Julia, Mojo | Shiny; Genie, Dash, HTTP, Oxygen; lightbug_http | – |
+| SQL | hat keine Oberfläche; geprüft wird die App, die die Daten zeigt | – |
+
+- **Mischungen:** Hintergrunddienste starten zuerst und laufen mit, geprüft werden alle Teile, die eine Seite liefern.
+- **Sicherheit:** Ohne `--pruefen` startet nichts. Mit `--pruefen` laufen die angezeigten Befehle des Projekts, also nur bei
+  Projekten, denen du vertraust. LeifUI installiert nichts; Abhängigkeiten und Datenbank müssen bereit sein.
+- **Desktop** lässt sich nur unter Windows prüfen, **Android** braucht die installierte App und ein Gerät oder einen Emulator.
+- Programme, die ihre Bedienelemente nicht an Windows melden (z. B. tkinter, Swing ohne Java Access Bridge), kann LeifUI nicht
+  bewerten. Sie gelten als offen, nie als fehlerfrei.
+- iOS sowie Desktop-Fenster unter macOS und Linux gehen noch nicht.
 
 ## Native Android-App prüfen
 

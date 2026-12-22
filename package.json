@@ -37,6 +37,7 @@
     "./aria": "./src/aria-regeln.mjs",
     "./diff": "./src/layout-diff-regeln.mjs",
     "./zentrierung": "./src/zentrierung-regeln.mjs",
+    "./projekt": "./src/projekt-regeln.mjs",
     "./mcp": "./src/leifui-mcp.mjs",
     "./bedienung": "./src/bedienung-regeln.mjs",
     "./bedienung-browser": "./src/bedienung-browser.mjs",
