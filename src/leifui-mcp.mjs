@@ -12,6 +12,7 @@ import { profilLaden, profilSpeichern, projektLaden, empfehlungenBerechnen, letz
 import { offeneFragen, profilSetzen, STILE, PROFIL_DATEI } from "./testpersonen-profil.mjs";
 import { entscheiden } from "./testpersonen-empfehlungen.mjs";
 import { kurzfassung, befundeOrdnen } from "./testpersonen-kurz.mjs";
+import { datenblock } from "./seitentext.mjs";
 import { auftragBauen } from "./ui-regeln.mjs";
 import { zieleLaden, zielProfilAufloesen } from "./ziele.mjs";
 import { zieleFormatieren } from "./ziele-regeln.mjs";
@@ -278,14 +279,14 @@ export async function werkzeugAufrufen(name, a = {}) {
     try {
       const auftrag = auftragBauen("sehen", { url: a.url, sitzung: a.sitzung, geraet: a.geraet });
       const r = await skript(auftrag.skript, auftrag.argumente, { zeitMs: 2 * 60 * 1000 });
-      return r.code ? fehler(`leifui_sehen abgebrochen (Code ${r.code}).\n${(r.err || r.aus).slice(-1500)}`) : text(r.aus);
+      return r.code ? fehler(`leifui_sehen abgebrochen (Code ${r.code}).\n${datenblock((r.err || r.aus).slice(-1500))}`) : text(datenblock(r.aus));
     } catch (e) { return fehler(e.message); }
   }
   if (name === "leifui_formular") {
     try {
       const auftrag = auftragBauen("formular", { url: a.url, sitzung: a.sitzung, geraet: a.geraet, nurLesen: a.nurLesen });
       const r = await skript(auftrag.skript, auftrag.argumente, { zeitMs: 3 * 60 * 1000 });
-      return r.code ? fehler(`leifui_formular abgebrochen (Code ${r.code}).\n${(r.err || r.aus).slice(-1500)}`) : text(r.aus);
+      return r.code ? fehler(`leifui_formular abgebrochen (Code ${r.code}).\n${datenblock((r.err || r.aus).slice(-1500))}`) : text(datenblock(r.aus));
     } catch (e) { return fehler(e.message); }
   }
   if (name === "leifui_ausrichtung") {
@@ -294,7 +295,7 @@ export async function werkzeugAufrufen(name, a = {}) {
       if (a.aktion && a.aktion !== "pruefen") { await ausrichtungUrteil(String(a.kennung || ""), a.aktion); return text({ gemerkt: a.kennung, urteil: a.aktion }); }
       const auftrag = auftragBauen("ausrichtung", { url: a.url, sitzung: a.sitzung, geraet: a.geraet });
       const r = await skript(auftrag.skript, auftrag.argumente, { zeitMs: 3 * 60 * 1000 });
-      return r.code ? fehler(`leifui_ausrichtung abgebrochen (Code ${r.code}).\n${(r.err || r.aus).slice(-1500)}`) : text(r.aus);
+      return r.code ? fehler(`leifui_ausrichtung abgebrochen (Code ${r.code}).\n${datenblock((r.err || r.aus).slice(-1500))}`) : text(datenblock(r.aus));
     } catch (e) { return fehler(e.message); }
   }
   if (name === "leifui_soll") {
@@ -315,7 +316,7 @@ export async function werkzeugAufrufen(name, a = {}) {
     if (a.soll) arg.push("--soll");
     try { const { dateiPruefen } = await import("./konzept.mjs"); dateiPruefen(arg[0]); } catch (e) { return fehler(e.message); }
     const r = await skript("konzept.mjs", arg, { zeitMs: 30 * 60 * 1000 });
-    return r.code ? fehler(`Konzept-Kreislauf abgebrochen (Code ${r.code}).\n${(r.err || r.aus).slice(-1500)}`) : text(r.aus.slice(-4000));
+    return r.code ? fehler(`Konzept-Kreislauf abgebrochen (Code ${r.code}).\n${datenblock((r.err || r.aus).slice(-1500))}`) : text(r.aus.slice(-4000));
   }
   if (name === "leifui_synthese") {
     return text(await syntheseSelbsttest());
@@ -379,9 +380,9 @@ export async function werkzeugAufrufen(name, a = {}) {
     const start = Date.now();
     const r = await liveTester(arg);
     const bericht = await letzterLauf();
-    if (r.code !== 0 && !bericht) return fehler(`Live-Tester ist abgebrochen (Code ${r.code}).\n${r.err.slice(-1500)}`);
+    if (r.code !== 0 && !bericht) return fehler(`Live-Tester ist abgebrochen (Code ${r.code}).\n${datenblock(r.err.slice(-1500))}`);
     const kopf = `Dauer ${Math.round((Date.now() - start) / 1000)} s${r.code ? ` · Rückgabe ${r.code}` : ""}`;
-    return text(`${kopf}\n${kurzfassung(bericht, { je: a.befunde_je_lauf || 5, berichtPfad: BERICHT() })}${r.code && r.err ? `\n\nHinweise:\n${r.err.slice(-800)}` : ""}`);
+    return text(`${kopf}\n${kurzfassung(bericht, { je: a.befunde_je_lauf || 5, berichtPfad: BERICHT() })}${r.code && r.err ? `\n\nHinweise:\n${datenblock(r.err.slice(-800))}` : ""}`);
   }
   if (name === "leifui_schwarm") {
     const arg = [];
@@ -399,7 +400,7 @@ export async function werkzeugAufrufen(name, a = {}) {
     if (nurVorschau) arg.push("--trocken");
     if (a.bestaetigen) arg.push("--bestaetigen");
     const r = await skript("schwarm.mjs", arg, { zeitMs: 30 * 60 * 1000 });
-    return r.code ? fehler(`Schwarm abgebrochen (Code ${r.code}).\n${(r.err || r.aus).slice(-1500)}`) : text(r.aus.slice(-4000));
+    return r.code ? fehler(`Schwarm abgebrochen (Code ${r.code}).\n${datenblock((r.err || r.aus).slice(-1500))}`) : text(r.aus.slice(-4000));
   }
   if (name === "leifui_doctor") {
     const r = await skript("doctor.mjs", ["--json"], { zeitMs: 120000 });
@@ -416,7 +417,7 @@ export async function werkzeugAufrufen(name, a = {}) {
     if (name === "leifui_stelle" && a.geraet === "desktop") argumente.push("--geraet", "desktop");
     if (name === "leifui_varianten" && Number.isFinite(a.gegner)) argumente.push("--gegner", String(Math.max(1, Math.min(10, Math.floor(a.gegner)))));
     const r = await skript(auftrag.skript, argumente, { zeitMs: name === "leifui_stelle" ? 120000 : undefined });
-    if (r.code) return fehler(`${name} abgebrochen (Code ${r.code}).\n${(r.err || r.aus).slice(-1500)}`);
+    if (r.code) return fehler(`${name} abgebrochen (Code ${r.code}).\n${datenblock((r.err || r.aus).slice(-1500))}`);
     return text(name === "leifui_stelle" ? r.aus : r.aus.slice(-3000));
   }
   if (name === "leifui_befund") {
