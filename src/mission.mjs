@@ -10,7 +10,7 @@ import { SRC, berichtOrdner, projektWurzel } from "./orte.mjs";
 import { profilLaden, profilSpeichern, letzterLauf } from "./leifui-profil.mjs";
 import { profilSetzen } from "./testpersonen-profil.mjs";
 import { urteilSpeichern } from "./urteil.mjs";
-import { BLOCK_ANFANG, BLOCK_ENDE, fremd } from "./seitentext.mjs";
+import { datenblock, einzeilig } from "./seitentext.mjs";
 import { missionErstellen, testerStatusAktualisieren, schwachstellenAusLaeufen, auswahlAlsPaarurteile, missionKurzAmpel } from "./mission-regeln.mjs";
 
 const datei = (name, wurzel = projektWurzel()) => path.join(wurzel, ".leifui", name);
@@ -171,15 +171,18 @@ export async function auswahlSpeichern({ vorschlagId, varianteId, notiz = "" }, 
   const auftragsText = [
     "# Gewählte Bereichs-Variante umsetzen (LeifUI Dashboard)",
     "",
-    `Bereich: ${fremd(vorschlag.bereich)}`,
-    `Wunsch: Variante „${fremd(gewaehlte.titel)}“ (${fremd(varianteId)}) übernehmen`,
-    ...(vorschlag.stelle || gewaehlte.beschreibung ? [BLOCK_ANFANG.trimEnd(), ...(vorschlag.stelle ? [`- Selektor: \`${fremd(vorschlag.stelle)}\``] : []), ...(gewaehlte.beschreibung ? [`- Beschreibung: ${fremd(gewaehlte.beschreibung, Infinity)}`] : []), BLOCK_ENDE.trimStart()] : []),
-    ...(notiz ? [`- Notiz: ${notiz}`] : []),
+    `Wunsch: Variante ${/^[\w-]{1,40}$/.test(varianteId) ? varianteId : "?"} übernehmen`,
+    ...(notiz ? [`Notiz: ${einzeilig(notiz, 1000)}`] : []),
     "",
-    "Code-Vorschlag:",
-    "```html",
-    String(gewaehlte.html || "").replace(/seitendaten/gi, "seiten-daten"), // kann den Datenblock nicht nachahmen
-    "```",
+    // Alles Folgende stammt aus der Prüfung der Seite bzw. von einer KI, die sie gelesen hat.
+    datenblock([
+      `Bereich: ${vorschlag.bereich}`,
+      `Titel: ${gewaehlte.titel}`,
+      ...(vorschlag.stelle ? [`- Selektor: \`${vorschlag.stelle}\``] : []),
+      ...(gewaehlte.beschreibung ? [`- Beschreibung: ${gewaehlte.beschreibung}`] : []),
+      "Code-Vorschlag (HTML):",
+      gewaehlte.html || "",
+    ].join("\n")),
     "",
     "Bitte in der App umsetzen und danach `leifui_mission` erneut starten.",
   ].join("\n");
