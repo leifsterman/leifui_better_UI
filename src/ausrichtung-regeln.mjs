@@ -99,7 +99,8 @@ function bedienPruefen(m, melde, ok, verwerfe) {
 function reihenPruefen(m, melde, ok, verwerfe) {
   for (const r of m.reihen || []) {
     if (/start|end|baseline/.test(r.align)) { verwerfe(r.selektor, "waagerechte Mittellinie", `Die Reihe richtet bewusst anders aus (align-items: ${r.align}).`, r.kontext); continue; }
-    if (r.glieder.some((g) => g.zeilen > 1)) { verwerfe(r.selektor, "waagerechte Mittellinie", "Ein Teil ist mehrzeilig; oben bündig ist dann besser lesbar.", r.kontext); continue; }
+    const gleichGebaut = r.glieder.every((g) => g.stapel && g.stapel === r.glieder[0].stapel);
+    if (r.glieder.some((g) => g.zeilen > 1) && !gleichGebaut) { verwerfe(r.selektor, "waagerechte Mittellinie", "Ein Teil ist mehrzeilig; oben bündig ist dann besser lesbar.", r.kontext); continue; }
     const texte = r.glieder.filter((g) => g.art === "wort" || g.art === "gemischt");
     if (texte.length === r.glieder.length && new Set(texte.map((g) => g.schriftPx)).size > 1) { verwerfe(r.selektor, "waagerechte Mittellinie", "Verschieden große Wörter gehören auf eine Grundlinie.", r.kontext); continue; }
     // Maß ist das höchste Glied mit Fläche, sonst der Median: daran orientiert sich das Auge.
@@ -178,13 +179,17 @@ function flaechenPruefen(m, stand, melde, ok, verwerfe, alleLinien) {
     // Eingaben: gemeinsame Kanten von Feldern und Absendeknopf.
     if (f.kontext === "eingabe" && f.felder.length) {
       const glieder = [...f.felder, ...(f.senden && f.senden.box.w > f.kasten.w * 0.6 ? [f.senden] : [])];
-      const lk = hauptkante(glieder.map((g) => g.box.x)), rk = hauptkante(glieder.map((g) => g.box.x + g.box.w), Math.max);
-      const oben = Math.min(...glieder.map((g) => g.box.y)), unten = Math.max(...glieder.map((g) => g.box.y + g.box.h));
-      if (glieder.length >= 2) linien.push({ art: "kante", achse: "x", wert: lk, von: oben, bis: unten, bereich: f.selektor, ok: true }, { art: "kante", achse: "x", wert: rk, von: oben, bis: unten, bereich: f.selektor, ok: true });
-      for (const g of glieder) for (const [seite, ist, soll] of [["linke", g.box.x, lk], ["rechte", g.box.x + g.box.w, rk]]) {
+      // Je Karte eigene Kanten.
+      const gruppen = glieder.reduce((m, g) => m.set(g.rahmen || "", [...(m.get(g.rahmen || "") || []), g]), new Map());
+      for (const gruppe of gruppen.values()) {
+      const lk = hauptkante(gruppe.map((g) => g.box.x)), rk = hauptkante(gruppe.map((g) => g.box.x + g.box.w), Math.max);
+      const oben = Math.min(...gruppe.map((g) => g.box.y)), unten = Math.max(...gruppe.map((g) => g.box.y + g.box.h));
+      if (gruppe.length >= 2) linien.push({ art: "kante", achse: "x", wert: lk, von: oben, bis: unten, bereich: f.selektor, ok: true }, { art: "kante", achse: "x", wert: rk, von: oben, bis: unten, bereich: f.selektor, ok: true });
+      for (const g of gruppe) for (const [seite, ist, soll] of [["linke", g.box.x, lk], ["rechte", g.box.x + g.box.w, rk]]) {
         const v = r1(ist - soll), e = { ...basis, art: "feldkante-versetzt", klasse: g.selektor, achse: seite === "linke" ? "x" : "x2", selektor: g.selektor, box: g.box, versatz: v, grenze: 1, linie: soll };
         if (Math.abs(v) <= 1) ok(e);
         else if (Math.abs(v) <= 10) melde({ ...e, text: `${seite} Kante ${de(v)} px daneben`, korrektur: [seite === "linke" ? [{ selektor: g.selektor, eigenschaft: "margin-left", wert: `${r1(g.rand - v)}px` }, { selektor: g.selektor, eigenschaft: "width", wert: `${r1(rk - lk)}px` }, { selektor: g.selektor, eigenschaft: "box-sizing", wert: "border-box" }] : [{ selektor: g.selektor, eigenschaft: "width", wert: `${r1(g.box.w - v)}px` }, { selektor: g.selektor, eigenschaft: "box-sizing", wert: "border-box" }]] });
+      }
       }
     }
 

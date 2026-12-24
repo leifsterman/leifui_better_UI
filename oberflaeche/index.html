@@ -844,12 +844,13 @@ button.aktiv-schalter{background:var(--tinte);color:var(--gelb)}
       <div class="grid-2">
         <div class="feld-col"><label for="geraete">ADB-Gerät</label><select id="geraete"></select></div>
         <div class="feld-col"><label for="avd">Emulator (AVD)</label><select id="avd"></select></div>
-        <div class="feld-col"><label for="paket">App-Paket</label><input id="paket" placeholder="com.beispiel.app"></div>
+        <div class="feld-col"><label for="paket">App-Paket</label><input id="paket" list="apps" placeholder="leer = sichtbarer Bildschirm" autocomplete="off"><datalist id="apps"></datalist></div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <button id="neu">Geräte neu laden</button>
         <button id="emu">Emulator starten</button>
         <button id="liveAndroid">Android-Bild holen</button>
+        <button id="appPruefen" class="primaer" data-job-btn>App prüfen</button>
       </div>
     </div>
   </div>
@@ -901,8 +902,9 @@ let letzterDashJson = "";
 let zeigeAlleVarianten = false;
 
 const setStatus = (txt, cls = "live") => {
-  const s = $("status");
-  s.textContent = txt;
+  const s = $("status"), [kurz] = String(txt).split("\n");
+  s.textContent = kurz;
+  s.title = kurz === txt ? "" : txt; // lange Fehler (z. B. Programmausgabe) beim Überfahren ganz
   s.className = "pill " + cls;
 };
 
@@ -1145,14 +1147,29 @@ async function berichteLaden() {
 async function geraeteLaden() {
   try {
     const g = await api("/api/geraete");
-    const opt = g.geraete.length
-      ? g.geraete.map((d) => Object.assign(document.createElement("option"), { value: d.id, textContent: d.id }))
-      : [Object.assign(document.createElement("option"), { value: "", textContent: "Kein Gerät" })];
-    $("geraete").replaceChildren(...opt);
-    $("stAndroidGeraet").replaceChildren(...opt.map((o) => o.cloneNode(true)));
+    const zustaende = { unauthorized: "am Gerät erlauben", offline: "offline", "no permissions": "keine Rechte" };
+    const liste = [...g.geraete].sort((a, b) => (b.zustand === "device") - (a.zustand === "device"));
+    for (const feld of [$("geraete"), $("stAndroidGeraet")]) {
+      const vorher = feld.value;
+      feld.replaceChildren(...(liste.length
+        ? liste.map((d) => new Option(d.zustand === "device" ? d.serie : `${d.serie} – ${zustaende[d.zustand] || d.zustand}`, d.serie))
+        : [new Option("Kein Gerät", "")]));
+      if (liste.some((d) => d.serie === vorher)) feld.value = vorher;
+    }
+    appsLaden();
     $("avd").replaceChildren(...(g.avds.length
       ? g.avds.map((a) => Object.assign(document.createElement("option"), { value: a, textContent: a }))
       : [Object.assign(document.createElement("option"), { value: "", textContent: "Kein Emulator" })]));
+    return g;
+  } catch { return null; }
+}
+
+async function appsLaden() {
+  const s = $("geraete").value;
+  if (!s) return $("apps").replaceChildren();
+  try {
+    const { apps } = await api("/api/android-apps?serie=" + encodeURIComponent(s));
+    $("apps").replaceChildren(...apps.map((a) => new Option(a, a)));
   } catch {}
 }
 
@@ -1196,7 +1213,7 @@ const studio = {
   kiGewaehlt: null,
   undo: [],
   redo: [],
-  androidTimer: null,
+  androidLiveNr: 0,
   saveTimer: null,
   androidUrlObj: null,
   demoAktiv: false,
@@ -1378,7 +1395,10 @@ function studioBuehneRendern() {
 
     const fr = document.createElement("iframe");
     fr.className = "st-frame";
+    // Ohne „top-navigation“: sonst ersetzt ein Rahmen-Ausbrecher der App die ganze Oberfläche.
+    fr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation");
     fr.title = `${p.name} Emulator`;
+    fr.allow = "focus-without-user-activation"; // sonst verhindert die Sandbox Autofokus (Anmeldefelder)
     fr.src = studioFrameUrl(studio.pfad, touch);
     fr.style.width = `${b}px`;
     fr.style.height = `${h}px`;
@@ -1399,11 +1419,19 @@ function androidBuehneBauen() {
   canvas.className = "android-canvas";
   const img = document.createElement("img");
   img.id = "stAndroidImg";
-  img.alt = "Android Live-Bild (Klick = Tap, Ziehen = Swipe)";
+  img.alt = "Android Live-Bild (Klick = Tap, Ziehen = Wischen, Halten = langes Drücken)";
+  img.title = "Klick tippt, Ziehen wischt, Halten (ab ½ s) drückt lang";
+  img.oncontextmenu = (e) => e.preventDefault();
+  img.draggable = false; // sonst startet der Browser beim Ziehen ein Bild-Verschieben statt zu wischen
+  img.style.touchAction = "none"; // auf Touch-Bildschirmen wischt man im Gerät, nicht in der Seite
   if (studio.androidUrlObj) img.src = studio.androidUrlObj;
 
   let startPt = null;
+  img.onpointercancel = () => { startPt = null; };
   img.onpointerdown = (e) => {
+    if (e.button !== 0) return; // Rechts- und Mittelklick tippen nicht
+    e.preventDefault();
+    img.setPointerCapture(e.pointerId);
     const r = img.getBoundingClientRect();
     startPt = { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100, t: Date.now() };
   };
@@ -1413,16 +1441,21 @@ function androidBuehneBauen() {
     const x2 = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
     const y2 = Math.max(0, Math.min(100, ((e.clientY - r.top) / r.height) * 100));
     const dx = x2 - startPt.x, dy = y2 - startPt.y;
+    const start = startPt;
+    startPt = null;
     const serie = $("stAndroidGeraet").value;
     if (!serie) return setStatus("Kein Android-Gerät", "fehler");
     try {
+      const bild = { breite: img.naturalWidth, hoehe: img.naturalHeight };
+      const gehalten = Date.now() - start.t;
+      // Halten ohne Bewegung ist langes Drücken: als Wischen auf der Stelle.
       const payload = Math.hypot(dx, dy) > 4
-        ? { serie, art: "swipe", x1: startPt.x, y1: startPt.y, x2, y2, dauerMs: Math.min(900, Math.max(120, Date.now() - startPt.t)) }
-        : { serie, art: "tap", x: x2, y: y2 };
+        ? { serie, art: "swipe", x1: start.x, y1: start.y, x2, y2, dauerMs: Math.min(900, Math.max(120, gehalten)), ...bild }
+        : gehalten >= 500 ? { serie, art: "swipe", x1: start.x, y1: start.y, x2: start.x, y2: start.y, dauerMs: Math.min(2000, Math.max(700, gehalten)), ...bild }
+        : { serie, art: "tap", x: x2, y: y2, ...bild };
       await api("/api/android-aktion", { method: "POST", body: JSON.stringify(payload) });
       setTimeout(androidFrameHolen, 220);
     } catch (err) { setStatus(err.message, "fehler"); }
-    startPt = null;
   };
   canvas.append(img);
 
@@ -1434,14 +1467,18 @@ function androidBuehneBauen() {
     b.type = "button"; b.className = "klein"; b.textContent = label;
     b.onclick = async () => {
       if (!serie()) return setStatus("Kein Gerät", "fehler");
-      await api("/api/android-aktion", { method: "POST", body: JSON.stringify({ serie: serie(), art: "key", taste }) });
-      setTimeout(androidFrameHolen, 220);
+      try {
+        await api("/api/android-aktion", { method: "POST", body: JSON.stringify({ serie: serie(), art: "key", taste }) });
+        setTimeout(androidFrameHolen, 220);
+      } catch (e) { setStatus(e.message, "fehler"); }
     };
     bar.append(b);
   }
   const txt = document.createElement("input");
     txt.placeholder = "Text an Android senden…";
-  txt.style.cssText = "height:34px;width:190px";
+  txt.style.cssText = "height:34px;width:230px";
+  txt.maxLength = 120;
+  txt.setAttribute("aria-label", "Text an Android senden");
   const sendBtn = document.createElement("button");
   sendBtn.type = "button"; sendBtn.className = "klein primaer"; sendBtn.textContent = "Tippen";
   const textSenden = async () => {
@@ -1470,6 +1507,7 @@ async function androidFrameHolen() {
     studio.androidUrlObj = URL.createObjectURL(blob);
     const img = $("stAndroidImg");
     if (img) img.src = studio.androidUrlObj;
+    if ($("status").textContent === "Kein Bild vom Gerät") setStatus("Live", "live"); // Gerät wieder da
   } catch (e) { setStatus(e.message, "fehler"); }
 }
 
@@ -1690,8 +1728,9 @@ document.querySelectorAll("[data-quelle]").forEach((b) => b.onclick = () => {
   document.querySelectorAll("[data-quelle]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
   $("studioWebBar").style.display = studio.quelle === "web" ? "inline-flex" : "none";
   $("studioAndroidBar").style.display = studio.quelle === "android" ? "inline-flex" : "none";
-  if (studio.quelle !== "android" && studio.androidTimer) { clearInterval(studio.androidTimer); studio.androidTimer = null; $("stAndroidLive").classList.remove("aktiv-schalter"); }
+  if (studio.quelle !== "android") androidLive(false);
   studioBuehneRendern();
+  if (studio.quelle === "android") geraeteLaden().then(() => $("stAndroidGeraet").value && androidFrameHolen());
 });
 
 document.querySelectorAll("[data-preset]").forEach((b) => b.onclick = () => {
@@ -1807,7 +1846,7 @@ function linienRendern(aus, hinweis = "") {
   for (const r of aus) r.fr.contentWindow?.postMessage({ typ: "leifui:hilfslinien", linien: r.linien, alle: r.alleLinien, befunde: r.befunde.flatMap((b) => b.boxen.map((box) => ({ nr: nrVon(b), box }))) }, window.location.origin);
   const richtig = aus.reduce((s, r) => s + r.inOrdnung, 0), still = aus.reduce((s, r) => s + r.still, 0);
   const kopf = el("div", { style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap" },
-    el("span", { className: liste.length ? "pill warn" : "pill live", textContent: liste.length ? `${liste.length} schief` : "Alles ausgerichtet" }),
+    el("span", { className: liste.length || !aus.length ? "pill warn" : "pill live", textContent: !aus.length ? "Nicht messbar" : liste.length ? `${liste.length} schief` : "Alles ausgerichtet" }),
     el("span", { className: "hinweis", textContent: `${richtig} Stellen stimmen${still ? `, ${still} als Absicht gemerkt` : ""}` }));
   if (liste.length > 1) kopf.append(el("button", { type: "button", className: "klein primaer", textContent: "Alle ausrichten", onclick: () => ausrichten(liste) }));
   const teile = [kopf];
@@ -1903,13 +1942,13 @@ $("stTestpersonenBtn").onclick = async () => {
   document.querySelector('[data-view="manuell"]').click();
   $("url").value = u;
   const res = await jobStart("pruefen", { url: u, geraet: studio.preset === "desktop" ? "desktop" : "handy", persona: "sara-30" });
-  if (res?.status === "fertig") {
-    document.querySelector('[data-view="dashboard"]').click();
-    dashboardLaden();
-  }
+  // Das Ergebnis steht im Protokoll und unter „Berichte“; die KI-Übersicht liest diesen Lauf nicht.
+  if (/Bericht:/.test(res?.log || "")) document.querySelector('[data-rechts="berichte"]').click();
 };
 
 const appStartenKlick = async () => {
+  const knoepfe = () => ["studioAppStart", "studioPlatzAppStart"].map($).filter(Boolean); // den zweiten gibt es nur auf der leeren Bühne
+  knoepfe().forEach((k) => (k.disabled = true)); // kein zweiter Start per Doppelklick
   setStatus("App startet …", "warn");
   try {
     const r = await api("/api/studio/app-starten", { method: "POST", body: "{}" });
@@ -1921,6 +1960,7 @@ const appStartenKlick = async () => {
     studioBuehneRendern();
     setStatus("App live", "live");
   } catch (e) { setStatus(e.message, "fehler"); }
+  finally { knoepfe().forEach((k) => (k.disabled = false)); }
 };
 $("studioAppStart").onclick = appStartenKlick;
 $("studioPlatzAppStart").onclick = appStartenKlick;
@@ -1953,19 +1993,19 @@ document.querySelectorAll(".st-port-chip").forEach((b) => {
 });
 
 $("stAndroidBild").onclick = androidFrameHolen;
-$("stAndroidLive").onclick = () => {
-  if (studio.androidTimer) {
-    clearInterval(studio.androidTimer);
-    studio.androidTimer = null;
-    $("stAndroidLive").classList.remove("aktiv-schalter");
-    $("stAndroidLive").setAttribute("aria-pressed", "false");
-  } else {
-    androidFrameHolen();
-    studio.androidTimer = setInterval(androidFrameHolen, 1000);
-    $("stAndroidLive").classList.add("aktiv-schalter");
-    $("stAndroidLive").setAttribute("aria-pressed", "true");
-  }
-};
+// Live-Bild: das nächste erst holen, wenn das vorige da ist (langsame Geräte stauen sonst Anfragen).
+function androidLive(an) {
+  const nr = ++studio.androidLiveNr;
+  $("stAndroidLive").classList.toggle("aktiv-schalter", an);
+  $("stAndroidLive").setAttribute("aria-pressed", String(an));
+  const runde = async () => {
+    if (!an || nr !== studio.androidLiveNr) return;
+    await androidFrameHolen();
+    setTimeout(runde, 700);
+  };
+  runde();
+}
+$("stAndroidLive").onclick = () => androidLive($("stAndroidLive").getAttribute("aria-pressed") !== "true");
 
 const entwurfFormOeffnen = (modus, vorschlag) => {
   studio.entwurfModus = modus;
@@ -2216,6 +2256,8 @@ window.addEventListener("message", (e) => {
       if (studio.bewegungAus) anFramesSenden({ typ: "leifui:umgebung", bewegungAus: true });
       linienNachmessen(900);
     }
+  } else if (d.typ === "leifui:sw") {
+    setStatus("Service Worker im Studio aus, Vorschau evtl. leer", "warn");
   } else if (d.typ === "leifui:ausrichtung") {
     ausrichtungWartend.get(d.nr)?.(d);
   } else if (d.typ === "leifui:bewegt") {
@@ -2313,7 +2355,34 @@ $("doc").onclick = () => jobStart("doctor", {});
 $("synthese").onclick = () => jobStart("synthese", {});
 $("datenschutzBtn").onclick = () => jobStart("datenschutz", {});
 $("neu").onclick = geraeteLaden;
-$("emu").onclick = () => api("/api/emulator", { method: "POST", body: JSON.stringify({ avd: $("avd").value }) }).then(() => setStatus("Emulator startet", "live")).catch((e) => setStatus(e.message, "fehler"));
+$("geraete").onchange = appsLaden;
+$("appPruefen").onclick = () => {
+  const seriell = $("geraete").value;
+  if (!seriell) return setStatus("Kein Gerät gewählt", "fehler");
+  jobStart("android", { paket: $("paket").value.trim() || undefined, seriell });
+};
+$("emu").onclick = async () => {
+  const avd = $("avd").value;
+  if (!avd) return setStatus("Kein Emulator eingerichtet", "fehler");
+  $("emu").disabled = true;
+  try {
+    const bereit = (g) => (g?.geraete || []).filter((d) => d.art === "emulator" && d.bereit);
+    const vorher = bereit(await geraeteLaden()).map((d) => d.serie);
+    setStatus("Emulator startet …", "warn");
+    await api("/api/emulator", { method: "POST", body: JSON.stringify({ avd }) });
+    for (let n = 0; n < 60; n++) {
+      await new Promise((ok) => setTimeout(ok, 3000));
+      const neu = bereit(await geraeteLaden()).find((d) => !vorher.includes(d.serie));
+      if (neu) {
+        $("geraete").value = $("stAndroidGeraet").value = neu.serie;
+        appsLaden();
+        return setStatus("Emulator bereit");
+      }
+    }
+    setStatus("Emulator ist nach 3 Minuten nicht bereit", "fehler");
+  } catch (e) { setStatus(e.message, "fehler"); }
+  finally { $("emu").disabled = false; }
+};
 $("liveAndroid").onclick = async () => {
   const s = $("geraete").value;
   if (!s) return setStatus("Kein Gerät gewählt", "fehler");
@@ -2322,6 +2391,9 @@ $("liveAndroid").onclick = async () => {
     if (!r.ok) return setStatus("Kein Android-Bild", "fehler");
     const blob = await r.blob();
     bildRender(URL.createObjectURL(blob), blob, window._letzteHotspots || []);
+    // Das Bild liegt in der KI-Übersicht (dort Stelle anklicken): dorthin wechseln, sonst scheint nichts zu passieren.
+    document.querySelector("[data-view='dashboard']").click();
+    document.querySelector("[data-rechts='app']").click();
   } catch (e) { setStatus(e.message, "fehler"); }
 };
 

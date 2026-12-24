@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { SRC } from "./orte.mjs";
+import { SRC, skriptArgumente } from "./orte.mjs";
 
 export const BEFEHLE = {
   konzept: ["konzept.mjs", "Programmkonzept auf Design, Benutzer, Charakter, Konsequenz prüfen und in Runden verbessern (<datei.md> [--autonom])"],
@@ -95,7 +95,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.join(SRC, "cli.mjs
   if (!befehl || befehl === "hilfe" || befehl === "--help" || befehl === "-h") { console.log(hilfe()); process.exit(befehl ? 0 : 1); }
   const eintrag = BEFEHLE[befehl];
   if (!eintrag) { console.error(`Unbekannter Befehl „${befehl}“.\n\n${hilfe()}`); process.exit(2); }
-  const kind = spawn(process.execPath, [path.join(SRC, eintrag[0]), ...rest], { stdio: "inherit" });
+  const kind = spawn(process.execPath, skriptArgumente(eintrag[0], rest), { stdio: "inherit" });
   for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => kind.kill(s));
   kind.on("close", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 }

@@ -85,7 +85,7 @@ export async function bildErzeugen(beschreibung, { holen = fetch } = {}) {
 function seiteVermessen() {
   const aus = [], name = (e) => (e.getAttribute("aria-label") || e.innerText || e.placeholder || e.tagName).trim().replace(/\s+/g, " ").slice(0, 30);
   const bereich = (e) => e.closest("[data-bereich]")?.dataset.bereich || "Seite";
-  const sichtbar = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && Number(s.opacity) > 0; };
+  const sichtbar = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return e.checkVisibility() && r.width > 1 && r.height > 1 && s.visibility !== "hidden" && Number(s.opacity) > 0; };
   const breite = document.documentElement.clientWidth;
   if (document.documentElement.scrollWidth > breite + 1) aus.push({ art: "ueberlauf", bereich: "Seite", text: `Seite läuft seitlich über (${document.documentElement.scrollWidth} statt ${breite} px)` });
   for (const e of document.querySelectorAll("button,a[href],input:not([type=hidden]),select,textarea,[role=button],[role=checkbox]")) {

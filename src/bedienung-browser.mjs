@@ -40,7 +40,7 @@ const SEITEN_HELFER = () => {
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   // Layout-Verschiebung wie Cumulative Layout Shift: nur Sprünge ohne eigene Eingabe in den letzten 500 ms.
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) st.verschiebung += e.value; }).observe({ type: "layout-shift", buffered: true }); } catch { st.verschiebung = null; }
-  const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && s.visibility !== "hidden" && s.display !== "none"; };
+  const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return e.checkVisibility() && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && s.visibility !== "hidden" && s.display !== "none"; };
   const name = (e) => (e.getAttribute("aria-label") || e.innerText || e.value || e.title || e.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ").slice(0, 60);
   const AUSWEG = /zurück|schließen|schliessen|abbrechen|fertig|close|back|cancel|done|^[×✕✖←‹<]$/i;
   window.__leifuiBed = {

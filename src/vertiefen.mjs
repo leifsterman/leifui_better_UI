@@ -22,7 +22,7 @@ export async function vertiefenErstellen({ rennen = null, variante = null, ziel 
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
+  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
   const ausgabe = path.resolve(arg("ausgabe", path.join(berichtBasis(), "vertiefen")));
   const res = await vertiefenErstellen({
     rennen: arg("rennen", null),

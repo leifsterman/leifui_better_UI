@@ -213,8 +213,8 @@ export function korrekturen(g, { grenzen = { knopfStile: 4, bunteFarben: 5, schr
     if (aenderungen.length) aus.push({ art: "knoepfe-uneinheitlich", titel: "Knöpfe an den häufigsten Stil angleichen", aenderungen });
   }
   // Schrift: Größen auf die nächste Stufe der Skala legen.
-  const tok = tokenAbgleich(g.tokens, g.nutzung);
-  const mitTokens = (art) => (g.tokens || []).filter((x) => x.art === art).length >= TOKEN_MINDEST[art];
+  const tok = tokenAbgleich(g.tokens, g.nutzung, { erraten: g.tokensErraten });
+  const mitTokens = (art) => art in tok.treue;
   aus.push(...tok.korrekturen);
   const groessen = g.schriftgroessen || [];
   if (groessen.length > grenzen.schriftgroessen && !mitTokens("schrift")) {
@@ -309,7 +309,7 @@ const NEUTRAL = new Set(["#ffffff", "#000000"]);
  * Eine Art wird nur geprüft, wenn es mindestens zwei Tokens dieser Art gibt (sonst kein System erkennbar).
  * Farben gelten bis ΔE 2,3 als gleich (gerade wahrnehmbarer Unterschied); bis ΔE 10 als „knapp daneben“.
  */
-export function tokenAbgleich(tokens = [], nutzung = {}) {
+export function tokenAbgleich(tokens = [], nutzung = {}, { erraten = false } = {}) {
   const treue = {}, befunde = [], korrekturen = [];
   if (!tokens?.length || !nutzung) return { treue, befunde, korrekturen };
   for (const art of Object.keys(TOKEN_ARTEN)) {
@@ -333,7 +333,8 @@ export function tokenAbgleich(tokens = [], nutzung = {}) {
       if (art === "farbe" && n.d > 10) { gesamt -= u.anzahl; continue; }
       daneben.push({ ...u, token: n.s, abstand: n.d });
     }
-    if (!gesamt) continue;
+    // Erratene Tokens (alle Variablen der Seite) zählen nur, wenn die Seite sie erkennbar nutzt; sonst stammen sie etwa aus einem fremden Baustein.
+    if (!gesamt || (erraten && treffer < gesamt / 2)) continue;
     treue[art] = runden(treffer / gesamt, 2);
     if (!daneben.length) continue;
     daneben.sort((a, b) => b.anzahl - a.anzahl);

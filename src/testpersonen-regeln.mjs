@@ -6,7 +6,7 @@
 //  • Bewertung: Befund mit Schwere, Ich-Sicht der Persona und Verbesserungsvorschlag
 // Quellenkürzel stehen in personas.json unter „quellen“. Werte mit quelle „annahme“
 // sind begründete Startwerte zum Kalibrieren mit echten Tests, keine Messwerte.
-import { hexZuLab, bunteFarben, sicherheitVonArt, SICHERHEIT_ZEICHEN, stilErkennen, schattenLogik, tokenAbgleich, TOKEN_ARTEN, TOKEN_MINDEST } from "./testpersonen-design.mjs";
+import { hexZuLab, bunteFarben, sicherheitVonArt, SICHERHEIT_ZEICHEN, stilErkennen, schattenLogik, tokenAbgleich, TOKEN_ARTEN } from "./testpersonen-design.mjs";
 import { apcaPruefen } from "./apca-regeln.mjs";
 import { ausrichtungPruefen, ausrichtungsBefunde } from "./ausrichtung-regeln.mjs";
 import { formularPruefen } from "./formular-regeln.mjs";
@@ -195,10 +195,16 @@ export function duft(ziel, woerter) {
   }
   return t.trim().split(/\s+/).length > 8 ? p / 2 : p;
 }
+/** Standardaufgaben der Personas nur, wenn die App ihr Thema irgendwo nennt; sonst entstehen Fehlbefunde über fremde Funktionen. */
+export function aufgabePasst(aufgabe, text) {
+  const wort = normal(aufgabe.trim().split(/\s+/)[0]);
+  return [wort, ...(SYNONYME[wort] || [])].some((x) => wortAnfang(text, x));
+}
 /** Zeit fürs Scrollen bis zu einem Ziel unterhalb des ersten Bildschirms: je Bildschirmhöhe 1 s Überfliegen (Annahme, zu kalibrieren). */
 export const scrollzeit = (y, hoehe, jeBildschirm = 1) => (y > hoehe ? Math.ceil((y - hoehe) / hoehe) * jeBildschirm : 0);
 /** Cookie-Hinweise: Menschen klicken sie weg; die Simulation wählt immer die sparsamste Möglichkeit, nie „Akzeptieren“. */
-export const BANNER_ABLEHNEN = /^(nur\s+(technisch\s+)?(notwendige|erforderliche|essenzielle|essentielle|funktionale)(\s+cookies)?(\s+(akzeptieren|zulassen|erlauben|verwenden))?|alle\s+ablehnen|ablehnen|optionale\s+ablehnen|reject(\s+all)?|decline(\s+all)?|only\s+(necessary|essential)(\s+cookies)?)$/i;/** Wenn nichts nach dem Ziel riecht, gehen Menschen zuerst „hinein“ (App öffnen, Loslegen, Weiter). */
+export const BANNER_ABLEHNEN = /^(nur\s+(technisch\s+)?(notwendige|erforderliche|essenzielle|essentielle|funktionale)(\s+cookies)?(\s+(akzeptieren|zulassen|erlauben|verwenden))?|((alle|optionale|zusätzliche|weitere|nicht\s+(notwendige|erforderliche))(\s+cookies)?\s+|cookies\s+)?ablehnen|(reject|decline)(\s+(all|additional|optional|non[- ]essential))?(\s+cookies)?|only\s+(necessary|essential|required)(\s+cookies)?|(necessary|essential|required)(\s+cookies)?\s+only|(accept|use|allow)\s+(only\s+)?(necessary|essential|required)(\s+cookies)?(\s+only)?)$/i;
+/** Wenn nichts nach dem Ziel riecht, gehen Menschen zuerst „hinein“ (App öffnen, Loslegen, Weiter). */
 export const EINSTIEG = /öffnen|starten|loslegen|los geht|ausprobieren|weiter|zur app|web-app|get started|open app/i;
 /** Riecht nichts, öffnen Menschen in Apps zuerst das Menü (Hamburger, „Mehr“), bevor sie aufgeben (NN/g, verborgene Navigation). */
 export const MENUE = /^(menü|menu|hauptmenü|navigation|mehr|more|weitere optionen)$|menü öffnen|open menu|navigation öffnen/i;
@@ -393,13 +399,14 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
   const ziele = messung.ziele || [];
   // Am Handy zwei Stufen: unter 44 px klar zu klein; bis 9,2 mm (≈ 56 px) steigt nur die Fehlerquote etwas.
   const kante = (z) => Math.min(z.w, z.h), klarPx = daumen ? Math.min(minPx, ZIEL_PX) : minPx;
-  const klein = ziele.filter((z) => kante(z) < klarPx - 0.5);
-  const knapp = daumen ? ziele.filter((z) => kante(z) >= klarPx - 0.5 && kante(z) < minPx) : [];
-  if (klein.length) neu(klein.length / ziele.length > 0.25 ? "hoch" : "mittel", "zielgroesse",
-    `${klein.length} von ${ziele.length} Bedienelementen kleiner als ${Math.round(klarPx)} px${daumen ? ` (${f(runden(klarPx * MM_PRO_PX))} mm)` : ""}.`,
+  const flaechen = ziele.filter((z) => !z.imSatz && !z.system);
+  const klein = flaechen.filter((z) => kante(z) < klarPx - 0.5 - (geraet.toleranzPx || 0));
+  const knapp = daumen ? flaechen.filter((z) => kante(z) >= klarPx - 0.5 && kante(z) < minPx) : [];
+  if (klein.length) neu(klein.length / flaechen.length > 0.25 ? "hoch" : "mittel", "zielgroesse",
+    `${klein.length} von ${flaechen.length} Bedienelementen kleiner als ${Math.round(klarPx)} px${daumen ? ` (${f(runden(klarPx * MM_PRO_PX))} mm)` : ""}.`,
     { quelle: daumen ? "parhi2006" : "wcag22", beispiele: namen(klein) });
   else if (knapp.length) neu("niedrig", "zielgroesse",
-    `${knapp.length} von ${ziele.length} Bedienelementen sind groß genug, aber unter ${f(wert(persona, "zielMinMm"))} mm; geschätzt bis ${Math.round(100 * fehlerquote(Math.min(...knapp.map(kante)) * MM_PRO_PX))} % Fehltaps.`,
+    `${knapp.length} von ${flaechen.length} Bedienelementen sind groß genug, aber unter ${f(wert(persona, "zielMinMm"))} mm; geschätzt bis ${Math.round(100 * fehlerquote(Math.min(...knapp.map(kante)) * MM_PRO_PX))} % Fehltaps.`,
     { quelle: "parhi2006", sicherheit: "wahrscheinlich", beispiele: namen(knapp), vorschlag: "Nur die häufigsten Aktionen auf etwa 56 px (9,2 mm) vergrößern." });
   const stumm = ziele.filter((z) => !z.text && !z.name);
   if (stumm.length) neu("hoch", "ohne-namen", `${stumm.length} ${stumm.length === 1 ? "Bedienelement hat" : "Bedienelemente haben"} weder sichtbaren Text noch Namen.`, { beispiele: stumm.slice(0, 5).map((z) => z.selektor), boxen: stumm.map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h })) });
@@ -728,13 +735,13 @@ export function barriereBefunde(axe, befunde, neu) {
 
 /**
  * Fokus-Sprünge: Tab soll der Lesereihenfolge folgen (WCAG 2.4.3). Ein Sprung zählt, wenn der nächste Fokus
- * deutlich weiter oben liegt oder in derselben Zeile weit links; feste Leisten zählen nicht.
+ * deutlich weiter oben liegt oder in derselben Zeile weit links; feste Leisten und der Neubeginn oben zählen nicht.
  */
 export function fokusSpruenge(reihe = []) {
   const s = [];
   for (let i = 1; i < reihe.length; i++) {
     const a = reihe[i - 1], b = reihe[i];
-    if (a.fest || b.fest) continue;
+    if (a.fest || b.fest || b.neu) continue;
     if (b.y < a.y - 40 || (Math.abs(b.y - a.y) <= 12 && b.x < a.x - 40)) s.push(`„${a.name}“ → „${b.name}“`);
   }
   return s;
@@ -770,7 +777,7 @@ function momentBefunde(m, neu, stil) {
   if (fo?.ohneSichtbarenFokus?.length) neu(fo.ohneSichtbarenFokus.length >= 3 ? "hoch" : "mittel", "fokus-unsichtbar", `${fo.ohneSichtbarenFokus.length} von ${fo.geprueft} Elementen zeigen mit der Tab-Taste keinen sichtbaren Fokus.`, { quelle: "wcag22", beispiele: fo.ohneSichtbarenFokus.map((x) => x.name), boxen: fo.ohneSichtbarenFokus.map((x) => x.box) });
   const dr = m.druck;
   if (dr?.vorhanden && dr.ruhe && dr.gedrueckt) {
-    const gleich = (a, b) => a && b && a.tx === b.tx && a.ty === b.ty && a.schatten === b.schatten && a.bg === b.bg && a.rand === b.rand && a.filter === b.filter && a.deck === b.deck;
+    const gleich = (a, b) => a && b && a.tx === b.tx && a.ty === b.ty && a.schatten === b.schatten && a.bg === b.bg && a.rand === b.rand && a.filter === b.filter && a.deck === b.deck && a.farbe === b.farbe && a.linie === b.linie;
     if (gleich(dr.ruhe, dr.gedrueckt)) neu("niedrig", "kein-druckfeedback", `Die Hauptaktion „${dr.knopf}“ ändert sich beim Drücken nicht sichtbar; man weiß nicht, ob der Druck angekommen ist.`, { quelle: "nielsen1994", boxen: [dr.box] });
     if (stil === "neo-brutalismus" && (dr.ruhe.sx || dr.ruhe.sy) && dr.ruhe.blur <= 1) {
       // Gedrückt sinkt der Knopf in seinen Schatten: Verschiebung = Abnahme des Versatzes.
@@ -852,8 +859,9 @@ function gestaltungBefunde(g, weissraum, neu, artikel, messung = {}) {
   if (g.ausrichtung) for (const b of ausrichtungsBefunde(ausrichtungPruefen(g.ausrichtung, { stand: messung.ausrichtungStand, seite: messung.ausrichtungSeite }))) neu(b.schwere, b.art, b.text, { quelle: "wertheimer1923", beispiele: b.beispiele, boxen: b.boxen });
   const bunt = bunteFarben(g.farben || [], null);
   if (bunt.length > GESTALTUNG.bunteFarben) neu(bunt.length > GESTALTUNG.bunteFarben + 3 ? "hoch" : "mittel", "zu-viele-farben", `${bunt.length} verschiedene bunte Farben (ähnliche zusammengefasst); jede zieht Aufmerksamkeit, keine sticht mehr heraus.`, { quelle: "theeuwes1992", beispiele: bunt.slice(0, 8).map((f) => `${f.farbe} (${f.anteil} %)`) });
-  const mitTokens = (art) => (g.tokens || []).filter((x) => x.art === art).length >= TOKEN_MINDEST[art];
-  for (const b of tokenAbgleich(g.tokens, g.nutzung).befunde) neu(b.schwere, b.art, b.text, { quelle: "annahme", beispiele: b.beispiele, boxen: b.boxen });
+  // Allgemeine Regeln ruhen nur für Arten, die wirklich gegen Tokens geprüft wurden (erratene, kaum genutzte zählen nicht).
+  const abgleich = tokenAbgleich(g.tokens, g.nutzung, { erraten: g.tokensErraten }), mitTokens = (art) => art in abgleich.treue;
+  for (const b of abgleich.befunde) neu(b.schwere, b.art, b.text, { quelle: "annahme", beispiele: b.beispiele, boxen: b.boxen });
   if ((g.schriftgroessen || []).length > GESTALTUNG.schriftgroessen && !mitTokens("schrift")) neu("niedrig", "schriftgroessen", `${g.schriftgroessen.length} verschiedene Schriftgrößen (${g.schriftgroessen.join(", ")} px); eine feste Stufenleiter wirkt geordneter.`, { quelle: "annahme" });
   if ((g.schriftarten || []).length > GESTALTUNG.schriftarten) neu("niedrig", "schriftarten", `${g.schriftarten.length} Schriftarten (${g.schriftarten.slice(0, 4).join(", ")}).`, { quelle: "annahme" });
   const ab = g.abstaende || [];
@@ -880,7 +888,7 @@ export function gestaltungSignatur(g) {
  * „seiten-uneinheitlich“ in jedem betroffenen Lauf. Gibt die Zahl der ergänzten Befunde zurück.
  */
 export function seitenVergleich(laeufe) {
-  const herkunft = (u) => (/^lokal /.test(u) ? "lokal" : (() => { try { return new URL(u).origin; } catch { return u; } })());
+  const herkunft = (u) => u.match(/^lokal(:\d+)? /)?.[0] ?? (() => { try { return new URL(u).origin; } catch { return u; } })();
   const gruppen = new Map();
   for (const l of laeufe) if (l.signatur) { const k = `${herkunft(l.url)}|${l.geraet}|${l.persona}`; gruppen.set(k, [...(gruppen.get(k) || []), l]); }
   let n = 0;
@@ -1087,7 +1095,7 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
       if (m.length) zeilen.push(`**Messwerte:** ${m.join(" · ")}`, "");
       if (d.tokens) {
         const tr = Object.entries(d.tokens.treue || {}).map(([a, v]) => `${TOKEN_ARTEN[a]} ${Math.round(v * 100)} %`);
-        zeilen.push(`**Token-Treue** (${d.tokens.anzahl} Tokens aus ${d.tokens.quelle === "datei" ? "Datei" : "der Seite"}): ${tr.length ? tr.join(" · ") : "keine prüfbare Art (Farben ab 2, Längen ab 3 Tokens je Art)"}`, "");
+        zeilen.push(`**Token-Treue** (${d.tokens.anzahl} Tokens aus ${d.tokens.quelle === "datei" ? "Datei" : "der Seite"}): ${tr.length ? tr.join(" · ") : `keine prüfbare Art (Farben ab 2, Längen ab 3 Tokens je Art${d.tokens.quelle === "datei" ? "" : "; Variablen der Seite nur, wenn sie diese nutzt"})`}`, "");
       }
       if (d.stil) zeilen.push(`**Stil:** ${STIL_NAME_DE[d.stil.stil] || d.stil.stil} (${d.stil.sicherheit}; ${d.stil.merkmale.harteSchatten} harte, ${d.stil.merkmale.weicheSchatten} weiche Schatten, ${d.stil.merkmale.dickeDunkleRaender} dicke dunkle Ränder${d.stil.merkmale.glas ? `, ${d.stil.merkmale.glas} Glasflächen` : ""})`, "");
       if (d.blick?.length) zeilen.push(`**Blickverlauf (Modell):** ${d.blick.map((p) => `${p.nr}. ${p.interaktiv ? "🖱 " : ""}„${p.text.slice(0, 30)}“`).join(" → ")}`, "");

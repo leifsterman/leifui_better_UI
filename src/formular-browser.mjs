@@ -10,7 +10,7 @@ export function formulareMessen() {
   const einzeilig = (t) => String(t || "").replace(/\s+/g, " ").trim();
   const sichtbar = (e) => {
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
-    if (r.width < 2 || r.height < 2 || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) < 0.05) return false;
+    if (!e.checkVisibility() || r.width < 2 || r.height < 2 || s.visibility === "hidden" || s.display === "none" || Number(s.opacity) < 0.05) return false;
     return !e.closest("[hidden],[aria-hidden=true],[inert],dialog:not([open]),[id^='__leifui_']") && !/inset\((50%|100%)/.test(s.clipPath) && !/rect\(0(px)?,? 0/.test(s.clip);
   };
   const eindeutig = (s) => { try { return document.querySelectorAll(s).length === 1; } catch { return false; } };

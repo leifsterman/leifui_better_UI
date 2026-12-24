@@ -92,7 +92,7 @@ export async function autonom(datei, { runden = 3, ziel = 4, modell = "sonnet", 
 const EBENEN_OK = (erg, ziel) => Object.values(erg.ebenen).every((e) => e.note >= ziel);
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
+  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
   const datei = process.argv.slice(2).find((a, i, l) => !a.startsWith("--") && !["--runden", "--ziel", "--modell", "--name", "--urteile", "--ebenen"].includes(l[i - 1]));
   if (!datei) { console.error("Aufruf: leifui konzept <datei.md> [--autonom] [--runden 3] [--ziel 4] [--ohne-ki]"); process.exit(2); }
   const ebenenArg = arg("ebenen", null); const o = { ohneKi: process.argv.includes("--ohne-ki"), modell: arg("modell", "sonnet"), ziel: Number(arg("ziel", 4)), ...(arg("urteile", null) ? { urteile: Number(arg("urteile")) } : {}), ebenen: ebenenArg ? ebenenArg.split(",").map((x) => x.trim()).filter((x) => ["design", "benutzer", "charakter", "konsequenz"].includes(x)) : null };

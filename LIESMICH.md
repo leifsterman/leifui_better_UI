@@ -191,6 +191,7 @@ leifui projekt --pruefen --start "build\\app.exe" --port 8080   # eigener Startb
 | Sprache | selbst erkannt (Browser) | Desktop / Handy |
 |---|---|---|
 | JavaScript, TypeScript | npm-Skripte (Vite, Next, Angular …), Node-Server, Express, Fastify, Hono, Koa | Electron, React Native |
+| HTML | statische Seiten (`index.html` oder `lokal` in `leifui.json`), LeifUI liefert sie selbst aus | – |
 | Python | Streamlit, FastAPI, Flask, Django, Dash, Gradio, NiceGUI | tkinter, PyQt, PySide, Kivy |
 | Java, Kotlin | Spring Boot, Quarkus, Ktor, Javalin, Micronaut, Vaadin | Android, JavaFX, Swing, Compose Desktop |
 | C# | ASP.NET, Blazor | WPF, WinForms, MAUI, Avalonia |
@@ -216,9 +217,10 @@ Voraussetzung: Android Platform Tools (`adb`), Handy mit USB-Debugging oder Emul
 ```bash
 adb devices
 leifui android --paket com.beispiel.app --persona alle
+leifui android --aktuell           # den gerade sichtbaren Bildschirm, ohne etwas zu öffnen
 ```
 
-Die App wird nur geöffnet, nicht bedient. Ohne Gerät aus gespeicherten Dateien:
+Mit `--paket` wird die App nur geöffnet, nicht bedient. Ohne Gerät aus gespeicherten Dateien:
 `leifui android --dump bildschirm.xml --bild bildschirm.png --dichte 420`.
 
 ## 1. Eine Seite in 30 Sekunden prüfen
@@ -280,6 +282,14 @@ jedem Lauf leiser und als „eher Geschmack“ belegt; der Bericht vergleicht Ke
 ## Im Studio v2 (Dual-Emulator & KI-Werkstatt)
 
 `leifui ui --offen` öffnet Studio v2 im Browser (`127.0.0.1:4177` oder `--port auto`): Entwürfe anlegen oder per eingebautem Demo-Frame testen, zwischen `320 / 390 / 768 / 1280 / Dual (390 Touch + 1280)` umschalten, Elemente wählen (`V`) oder direkt durchklicken (`H`), Live-Check ausführen und mit der KI-Wunschleiste (Auto/Claude/Codex/Gemini) Änderungen oder 10 Varianten erzeugen. Mit „Übernehmen“ landen Token-Änderungen mit automatischer Backup-Sicherung in der gewählten CSS-Datei.
+
+Statt der Demo geht jede lokale Web-App (Adresse `http://127.0.0.1:<port>`, kein HTTPS): Anmeldungen, Weiterleitungen, eigene
+`/api/…`-Adressen und WebSockets (z. B. Live-Neuladen) laufen über LeifUI. Ruft die App ein Backend direkt auf
+einem anderen Port auf, muss dessen CORS auch die LeifUI-Adresse erlauben. Service Worker sind in der Vorschau aus; Apps, die ohne sie
+nichts anzeigen, bleiben leer (LeifUI weist darauf hin).
+
+Unter **Android** zeigt das Studio das Bild eines Geräts oder Emulators zum Antippen, Wischen und Tippen. „App
+prüfen“ unter „Prüfen & Android“ prüft ein Paket aus der Liste oder den sichtbaren Bildschirm.
 
 ## Atelier: mehrere Designs entwerfen und durchklicken
 

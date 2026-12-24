@@ -112,7 +112,7 @@ export async function erkunden(page, { max = 20, tiefe = 3, klicks = 12, gefaehr
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
+  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
   const ausgabe = path.resolve(arg("ausgabe", path.join(berichtBasis(), "erkunder")));
   await mkdir(ausgabe, { recursive: true });
   const optionen = { max: Number(arg("max", 20)), tiefe: Number(arg("tiefe", 3)), klicks: Number(arg("klicks", 12)), gefaehrlich: process.argv.includes("--gefaehrlich"), bilderOrdner: ausgabe, protokoll: (t) => console.log(t) };

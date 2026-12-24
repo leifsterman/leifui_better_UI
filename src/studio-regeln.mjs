@@ -180,29 +180,111 @@ export function proxyZielPruefen(zielUrl) {
   try { u = new URL(String(zielUrl || "").trim()); } catch {
     throw new Error("Studio-Proxy erlaubt nur lokale Adressen (127.0.0.1 oder localhost).");
   }
+  if (u.protocol === "https:" && ["127.0.0.1", "localhost"].includes(u.hostname)) {
+    throw new Error("Das Studio zeigt lokale Apps nur über http:// an. Den Entwicklungsserver ohne HTTPS starten.");
+  }
   if (u.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(u.hostname)) {
     throw new Error("Studio-Proxy erlaubt nur lokale Adressen (127.0.0.1 oder localhost).");
   }
   return { origin: u.origin, pfad: `${u.pathname}${u.search}${u.hash}`, voll: u.href };
 }
 
+/**
+ * Kopfzeilen für die App hinter dem Studio-Proxy: LeifUI-Cookies bleiben hier, Origin und Referer sehen aus,
+ * als käme die Anfrage direkt von der App (sonst lehnen Frameworks Formulare als fremde Herkunft ab).
+ */
+export function proxyAnfrageKopf(kopf, ziel) {
+  const neu = { ...kopf, host: ziel.host };
+  delete neu["accept-encoding"];
+  delete neu["x-leifui-token"];
+  const cookie = String(neu.cookie || "").split(";").map((c) => c.trim()).filter((c) => c && !/^leifui_(t|app)=/.test(c)).join("; ");
+  if (cookie) neu.cookie = cookie;
+  else delete neu.cookie;
+  const selbst = `http://${kopf.host}`;
+  if (neu.origin === selbst) neu.origin = ziel.origin;
+  if (neu.referer?.startsWith(`${selbst}/`)) neu.referer = ziel.origin + neu.referer.slice(selbst.length);
+  return neu;
+}
+
+/** Antwort der App: Weiterleitungen auf sich selbst bleiben im Proxy, Cookies gelten für die LeifUI-Adresse. */
+export function proxyAntwortKopf(kopf, ziel, cookie = "") {
+  const neu = { ...kopf };
+  // „Clear-Site-Data: cookies“ (Abmelden) löschte auch LeifUIs Sitzung: stattdessen laufen genau die Cookies der App ab.
+  const leeren = String(neu["clear-site-data"] || "");
+  if (/"(cookies|executionContexts|\*)"/.test(leeren)) {
+    const rest = ['"cache"', '"storage"'].filter((x) => leeren.includes(x) || leeren.includes('"*"'));
+    if (rest.length) neu["clear-site-data"] = rest.join(", ");
+    else delete neu["clear-site-data"];
+    if (/"(cookies|\*)"/.test(leeren)) {
+      const namen = String(cookie).split(";").map((c) => c.split("=")[0].trim()).filter((n) => n && !/^leifui_/.test(n));
+      neu["set-cookie"] = [...namen.map((n) => `${n}=; Max-Age=0; Path=/${/^__(Host|Secure)-/.test(n) ? "; Secure" : ""}`), ...[].concat(neu["set-cookie"] || [])];
+    }
+  }
+  for (const k of ["location", "hx-redirect", "x-inertia-location"]) { // auch htmx und Inertia leiten per Kopfzeile um
+    if (!/^http:\/\//i.test(neu[k] || "") || !URL.canParse(neu[k])) continue;
+    const z = new URL(neu[k]);
+    if (["127.0.0.1", "localhost", "[::1]", "0.0.0.0"].includes(z.hostname) && (z.port || "80") === (ziel.port || "80")) neu[k] = `${z.pathname}${z.search}${z.hash}`;
+  }
+  // Die App darf die LeifUI-Sitzung nicht überschreiben.
+  if (neu["set-cookie"]) neu["set-cookie"] = [].concat(neu["set-cookie"]).filter((c) => !/^[\s=]*leifui_(t|app)\s*=/i.test(c)).map((c) => c.replace(/;\s*domain=[^;]*/gi, ""));
+  return neu;
+}
+
+/**
+ * Absolute Adressen der App selbst werden relativ (Laravel, WordPress u. a. schreiben Rechner und Port in jeden Link),
+ * sonst verlässt die Vorschau beim ersten Klick den Proxy. Nur Adress-Attribute und url(), nie Programmtext.
+ */
+export function appAdressenRelativ(html, ziel) {
+  const port = ziel.port || "80";
+  const adresse = new RegExp(`((?:\\s(?:href|src|action|formaction|poster|data|hx-(?:get|post|put|patch|delete))\\s*=|url\\(|;\\s*url=)\\s*["']?)http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0)(?::${port})${port === "80" ? "?" : ""}(?=([/?#"'\\s>)]))`, "gi");
+  const ersetzen = (_, vor, danach) => (danach === "/" ? vor : `${vor}/`);
+  return String(html).split(/(<script\b[^>]*>[\s\S]*?<\/script>)/i)
+    .map((teil) => (/^<script\b/i.test(teil) ? teil.replace(/^<script\b[^>]*>/i, (tag) => tag.replace(adresse, ersetzen)) : teil.replace(adresse, ersetzen)))
+    .join("");
+}
+
 /** Fügt optional localStorage-Speicherwerte, Init-Skript und Studio-Bridge sauber in HTML ein. */
 export function htmlMitStudioBridge(html, { bridgeUrl, initSkriptUrl = null, speicher = null } = {}) {
   const schnipsel = [];
   if (speicher && typeof speicher === "object" && Object.keys(speicher).length) {
-    const sicherJson = JSON.stringify(speicher).replace(/<\/script/gi, "<\\/script");
+    // Reines ASCII: der Proxy setzt den Block byteweise in Seiten jedes Zeichensatzes ein.
+    const sicherJson = JSON.stringify(speicher).replace(/<\/script/gi, "<\\/script").replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
     schnipsel.push(`<script>(function(){try{var s=${sicherJson};for(var k in s)localStorage.setItem(k,String(s[k]));}catch(e){}})();</script>`);
   }
   if (initSkriptUrl) schnipsel.push(`<script src="${String(initSkriptUrl).replace(/"/g, "&quot;")}"></script>`);
   schnipsel.push(`<script src="${String(bridgeUrl || "/studio-bridge.js").replace(/"/g, "&quot;")}"></script>`);
   const block = schnipsel.join("\n");
-  const roh = String(html || "");
+  // Wie die CSP-Kopfzeile: auch ein <meta>-CSP würde in der Vorschau die Live-Entwürfe blockieren.
+  const roh = String(html || "").replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, "");
   if (/<head\b[^>]*>/i.test(roh)) return roh.replace(/<head\b[^>]*>/i, (m) => `${m}\n${block}`);
   if (/<\/head>/i.test(roh)) return roh.replace(/<\/head>/i, `${block}\n</head>`);
+  // Seiten ohne <head> (z. B. minifiziert): nie vor den Doctype, sonst rendert der Browser im Quirks-Modus.
+  for (const anker of [/<html\b[^>]*>/i, /<!doctype[^>]*>/i]) if (anker.test(roh)) return roh.replace(anker, (m) => `${m}\n${block}`);
   return `${block}\n${roh}`;
 }
 
-/** Validiert interaktive Android-Emulator-Eingaben streng (Tap, Swipe, Key-Whitelist, sicherer Text). */
+/** Text so einpacken, dass die Shell auf dem Gerät ihn wörtlich nimmt. */
+export const shellText = (t) => `'${String(t).replaceAll("'", "'\\''")}'`;
+
+/**
+ * Befehl für die Geräte-Shell, der den Text eintippt. „input text“ kann keine Umlaute: ä ö ü entstehen über
+ * die Tottaste Alt+U, ß über Alt+S (Android 13+). Bei Großbuchstaben entsteht „¨Ä“: das Trema wird danach
+ * gelöscht (Android 16, natives Feld und WebView geprüft). „%“ wird einzeln getippt, weil „input text“ sonst
+ * „%s“ zum Leerzeichen macht.
+ */
+export function androidTextBefehl(text) {
+  const gross = { Ä: "A", Ö: "O", Ü: "U" }, klein = { ä: "a", ö: "o", ü: "u" }, trema = "input keycombination 57 49";
+  return String(text).split(/([äöüÄÖÜß%])/).filter(Boolean).flatMap((s) =>
+    s === "ß" ? ["input keycombination 57 47"]
+      : klein[s] ? [trema, `input text ${klein[s]}`]
+        : gross[s] ? [trema, `input text ${gross[s]}`, "input keyevent 21", "input keyevent 67", "input keyevent 22"]
+          : [`input text ${shellText(s)}`]).join(" && ");
+}
+
+/** Pakete mit Startsymbol aus „cmd package query-activities --brief“. */
+export const startbarePakete = (text) => [...new Set([...String(text).matchAll(/^\s*([A-Za-z]\w*(?:\.\w+)+)\//gm)].map((m) => m[1]))].sort();
+
+/** Validiert interaktive Android-Emulator-Eingaben (Tap, Swipe, Key-Whitelist, Text wörtlich eingepackt). */
 export function androidAktionPruefen(eingabe = {}) {
   const art = String(eingabe?.art || "").trim().toLowerCase();
   const prozent = (v, feld) => {
@@ -210,7 +292,12 @@ export function androidAktionPruefen(eingabe = {}) {
     if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error(`Ungültige Koordinate ${feld} (0–100).`);
     return n;
   };
-  if (art === "tap") return { art: "tap", x: prozent(eingabe.x, "x"), y: prozent(eingabe.y, "y") };
+  // Bildgröße vom Live-Bild: stimmt auch gedreht und bei geänderter Auflösung (besser als „wm size“).
+  const bild = (() => {
+    const b = Number(eingabe.breite), h = Number(eingabe.hoehe);
+    return [b, h].every((n) => Number.isInteger(n) && n >= 100 && n <= 10000) ? { groesse: { b, h } } : {};
+  })();
+  if (art === "tap") return { art: "tap", x: prozent(eingabe.x, "x"), y: prozent(eingabe.y, "y"), ...bild };
   if (art === "swipe") {
     const d = eingabe.dauerMs == null ? 260 : Number(eingabe.dauerMs);
     if (!Number.isFinite(d) || d < 50 || d > 2000) throw new Error("Swipe-Dauer muss zwischen 50 und 2000 ms liegen.");
@@ -221,6 +308,7 @@ export function androidAktionPruefen(eingabe = {}) {
       x2: prozent(eingabe.x2, "x2"),
       y2: prozent(eingabe.y2, "y2"),
       dauerMs: Math.round(d),
+      ...bild,
     };
   }
   if (art === "key") {
@@ -230,10 +318,10 @@ export function androidAktionPruefen(eingabe = {}) {
   }
   if (art === "text") {
     const t = String(eingabe.text || "");
-    if (!t || t.length > 120 || /[;&|$`\\"'<>()\r\n\0]/.test(t) || /[^\x20-\x7eäöüÄÖÜß]/.test(t)) {
-      throw new Error("Text enthält nicht erlaubte Zeichen oder ist leer (> 120 Zeichen).");
+    if (!t || t.length > 120 || /[^\x20-\x7eäöüÄÖÜß]/.test(t)) {
+      throw new Error("Text ist leer, länger als 120 Zeichen oder enthält Zeichen, die adb nicht tippen kann (z. B. Zeilenumbruch, Emoji).");
     }
-    return { art: "text", text: t.replace(/ /g, "%s") };
+    return { art: "text", befehl: androidTextBefehl(t) };
   }
   throw new Error(`Unbekannte Android-Aktion „${art}“.`);
 }

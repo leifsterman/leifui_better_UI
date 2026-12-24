@@ -195,6 +195,9 @@ test("Soll-Abgleich: Werte neben den eigenen Tokens, Treue je Art, Korrektur auf
   const ks = korrekturen(g);
   assert.ok(!ks.some((x) => x.art === "schriftgroessen"));
   assert.equal(ks.find((x) => x.art === "token-schrift").aenderungen[0].nach, "var(--fs-2) = 15 px");
+  // Erratene, kaum genutzte Variablen zählen nicht – dann greift die allgemeine Skala wieder.
+  const fremd = korrekturen({ ...g, tokensErraten: true, nutzung: { schrift: [{ wert: 17, anzahl: 20 }] } });
+  assert.ok(fremd.some((x) => x.art === "schriftgroessen") && !fremd.some((x) => x.art === "token-schrift"));
   // Token-Dateien: CSS, flaches JSON, W3C-Format mit Verweisen.
   assert.deepEqual(tokensAusDatei(":root{ --a: #fff; /* x */ --r-m: .5rem }", "t.css"), { "--a": "#fff", "--r-m": ".5rem" });
   assert.deepEqual(tokensAusDatei('{"--a":"#fff"}', "t.json"), { "--a": "#fff" });

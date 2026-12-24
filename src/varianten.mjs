@@ -199,7 +199,7 @@ export async function bilderAlsDataUri(varianten) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
+  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
   const ausgabe = path.resolve(arg("ausgabe", path.join(berichtBasis(), "varianten")));
   await mkdir(path.join(ausgabe, "bilder"), { recursive: true });
   let varianten = [];

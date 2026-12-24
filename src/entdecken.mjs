@@ -13,6 +13,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { fehlerText } from "./fehler-kurz.mjs";
 import { bedienRekorder, kontextFuer } from "./bedienung-browser.mjs";
 import { ANNAHMEN, GERAETE_MM, geraetMm, tapPunkt } from "./bedienung-regeln.mjs";
 import { claudeFragen } from "./claude.mjs";
@@ -297,5 +298,5 @@ async function main() {
 }
 
 if (process.argv[1]?.endsWith("entdecken.mjs")) {
-  main().catch((e) => { console.error(e?.message || e); process.exit(2); });
+  main().catch((e) => { console.error(fehlerText(e)); process.exit(2); });
 }

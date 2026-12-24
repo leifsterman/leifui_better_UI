@@ -12,28 +12,64 @@ const TOKEN_ART_QUELLTEXT = `return (${tokenArt.toString()})(name, wert);`;
 /** Läuft im Browser: sammelt alles, was die Regeln brauchen, und nummeriert die Bedienelemente. */
 export function seiteMessen() {
   // Ragt etwas seitlich heraus, zoomt Chrome am Handy heraus und innerWidth wächst mit. Maßstab bleibt der Bildschirm.
-  const wurzel = document.documentElement, gezoomt = document.compatMode === "CSS1Compat" && innerWidth > wurzel.clientWidth + 20;
+  const wurzel = document.documentElement, standard = document.compatMode === "CSS1Compat";
+  // Breite einer echten Rollleiste (am Handy 0), damit auch kleiner Überlauf am Handy zählt.
+  const probe = document.body?.appendChild(Object.assign(document.createElement("div"), { style: "position:absolute;top:-999px;width:99px;height:99px;overflow:scroll" }));
+  const rollleiste = probe ? probe.offsetWidth - probe.clientWidth : 0;
+  probe?.remove();
+  const gezoomt = standard && innerWidth > wurzel.clientWidth + rollleiste + 1;
   const vw = gezoomt ? wurzel.clientWidth : innerWidth, vh = gezoomt ? wurzel.clientHeight : innerHeight;
-  const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05 && !e.closest("[hidden],[aria-hidden=true],dialog:not([open])"); };
+  const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return e.checkVisibility() && r.width > 1 && r.height > 1 && s.visibility !== "hidden" && Number(s.opacity) > 0.05 && !e.closest("[hidden],[aria-hidden=true],dialog:not([open])"); };
   const imBild = (r) => r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+  // Link im Fließtext: Die Zeile bestimmt seine Höhe, darum nimmt WCAG 2.5.8 ihn von der Mindestgröße aus.
+  const imSatz = (e) => {
+    if (e.tagName !== "A" || getComputedStyle(e).display !== "inline") return false;
+    let block = e.parentElement;
+    while (block && getComputedStyle(block).display === "inline") block = block.parentElement;
+    // Im Satz heißt: ein Link mit Text, daneben mindestens zwei Wörter. Seitenzahlen, Symbol-Links und
+    // Linkleisten mit nur einem Vorwort („Seite:“) bleiben Ziele.
+    const woerter = (k) => [...k.childNodes].reduce((s, n) => s + (n.nodeType === 3 ? (n.textContent.match(/\p{L}{2,}/gu) || []).length
+      : n.nodeType === 1 && !n.matches("a, button") && getComputedStyle(n).display.startsWith("inline") ? woerter(n) : 0), 0);
+    return /\p{L}{2}/u.test(e.textContent) && Boolean(block) && woerter(block) >= 2;
+  };
   const selektor = (e) => e.id ? `#${e.id}` : e.tagName.toLowerCase() + (e.classList[0] ? `.${e.classList[0]}` : "");
   const elemente = [...document.querySelectorAll('a[href], button, [role="button"], [role="tab"], [role="link"], [role="menuitem"], input:not([type="hidden"]), select, textarea, summary')].filter(sichtbar);
   const ziele = elemente.map((e, i) => {
     e.setAttribute("data-tp-ziel", String(i));
     const r = e.getBoundingClientRect();
     const label = e.labels?.[0]?.innerText || "";
-    const feld = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName);
-    return { i, selektor: selektor(e), tag: e.tagName.toLowerCase(), typ: e.getAttribute("type") || "", feld,
-      text: (feld ? label || e.getAttribute("placeholder") || "" : e.innerText || e.value || "").trim().replace(/\s+/g, " ").slice(0, 60),
-      name: (e.getAttribute("aria-label") || e.getAttribute("title") || e.querySelector("img[alt]")?.alt || "").trim(),
+    // Absende- und Bildknöpfe sind Knöpfe, keine Felder: Ihre Beschriftung steht in value bzw. alt.
+    const knopfFeld = e.tagName === "INPUT" && /^(submit|button|reset|image)$/.test(e.type);
+    const feld = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !knopfFeld;
+    // Ohne value zeigt der Browser nur bei Absenden und Zurücksetzen einen eigenen Text.
+    const knopfText = !knopfFeld || e.type === "image" ? "" : e.value || (e.hasAttribute("value") ? "" : { submit: "Submit", reset: "Reset" }[e.type] || "");
+    const ueber = (e.getAttribute("aria-labelledby") || "").split(/\s+/).map((id) => (id && document.getElementById(id)?.textContent) || "").join(" ").replace(/\s+/g, " ").trim();
+    // Kästchen und Auswahlknöpfe schaltet auch die Beschriftung daneben: Sie gehört zur Trefferfläche (WCAG 2.5.8).
+    let flaeche = r;
+    if (e.tagName === "INPUT" && /^(checkbox|radio)$/.test(e.type)) for (const l of e.labels || []) {
+      const q = l.getBoundingClientRect(), f = flaeche;
+      if (l.checkVisibility() && q.width > 0 && q.left <= f.right + 16 && q.right >= f.left - 16 && q.top <= f.bottom + 8 && q.bottom >= f.top - 8)
+        flaeche = new DOMRect(Math.min(f.x, q.x), Math.min(f.y, q.y), Math.max(f.right, q.right) - Math.min(f.x, q.x), Math.max(f.bottom, q.bottom) - Math.min(f.y, q.y));
+    }
+    // Von CSS erzeugter Text (Zeichenketten, Zähler) wird mitgelesen; Symbolschriften (private Zeichen) nicht.
+    // Ausgeblendete Hinweise (Tooltip, der erst beim Überfahren erscheint) sind kein Name.
+    const erzeugt = () => [e, ...e.querySelectorAll("*")].filter((x) => x === e || x.checkVisibility())
+      .flatMap((x) => ["::before", "::after"].map((p) => { const s = getComputedStyle(x, p); return s.display === "none" || s.visibility === "hidden" || s.opacity === "0" ? "" : s.content; }))
+      .map((c) => (/^counters?\(/.test(c) ? "Zähler" : c.startsWith('"') ? c.slice(1, -1) : "")).filter((c) => /[\p{L}\p{N}]/u.test(c)).join(" ");
+    const bildText = [...e.querySelectorAll("img[alt]")].map((x) => x.alt.trim()).filter(Boolean).join(" ");
+    // Ein <button> ohne type in einem Formular schickt es ab.
+    return { i, selektor: selektor(e), tag: e.tagName.toLowerCase(), typ: e.tagName === "BUTTON" && e.form ? e.type : e.getAttribute("type") || "", feld,
+      text: (feld ? label || e.getAttribute("placeholder") || "" : knopfFeld ? knopfText || label : e.innerText || e.value || "").trim().replace(/\s+/g, " ").slice(0, 60),
+      name: (ueber || e.getAttribute("aria-label") || e.getAttribute("title") || bildText || e.querySelector("svg > title")?.textContent || (e.type === "image" ? e.getAttribute("alt") : "") || (feld || (e.innerText || e.value || "").trim() ? "" : erzeugt())).trim(),
       fremd: e.tagName === "A" && e.href && new URL(e.href, location.href).origin !== location.origin,
       href: e.tagName === "A" && e.target === "_blank" ? e.href : "",
+      imSatz: imSatz(e),
       // Versteckte Hinweise für den Duft: Klasse, id, Feldname, Rolle und Linkpfad (z. B. „search-toggle“, „/kontakt“).
       hinweis: [e.id, typeof e.className === "string" ? e.className : "", e.getAttribute("name"), e.getAttribute("role"), e.getAttribute("type") === "search" ? "suche" : "", e.closest("[role=search], form[action*=such i], form[action*=search i]") ? "suche" : "",
         e.tagName === "A" && e.href ? decodeURIComponent(new URL(e.href, location.href).pathname).replace(/[\/_.-]+/g, " ") : ""].filter(Boolean).join(" ").replace(/[_-]+/g, " ").slice(0, 160),
       // Ort auf der Seite für die Blickreihenfolge: Kopf, erster Bildschirm, weiter unten, Fuß.
       ort: e.closest("footer, [role=contentinfo]") || r.y + scrollY > document.documentElement.scrollHeight - vh * 0.6 ? "fuss" : (e.closest("header, nav, [role=banner], [role=navigation]") && r.y < vh) || r.y < vh * 0.12 ? "kopf" : r.y < vh ? "bildschirm" : "unten",
-      x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+      x: Math.round(flaeche.x), y: Math.round(flaeche.y), w: Math.round(flaeche.width), h: Math.round(flaeche.height) };
   });
   // rgb() direkt; oklch(), oklab(), color() und Co. rechnet der Browser über einen Bildpunkt um.
   const modern = new Map(); let punkt = null;
@@ -59,7 +95,7 @@ export function seiteMessen() {
     const s = getComputedStyle(e), px = parseFloat(s.fontSize);
     const bereich = document.createRange(); bereich.selectNodeContents(n);
     const r = bereich.getBoundingClientRect(); // Rechteck des Textes selbst, nicht des ganzen Elternblocks
-    if (r.width < 1 || r.height < 1) continue;
+    if (r.width < 1 || r.height < 1 || r.right + scrollX <= 0 || r.bottom + scrollY <= 0) continue; // aus der Seite geschobener Text (text-indent: -5000px) ist unsichtbar
     schriften.push({ px, zeichen: t.length });
     texte.push(t);
     if (imBild(r)) { // nur der sichtbare Anteil eines langen Absatzes zählt
@@ -114,7 +150,7 @@ export function seiteMessen() {
     .map((e) => (e.innerText || e.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 40));
   const bewegt = (document.getAnimations?.() || []).filter((an) => { const z = an.effect?.target; if (an.playState !== "running" || !z?.getBoundingClientRect) return false; const r = z.getBoundingClientRect(); return imBild(r) && r.width * r.height > 4000 && (an.effect.getTiming?.().iterations === Infinity || /karussell|carousel|slider|swiper|marquee/i.test(z.className)); }).length
     + document.querySelectorAll("[class*=carousel i]:not([hidden]), [class*=swiper i]:not([hidden]), marquee").length > 0 ? 1 : 0;
-  const hervorhebung = { laut, bewegt };  return { vw, vh, ziele, schriften, kontraste, woerterOben, bloecke: bloecke.size, muster, hervorhebung, text: texte.join("\n"), ueberlauf: Math.max(0, document.documentElement.scrollWidth - vw), ladezeitMs: Math.round(nav ? nav.loadEventEnd || nav.domContentLoadedEventEnd : 0), titel: document.title };
+  const hervorhebung = { laut, bewegt };  return { vw, vh, ziele, schriften, kontraste, woerterOben, bloecke: bloecke.size, muster, hervorhebung, text: texte.join("\n"), ueberlauf: Math.max(0, wurzel.scrollWidth - (standard ? wurzel.clientWidth : vw)), ladezeitMs: Math.round(nav ? nav.loadEventEnd || nav.domContentLoadedEventEnd : 0), titel: document.title };
 }
 
 /** Verkleinert das Bildschirmfoto im Browser und liefert RGBA-Pixel zurück. */
@@ -178,7 +214,7 @@ export function eindruckDom() {
  */
 export function gestaltungMessen() {
   const vw = innerWidth, vh = innerHeight;
-  const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05 && !e.closest("[hidden],[aria-hidden=true],dialog:not([open])"); };
+  const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return e.checkVisibility() && r.width > 1 && r.height > 1 && s.visibility !== "hidden" && Number(s.opacity) > 0.05 && !e.closest("[hidden],[aria-hidden=true],dialog:not([open])"); };
   // rgb() direkt; oklch(), oklab(), color() und Co. rechnet der Browser über einen Bildpunkt um.
   const modern = new Map(); let punkt = null;
   const rgb = (c) => {
@@ -321,7 +357,7 @@ export function tokenNutzungMessen([roh, artenRegeln]) {
     if (art && wert !== null) tokens.push({ name, art, wert });
   }
   // Nutzung der sichtbaren Elemente.
-  const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05 && !e.closest("[hidden],[aria-hidden=true]"); };
+  const sichtbar = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return e.checkVisibility() && r.width > 1 && r.height > 1 && s.visibility !== "hidden" && Number(s.opacity) > 0.05 && !e.closest("[hidden],[aria-hidden=true]"); };
   const sel = (e) => e.id ? `#${e.id}` : e.tagName.toLowerCase() + (e.classList[0] ? `.${e.classList[0]}` : "");
   const box = (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) }; };
   const nutzung = { farbe: new Map(), radius: new Map(), schrift: new Map(), abstand: new Map(), schatten: new Map() };
@@ -400,7 +436,7 @@ export async function designErfassen(page, ansichtPng = null, { tokens = null } 
   const gestaltung = await page.evaluate(gestaltungMessen).catch(() => null);
   // Soll-Abgleich: Tokens der Seite (oder aus --tokens) und ihre tatsächliche Nutzung.
   const tok = await page.evaluate(tokenNutzungMessen, [tokens, TOKEN_ART_QUELLTEXT]).catch(() => null);
-  if (gestaltung && tok) Object.assign(gestaltung, tok);
+  if (gestaltung && tok) Object.assign(gestaltung, tok, { tokensErraten: !tokens });
   // Mitten, Kanten und Raster (ausrichtung-regeln.mjs entscheidet, was davon hier Sinn ergibt).
   if (gestaltung) gestaltung.ausrichtung = await page.evaluate(ausrichtungMessen).catch(() => null);
   const klein = await pixel(page, ansicht, 200);
@@ -408,7 +444,7 @@ export async function designErfassen(page, ansichtPng = null, { tokens = null } 
   const karte = aufmerksamkeitsKarte(klein.px, klein.breite, klein.hoehe);
   const boxen = gestaltung?.boxen || [];
   const design = { unordnung: subbandEntropie(klein.px, klein.breite, klein.hoehe), layout: layoutMetriken(boxen, vw, vh), blick: blickZiele(blickverlauf(karte, 12), boxen, vw, vh, 5), stil: stilErkennen(gestaltung) };
-  if (tok?.tokens.length) { const ab = tokenAbgleich(tok.tokens, tok.nutzung); design.tokens = { anzahl: tok.tokens.length, arten: Object.fromEntries(Object.keys(TOKEN_ARTEN).map((a) => [a, tok.tokens.filter((x) => x.art === a).length])), treue: ab.treue, quelle: tokens ? "datei" : "seite" }; }
+  if (tok?.tokens.length) { const ab = tokenAbgleich(tok.tokens, tok.nutzung, { erraten: !tokens }); design.tokens = { anzahl: tok.tokens.length, arten: Object.fromEntries(Object.keys(TOKEN_ARTEN).map((a) => [a, tok.tokens.filter((x) => x.art === a).length])), treue: ab.treue, quelle: tokens ? "datei" : "seite" }; }
   if (gestaltung) delete gestaltung.boxen;
   const hoeheSeite = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => vh);
   const seite = await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width: vw, height: Math.min(hoeheSeite, vh * 3) } }).catch(() => ansicht);
@@ -583,8 +619,25 @@ export async function bannerSchliessen(page) {
   const muster = BANNER_ABLEHNEN.source;
   const i = await page.evaluate((m) => {
     const re = new RegExp(m, "i");
+    // Nur im Cookie-Hinweis klicken: „Ablehnen“ kann in der App selbst Daten ändern.
+    // Halbdurchsichtiger Schleier: eine Hinweiswand über der Seite, keine App-Hülle.
+    const schleier = (v) => { const s = getComputedStyle(v), a = Number(s.backgroundColor.match(/(?:,|\/)\s*([\d.]+)\)$/)?.[1]); return (a > 0.05 && a < 0.96) || (s.backdropFilter || "none") !== "none"; };
+    const gross = (q) => q.width * q.height >= 0.7 * innerWidth * innerHeight;
+    const imHinweis = (e, text) => {
+      if (/cookie/i.test(text)) return true; // „Cookies ablehnen“ kann nichts anderes meinen.
+      for (let v = e.parentElement; v && v !== document.body && v !== document.documentElement; v = v.parentElement) {
+        if (/cookie|consent|gdpr|dsgvo|onetrust|didomi|truste|usercentrics|klaro|borlabs|cmpbox|cmpwrapper|qc-cmp|cc-(banner|window)/i.test(`${v.id} ${v.getAttribute("class") || ""} ${v.getAttribute("aria-label") || ""}`)) return true;
+        // Dialog, Leiste oder Fenster über der Seite; eine bildschirmfüllende App-Hülle ist keiner.
+        const r = v.getBoundingClientRect();
+        const kasten = v.matches("dialog, [role=dialog], [role=alertdialog]") || (/fixed|sticky/.test(getComputedStyle(v).position)
+          && (!gross(r) || schleier(v) || [...v.children].some((c) => gross(c.getBoundingClientRect()) && schleier(c))));
+        if (kasten && /cookie|einwillig|consent/i.test(v.textContent || "")) return true;
+      }
+      return false;
+    };
+    const text = (e) => (e.innerText || e.value || e.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
     const k = [...document.querySelectorAll("button, a, [role=button], input[type=button], input[type=submit]")]
-      .find((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && re.test((e.innerText || e.value || e.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ")); });
+      .find((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && re.test(text(e)) && imHinweis(e, text(e)); });
     if (!k) return false;
     k.setAttribute("data-tp-banner", "1");
     return true;

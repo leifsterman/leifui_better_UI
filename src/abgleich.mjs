@@ -8,6 +8,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { fehlerText } from "./fehler-kurz.mjs";
 import { abgleichMd, abgleichen, beobachtungPruefen, modellJeZelle } from "./abgleich-regeln.mjs";
 import { berichtBasis, projektWurzel } from "./orte.mjs";
 
@@ -42,5 +43,5 @@ function main() {
 }
 
 if (process.argv[1]?.endsWith("abgleich.mjs")) {
-  try { main(); } catch (e) { console.error(e?.message || e); process.exit(2); }
+  try { main(); } catch (e) { console.error(fehlerText(e)); process.exit(2); }
 }

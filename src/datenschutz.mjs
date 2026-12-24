@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // LeifUI Datenschutz-Prüfung (Baustein I3): scannt Projekt oder PR-Stand auf Secrets, private Pfade und Bilder.
 //   leifui datenschutz [--ordner .] [--json]
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,8 @@ import { pfadPruefen, textPruefen, datenschutzBericht } from "./datenschutz-rege
 const IGNORIEREN = new Set([".git", "node_modules", ".venv", ".leifui", "dist", "build"]);
 
 export async function ordnerPruefen(wurzel = projektWurzel()) {
+  // Ein vertippter Ordner darf nicht als „bestanden“ durchgehen.
+  if (!statSync(wurzel, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`Ordner nicht gefunden: ${wurzel}`);
   const treffer = [];
   const walk = async (dir) => {
     for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -26,14 +28,15 @@ export async function ordnerPruefen(wurzel = projektWurzel()) {
       }
     }
   };
-  if (existsSync(wurzel)) await walk(wurzel);
+  await walk(wurzel);
   return datenschutzBericht(treffer);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
-  const ordner = path.resolve(arg("ordner", projektWurzel()));
-  const res = await ordnerPruefen(ordner);
+  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
+  const frei = process.argv.slice(2).find((a, i, alle) => !a.startsWith("--") && alle[i - 1] !== "--ordner");
+  const ordner = path.resolve(arg("ordner", frei ?? projektWurzel()));
+  const res = await ordnerPruefen(ordner).catch((e) => { console.error(e.message); process.exit(2); });
   console.log(process.argv.includes("--json") ? JSON.stringify(res, null, 2) : res.md);
   process.exit(res.bestanden ? 0 : 1);
 }

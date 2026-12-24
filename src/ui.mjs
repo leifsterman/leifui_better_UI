@@ -2,17 +2,19 @@
 // LeifUI Oberfläche: lokaler Server (nur 127.0.0.1, Zugriffstoken) mit Web-Oberfläche in oberflaeche/.
 //   leifui ui [--port 4177] [--offen]     startet den Server und öffnet (mit --offen) den Browser
 import http from "node:http";
+import { pipeline } from "node:stream";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, openSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DATEN, PAKET, SRC, berichtBasis, projektWurzel } from "./orte.mjs";
+import zlib from "node:zlib";
+import { DATEN, PAKET, SRC, berichtBasis, projektWurzel, skriptArgumente } from "./orte.mjs";
 import { browserStarten } from "./browser-start.mjs";
 import { auftragBauen, zugriffErlaubt, feedbackAuftrag } from "./ui-regeln.mjs";
-import { GERAET_PRESETS, STUDIO_FORMEN, STUDIO_KI_AENDERN_SCHEMA, STUDIO_KI_VARIANTEN_SCHEMA, STUDIO_SCHRIFT_PAARE, androidAktionPruefen, entwurfName, htmlMitStudioBridge, kiBilderPruefen, proxyZielPruefen, regelnAnwenden, regelnLesen, studioKiAuftrag, tokensAnwenden } from "./studio-regeln.mjs";
+import { GERAET_PRESETS, STUDIO_FORMEN, STUDIO_KI_AENDERN_SCHEMA, STUDIO_KI_VARIANTEN_SCHEMA, STUDIO_SCHRIFT_PAARE, androidAktionPruefen, entwurfName, startbarePakete, htmlMitStudioBridge, kiBilderPruefen, appAdressenRelativ, proxyAnfrageKopf, proxyAntwortKopf, proxyZielPruefen, regelnAnwenden, regelnLesen, studioKiAuftrag, tokensAnwenden } from "./studio-regeln.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
 import { cliStarten, codexIsoliertVorbereiten, npmCmdEinstieg, shellArg } from "./cli-start.mjs";
 import { anbieterKette, istFatalerJurorFehler, schemaStrikt } from "./juror-regeln.mjs";
@@ -21,6 +23,7 @@ import { zieleLaden } from "./ziele.mjs";
 import { urteilSpeichern } from "./urteil.mjs";
 import { auftraegeLaden, auftragMarkieren } from "./auftraege.mjs";
 import { profilLaden } from "./leifui-profil.mjs";
+import { ausgabeEnde, beenden, teilStarten, zielMerken } from "./projekt.mjs";
 import { ausrichtungMessen, hilfslinienZeichnen } from "./ausrichtung-messen.mjs";
 import { ausrichtungPruefen, buendeln, linienWaehlen, probeFolge } from "./ausrichtung-regeln.mjs";
 import { daumenSvg } from "./sehen.mjs";
@@ -31,7 +34,7 @@ import { variantenBewerten } from "./mission-regeln.mjs";
 import { atelierServer, serverMerken, serverVergessen } from "./atelier-server.mjs";
 import { missionLaden, missionSpeichern, vorschlaegeLaden, vorschlaegeSpeichern, auswahlSpeichern, auswahlLaden } from "./mission.mjs";
 
-const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
+const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
 const win = process.platform === "win32";
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || (win ? path.join(process.env.LOCALAPPDATA || "", "Android", "Sdk") : path.join(os.homedir(), "Android", "Sdk"));
 const adbPfad = path.join(sdk, "platform-tools", win ? "adb.exe" : "adb");
@@ -41,8 +44,29 @@ const jobs = new Map();
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".md": "text/markdown; charset=utf-8", ".json": "application/json; charset=utf-8", ".html": "text/html; charset=utf-8" };
 
 const lauf = (cmd, args, ms = 15000, binaer = false) => new Promise((ok) => execFile(cmd, args, { encoding: binaer ? "buffer" : "utf8", timeout: ms, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (e, aus) => ok({ ok: !e, aus })));
+// Auch lange Namen beim Debuggen über WLAN („adb-….__adb-tls-connect._tcp“).
+const GERAET_SERIE = /^[\w:.\-]{3,80}$/;
 const senden = (res, code, daten, typ = "application/json; charset=utf-8") => { res.writeHead(code, { "Content-Type": typ, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }); res.end(typeof daten === "string" || Buffer.isBuffer(daten) ? daten : JSON.stringify(daten)); };
 const body = (req) => new Promise((ok, no) => { let t = ""; req.on("data", (d) => { t += d; if (t.length > 8e6) { no(new Error("zu groß")); req.destroy(); } }); req.on("end", () => { try { ok(t ? JSON.parse(t) : {}); } catch (e) { no(e); } }); });
+
+/** Startet den Emulator losgelöst. Bricht er in den ersten Sekunden ab, kommt seine Fehlermeldung zurück. */
+async function emulatorStarten(avd) {
+  const protokoll = path.join(await mkdtemp(path.join(os.tmpdir(), "leifui-emulator-")), "emulator.log");
+  const fd = openSync(protokoll, "w");
+  const kind = spawn(emuPfad, ["-avd", avd, "-no-snapshot-save"], { detached: true, stdio: ["ignore", fd, fd], windowsHide: true });
+  closeSync(fd);
+  const code = await new Promise((ok) => {
+    const uhr = setTimeout(() => ok(0), 5000);
+    const ende = (c) => { clearTimeout(uhr); ok(c ?? 1); };
+    kind.once("exit", ende);
+    kind.once("error", () => ende(1));
+  });
+  kind.unref();
+  if (!code) return null;
+  const zeilen = (await readFile(protokoll, "utf8").catch(() => "")).replace(/\x1b\[[\d;]*m/g, "").split(/\r?\n/).filter((z) => /ERROR|PANIC|FATAL/i.test(z));
+  if (zeilen.some((z) => /multiple emulators|already running|another emulator/i.test(z))) return "Dieser Emulator läuft schon. Gerät oben wählen (ggf. „Geräte neu laden“).";
+  return `Emulator hat sich beendet: ${zeilen.slice(-3).join(" ").replace(/\s+/g, " ").slice(0, 300) || `Code ${code}`}`;
+}
 
 function cookieLesen(req, name) {
   const roh = String(req.headers.cookie || "");
@@ -113,9 +137,13 @@ async function entwuerfeAuflisten(wurzel) {
   return liste.sort((a, b) => b.geaendert - a.geaendert);
 }
 
-async function warteAufBereit(url, ms = 15000) {
-  for (let i = 0; i < ms / 250; i++) {
-    if (await fetch(url).then((r) => r.ok, () => false)) return true;
+async function warteAufBereit(url, ms = 15000, laeuft = () => true) {
+  for (const frist = Date.now() + ms; laeuft() && Date.now() < frist;) {
+    // Ein Server, der annimmt und nie antwortet, darf die Frist nicht um Minuten überziehen;
+    // ein langsamer erster Aufbau (Entwicklungsserver) bekommt trotzdem einige Sekunden.
+    const signal = AbortSignal.timeout(Math.min(10000, Math.max(3000, frist - Date.now())));
+    // Jede Antwort unter 500 zählt: Apps leiten „/“ um oder verlangen dort eine Anmeldung.
+    if (await fetch(url, { redirect: "manual", signal }).then((r) => r.status < 500, () => false)) return true;
     await new Promise((r) => setTimeout(r, 250));
   }
   return false;
@@ -126,7 +154,7 @@ function jobStarten(name, p) {
   const id = randomBytes(4).toString("hex");
   const j = { id, name, status: "läuft", log: "", start: Date.now() };
   jobs.set(id, j);
-  const kind = spawn(process.execPath, [path.join(SRC, skript), ...argumente], { cwd: projektWurzel(), env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  const kind = spawn(process.execPath, skriptArgumente(skript, argumente), { cwd: projektWurzel(), env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   kind.stdout.on("data", (d) => { j.log += d; }); kind.stderr.on("data", (d) => { j.log += d; });
   const uhr = setTimeout(() => kind.kill(), 20 * 60 * 1000);
   kind.on("close", (code) => { clearTimeout(uhr); j.status = code === 0 ? "fertig" : "fehler"; j.code = code; j.ende = Date.now(); });
@@ -338,50 +366,149 @@ export function server() {
       try { status.proxyZiel = proxyZielPruefen(k.sitzung.url); } catch {}
     }
   };
+  let appEnde = Promise.resolve();
+  /** Beendet App (samt Kindern, z. B. npm → node) und KI-Lauf. → fertig, sobald die App weg ist. */
   const appBeenden = () => {
-    try { status.appKind?.kill(); } catch {}
+    if (status.appKind) appEnde = beenden(status.appKind).then((rest) => { for (const port of rest) console.warn(`Auf Port ${port} antwortet nach dem Beenden noch ein Programm. Gehört es zur App, bitte selbst beenden.`); }).catch(() => {});
     try { status.kiKind?.kill(); } catch {}
     status.appKind = null;
     status.kiKind = null;
+    return appEnde;
   };
+
+  /** „App starten“: nutzt eine laufende App oder startet „sitzung.server“ aus leifui.json. */
+  async function appStarten(res, wurzel) {
+    const k = await leifuiKonfig(wurzel);
+    const s = k?.sitzung;
+    if (!s?.url) return senden(res, 400, { fehler: "Keine „sitzung“ in leifui.json konfiguriert." });
+    const ziel = proxyZielPruefen(s.url);
+    if (s.server?.bereit && await warteAufBereit(s.server.bereit, 600)) {
+      status.proxyZiel = ziel;
+      return senden(res, 200, { ok: true, bereitsAktiv: true, url: ziel.voll, pfad: ziel.pfad });
+    }
+    if (!s.server?.befehl?.length) return senden(res, 400, { fehler: "Kein Serverbefehl in leifui.json → sitzung.server." });
+    await appBeenden(); // das alte Programm hält sonst noch den Port
+    // Wie „leifui projekt“: npm & Co. sind unter Windows .cmd-Dateien, fehlende Programme melden statt abstürzen.
+    const app = await teilStarten({ ordner: ".", start: s.server.befehl, env: s.server.env }, wurzel);
+    // Der Verweis bleibt, auch wenn das Start-Programm fertig ist: sein Server läuft womöglich weiter.
+    status.appKind = app.kind;
+    const bereitUrl = s.server.bereit || ziel.origin;
+    zielMerken(app, bereitUrl);
+    const ok = await warteAufBereit(bereitUrl, 60000, () => app.kind.exitCode === null && !app.kind.signalCode);
+    if (!ok) {
+      appBeenden();
+      return senden(res, 502, { fehler: `App-Server antwortet nicht: ${bereitUrl}\n${ausgabeEnde(app)}`.trim() });
+    }
+    status.proxyZiel = ziel;
+    return senden(res, 200, { ok: true, gestartet: true, url: ziel.voll, pfad: ziel.pfad });
+  }
+
+  /** Anfrage an die geöffnete App durchreichen; HTML bekommt die Studio-Bridge. */
+  async function weiterleiten(req, res, u, wurzel) {
+    const ziel = new URL(status.proxyZiel.origin);
+    const konfig = await leifuiKonfig(wurzel);
+    const kOrigin = konfig?.sitzung?.url ? (() => { try { return new URL(konfig.sitzung.url).origin; } catch { return ""; } })() : "";
+    const selbesZiel = Boolean(kOrigin && kOrigin === ziel.origin);
+    // LeifUIs Schlüssel (in Adresse oder Referer) erreicht die App nie.
+    const anfrage = proxyAnfrageKopf(req.headers, ziel);
+    if (anfrage.referer) anfrage.referer = anfrage.referer.replaceAll(TOKEN, "");
+    const proxyReq = http.request({
+      hostname: ziel.hostname,
+      port: Number(ziel.port) || 80,
+      path: (u.pathname + u.search).replaceAll(TOKEN, ""),
+      method: req.method,
+      headers: anfrage,
+    }, async (ant) => {
+      const kopf = proxyAntwortKopf(ant.headers, ziel, req.headers.cookie);
+      for (const k of Object.keys(kopf)) if (/^content-security-policy|^x-frame-options|^report-to|^reporting-endpoints/i.test(k)) delete kopf[k];
+      kopf["cache-control"] = "no-store";
+      const istHtml = String(kopf["content-type"] || "").includes("text/html") && req.method !== "HEAD" && ![204, 304].includes(ant.statusCode);
+      // Die Bridge bekommt nur eine ganze Seite, nicht HTML-Schnipsel, die die App selbst nachlädt (htmx, Turbo).
+      const dest = req.headers["sec-fetch-dest"] || "";
+      const istSeite = !dest || ["document", "iframe", "frame", "embed", "object"].includes(dest);
+      if (!istHtml) {
+        res.writeHead(ant.statusCode || 200, kopf);
+        pipeline(ant, res, () => {}); // Abbruch auf einer Seite beendet auch die andere
+        return;
+      }
+      const teile = [];
+      // Reißt die Verbindung ab (App beendet, Browser lädt neu), darf das den Server nicht mitreißen.
+      try { for await (const teil of ant) teile.push(teil); }
+      catch { return res.headersSent || res.destroyed ? res.destroy() : senden(res, 502, { fehler: "Lokaler App-Server hat die Antwort abgebrochen." }); }
+      let roh = Buffer.concat(teile);
+      const kodierung = String(kopf["content-encoding"] || "").trim().toLowerCase();
+      if (kodierung === "identity") delete kopf["content-encoding"];
+      else if (kodierung) { // manche Server packen trotz fehlendem „Accept-Encoding“
+        const entpacken = { gzip: zlib.gunzipSync, "x-gzip": zlib.gunzipSync, br: zlib.brotliDecompressSync, deflate: zlib.inflateSync, zstd: zlib.zstdDecompressSync }[kodierung];
+        try { roh = entpacken(roh); delete kopf["content-encoding"]; }
+        catch { delete kopf["content-length"]; return res.writeHead(ant.statusCode || 200, kopf).end(roh); }
+      }
+      // latin1 bildet jedes Byte ab: ASCII-Änderungen passen so in UTF-8 wie in alte Zeichensätze.
+      let html = appAdressenRelativ(roh.toString("latin1"), ziel);
+      if (istSeite) html = htmlMitStudioBridge(html, {
+        bridgeUrl: "/studio-bridge.js", // ohne Schlüssel in der Adresse: das Cookie genügt
+        initSkriptUrl: selbesZiel && konfig?.sitzung?.init ? "/studio-init.js" : null,
+        speicher: selbesZiel ? konfig?.sitzung?.speicher : null,
+      });
+      delete kopf["content-length"];
+      res.writeHead(ant.statusCode || 200, kopf).end(Buffer.from(html, "latin1"));
+    });
+    proxyReq.on("error", () => { if (!res.headersSent) senden(res, 502, { fehler: "Lokaler App-Server antwortet nicht." }); });
+    // Bricht der Browser ab (z. B. Live-Datenstrom beim Neuladen), auch die Verbindung zur App schließen.
+    res.on("close", () => { if (!res.writableFinished) proxyReq.destroy(); });
+    req.pipe(proxyReq);
+  }
 
   const atelier = atelierServer({ token: TOKEN, basis: () => `http://127.0.0.1:${srv.address().port}`, proxySetzen: (ziel) => { initialGeprueft = true; status.proxyZiel = ziel; } });
   const srv = http.createServer(async (req, res) => {
     srv.letzteAnfrage = Date.now();
     try {
       await zielInitialisieren();
-      const u = new URL(req.url, "http://localhost");
+      // Voranstellen statt auflösen: „//a/b“ ist hier ein Pfad, sonst würde „a“ als Rechnername gelesen und fehlte.
+      const u = new URL(req.url.startsWith("/") ? `http://localhost${req.url}` : req.url, "http://localhost");
       if (u.pathname === "/favicon.ico") return senden(res, 204, "");
       const wurzel = projektWurzel();
-      const token = req.headers["x-leifui-token"] || u.searchParams.get("t") || cookieLesen(req, "leifui_t");
-      const erlaubt = zugriffErlaubt({ host: req.headers.host, token, erwartet: TOKEN, herkunft: req.headers.origin || "" })
+      // Ein richtiger Schlüssel zählt, egal woher: Apps nutzen „?t=“ oft selbst (z. B. gegen den Cache).
+      const token = [req.headers["x-leifui-token"], u.searchParams.get("t"), cookieLesen(req, "leifui_t")].find((x) => x === TOKEN) || "";
+      const erlaubt = zugriffErlaubt({ host: req.headers.host, token, erwartet: TOKEN, herkunft: req.headers.origin || "", seite: req.headers["sec-fetch-site"] })
         || (["/", "/atelier", "/atelier/entwurf"].includes(u.pathname) && req.method === "GET" && zugriffErlaubt({ host: req.headers.host, token: u.searchParams.get("t") || cookieLesen(req, "leifui_t"), erwartet: TOKEN }));
       if (!erlaubt) return senden(res, 403, { fehler: "Kein Zugriff (Token fehlt oder falsch)." });
 
-      // Im Vorschau-Rahmen und im Aufnahme-Browser gehört „/“ der geöffneten App, sonst LeifUI selbst.
-      const fuerApp = status.proxyZiel && !u.searchParams.has("t") && (["iframe", "frame"].includes(req.headers["sec-fetch-dest"]) || cookieLesen(req, "leifui_app") === "1");
+      // LeifUI schickt den Schlüssel bei eigenen Aufrufen immer mit, die App nur das Cookie: ihr „/api/…“ gehört ihr.
+      const eigene = req.headers["x-leifui-token"] === TOKEN || u.searchParams.get("t") === TOKEN;
+      if (status.proxyZiel && u.pathname.startsWith("/api/") && !eigene) return await weiterleiten(req, res, u, wurzel);
+      // Eigene Schnittstellen nie allein per Cookie für andere lokale Seiten: ein GET (z. B. <img>) kommt ohne
+      // Origin, und andere Ports desselben Rechners gelten dem Browser als „same-site“.
+      if (u.pathname.startsWith("/api/") && !eigene && !["same-origin", "none", undefined].includes(req.headers["sec-fetch-site"])) return senden(res, 403, { fehler: "Kein Zugriff von anderen Seiten." });
+
+      // Im Vorschau-Rahmen und im Aufnahme-Browser gehören „/“ und „/atelier…“ der geöffneten App, sonst LeifUI selbst.
+      const fuerApp = status.proxyZiel && u.searchParams.get("t") !== TOKEN && (["iframe", "frame"].includes(req.headers["sec-fetch-dest"]) || cookieLesen(req, "leifui_app") === "1");
       if (u.pathname === "/" && !fuerApp) {
         const html = (await readFile(path.join(PAKET, "oberflaeche", "index.html"), "utf8")).replace("__TOKEN__", TOKEN);
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
           "X-Content-Type-Options": "nosniff",
+          // Die Adresse enthält den Schlüssel: nie als Referer weitergeben (auch nicht an die Vorschau).
+          "Referrer-Policy": "no-referrer",
           "Set-Cookie": `leifui_t=${TOKEN}; HttpOnly; SameSite=Strict; Path=/`,
         });
         res.end(html);
         return;
       }
-      if (await atelier.behandeln(req, res, u, { senden, body })) return;
+      // LeifUIs eigene Entwurfs-Vorschau (im Rahmen, mit „projekt“) bleibt beim Atelier.
+      const atelierDerApp = fuerApp && /^\/atelier(\/|$)/.test(u.pathname) && !u.searchParams.has("projekt");
+      if (!atelierDerApp && await atelier.behandeln(req, res, u, { senden, body })) return;
       if (u.pathname === "/studio-bridge.js") {
         // Messung und Linien kommen aus demselben Quelltext wie im Prüflauf.
         const werkzeug = `window.__leifuiAusrichtung={messen:${ausrichtungMessen},zeichnen:${hilfslinienZeichnen}};\n`;
         return senden(res, 200, werkzeug + await readFile(path.join(PAKET, "oberflaeche", "studio-bridge.js"), "utf8"), "text/javascript; charset=utf-8");
       }
       if (u.pathname === "/api/studio/demo-app") {
-        const html = htmlMitStudioBridge(STUDIO_DEMO_HTML, { bridgeUrl: `/studio-bridge.js?t=${TOKEN}` });
+        const html = htmlMitStudioBridge(STUDIO_DEMO_HTML, { bridgeUrl: "/studio-bridge.js" });
         return senden(res, 200, html, "text/html; charset=utf-8");
       }
-      if (u.pathname === "/api/studio/init-skript") {
+      if (u.pathname === "/studio-init.js") {
         const k = await leifuiKonfig(wurzel);
         const initAbs = k?.sitzung?.init ? sicherInnerhalb(wurzel, k.sitzung.init) : null;
         if (!initAbs || !existsSync(initAbs)) return senden(res, 204, "", "text/javascript; charset=utf-8");
@@ -414,32 +541,10 @@ export function server() {
         return senden(res, 200, { ok: true, proxyZiel: status.proxyZiel.voll, pfad: status.proxyZiel.pfad });
       }
       if (u.pathname === "/api/studio/app-starten" && req.method === "POST") {
-        const k = await leifuiKonfig(wurzel);
-        const s = k?.sitzung;
-        if (!s?.url) return senden(res, 400, { fehler: "Keine „sitzung“ in leifui.json konfiguriert." });
-        const ziel = proxyZielPruefen(s.url);
-        if (s.server?.bereit && await warteAufBereit(s.server.bereit, 600)) {
-          status.proxyZiel = ziel;
-          return senden(res, 200, { ok: true, bereitsAktiv: true, url: ziel.voll, pfad: ziel.pfad });
-        }
-        if (!s.server?.befehl?.length) return senden(res, 400, { fehler: "Kein Serverbefehl in leifui.json → sitzung.server." });
-        appBeenden();
-        const [exe, ...args] = s.server.befehl;
-        status.appKind = spawn(exe === "node" ? process.execPath : exe, args, {
-          cwd: wurzel,
-          env: { ...process.env, ...(s.server.env || {}) },
-          stdio: "ignore",
-          windowsHide: true,
-        });
-        status.appKind.on("exit", () => { status.appKind = null; });
-        const bereitUrl = s.server.bereit || ziel.origin;
-        const ok = await warteAufBereit(bereitUrl, 15000);
-        if (!ok) {
-          appBeenden();
-          return senden(res, 502, { fehler: `App-Server antwortet nicht: ${bereitUrl}` });
-        }
-        status.proxyZiel = ziel;
-        return senden(res, 200, { ok: true, gestartet: true, url: ziel.voll, pfad: ziel.pfad });
+        // Nur ein Start zur Zeit: ein Doppelklick ließe sonst beide am selben Port scheitern.
+        if (status.appStartet) return senden(res, 409, { fehler: "Die App startet gerade." });
+        status.appStartet = true;
+        return await appStarten(res, wurzel).finally(() => { status.appStartet = false; });
       }
       if (u.pathname === "/api/studio/entwuerfe") {
         return senden(res, 200, await entwuerfeAuflisten(wurzel));
@@ -646,7 +751,7 @@ export function server() {
       if (u.pathname === "/api/android-aktion" && req.method === "POST") {
         const b = await body(req);
         const serie = String(b?.serie || "").trim();
-        if (!/^[\w:.\-]{3,40}$/.test(serie)) return senden(res, 400, { fehler: "Gerät ungültig." });
+        if (!GERAET_SERIE.test(serie)) return senden(res, 400, { fehler: "Gerät ungültig." });
         if (!existsSync(adbPfad)) return senden(res, 400, { fehler: "adb nicht gefunden." });
         const akt = androidAktionPruefen(b);
         if (akt.art === "key") {
@@ -654,13 +759,13 @@ export function server() {
           return r.ok ? senden(res, 200, { ok: true }) : senden(res, 502, { fehler: "Android-Taste fehlgeschlagen." });
         }
         if (akt.art === "text") {
-          const r = await lauf(adbPfad, ["-s", serie, "shell", "input", "text", akt.text], 8000);
-          return r.ok ? senden(res, 200, { ok: true }) : senden(res, 502, { fehler: "Android-Texteingabe fehlgeschlagen." });
+          const r = await lauf(adbPfad, ["-s", serie, "shell", akt.befehl], 30000);
+          return r.ok ? senden(res, 200, { ok: true }) : senden(res, 502, { fehler: /keycombination/.test(akt.befehl) ? "Android-Texteingabe fehlgeschlagen (Umlaute brauchen Android 13 oder neuer)." : "Android-Texteingabe fehlgeschlagen." });
         }
-        let groesse = status.androidGroessen.get(serie);
+        let groesse = akt.groesse || status.androidGroessen.get(serie);
         if (!groesse) {
           const wm = await lauf(adbPfad, ["-s", serie, "shell", "wm", "size"], 8000);
-          const m = /(\d+)x(\d+)/.exec(String(wm.aus || ""));
+          const m = /Override size: (\d+)x(\d+)/.exec(String(wm.aus || "")) || /(\d+)x(\d+)/.exec(String(wm.aus || ""));
           groesse = m ? { b: Number(m[1]), h: Number(m[2]) } : { b: 1080, h: 2400 };
           status.androidGroessen.set(serie, groesse);
         }
@@ -672,18 +777,27 @@ export function server() {
       }
       if (u.pathname === "/api/geraete") {
         const d = existsSync(adbPfad) ? adbGeraete((await lauf(adbPfad, ["devices"])).aus) : [];
+        await Promise.all(d.filter((g) => g.zustand === "device").map(async (g) => {
+          g.bereit = String((await lauf(adbPfad, ["-s", g.serie, "shell", "getprop", "sys.boot_completed"], 8000)).aus).trim() === "1";
+        }));
         const avds = existsSync(emuPfad) ? (await lauf(emuPfad, ["-list-avds"])).aus.split(/\r?\n/).map((x) => x.trim()).filter(Boolean) : [];
         return senden(res, 200, { geraete: d, avds, adb: existsSync(adbPfad), projekt: path.basename(projektWurzel()) });
       }
       if (u.pathname === "/api/emulator" && req.method === "POST") {
         const { avd } = await body(req);
         if (!/^[\w.\-]{1,60}$/.test(avd || "") || !existsSync(emuPfad)) return senden(res, 400, { fehler: "Emulator oder Gerätename ungültig." });
-        spawn(emuPfad, ["-avd", avd, "-no-snapshot-save"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
-        return senden(res, 200, { gestartet: avd });
+        const fehler = await emulatorStarten(avd);
+        return fehler ? senden(res, 502, { fehler }) : senden(res, 200, { gestartet: avd });
+      }
+      if (u.pathname === "/api/android-apps") {
+        const serie = u.searchParams.get("serie") || "";
+        if (!GERAET_SERIE.test(serie) || !existsSync(adbPfad)) return senden(res, 400, { fehler: "Gerät ungültig." });
+        const r = await lauf(adbPfad, ["-s", serie, "shell", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER"]);
+        return senden(res, 200, { apps: startbarePakete(r.aus) });
       }
       if (u.pathname === "/api/live") {
         const serie = u.searchParams.get("serie") || "";
-        if (!/^[\w:.\-]{3,40}$/.test(serie)) return senden(res, 400, { fehler: "Gerät ungültig." });
+        if (!GERAET_SERIE.test(serie)) return senden(res, 400, { fehler: "Gerät ungültig." });
         const r = await lauf(adbPfad, ["-s", serie, "exec-out", "screencap", "-p"], 20000, true);
         return r.ok && r.aus.length > 100 ? senden(res, 200, r.aus, "image/png") : senden(res, 502, { fehler: "Kein Bild vom Gerät." });
       }
@@ -806,47 +920,35 @@ export function server() {
         return senden(res, 200, liste.sort((a, b) => b.zeit - a.zeit).slice(0, 30));
       }
       if (u.pathname === "/api/datei") { const abs = await dateiErlaubt(u.searchParams.get("pfad")); return abs ? senden(res, 200, await readFile(abs), MIME[path.extname(abs).toLowerCase()]) : senden(res, 404, { fehler: "Datei nicht erlaubt oder nicht gefunden." }); }
-      if (!u.pathname.startsWith("/api/") && status.proxyZiel) {
-        const ziel = new URL(status.proxyZiel.origin);
-        const konfig = await leifuiKonfig(wurzel);
-        const kOrigin = konfig?.sitzung?.url ? (() => { try { return new URL(konfig.sitzung.url).origin; } catch { return ""; } })() : "";
-        const selbesZiel = Boolean(kOrigin && kOrigin === ziel.origin);
-        const headers = { ...req.headers, host: ziel.host };
-        delete headers["accept-encoding"];
-        const proxyReq = http.request({
-          hostname: ziel.hostname,
-          port: Number(ziel.port) || 80,
-          path: u.pathname + u.search,
-          method: req.method,
-          headers,
-        }, async (ant) => {
-          const kopf = { ...ant.headers };
-          for (const k of Object.keys(kopf)) if (/^content-security-policy|^x-frame-options|^report-to|^reporting-endpoints/i.test(k)) delete kopf[k];
-          kopf["cache-control"] = "no-store";
-          const istHtml = String(kopf["content-type"] || "").includes("text/html");
-          if (!istHtml) {
-            res.writeHead(ant.statusCode || 200, kopf);
-            ant.pipe(res);
-            return;
-          }
-          const teile = [];
-          for await (const teil of ant) teile.push(teil);
-          const html = htmlMitStudioBridge(Buffer.concat(teile).toString("utf8"), {
-            bridgeUrl: `/studio-bridge.js?t=${TOKEN}`,
-            initSkriptUrl: selbesZiel && konfig?.sitzung?.init ? `/api/studio/init-skript?t=${TOKEN}` : null,
-            speicher: selbesZiel ? konfig?.sitzung?.speicher : null,
-          });
-          delete kopf["content-length"];
-          res.writeHead(ant.statusCode || 200, kopf).end(html);
-        });
-        proxyReq.on("error", () => { if (!res.headersSent) senden(res, 502, { fehler: "Lokaler App-Server antwortet nicht." }); });
-        req.pipe(proxyReq);
-        return;
-      }
+      if (!u.pathname.startsWith("/api/") && status.proxyZiel) return await weiterleiten(req, res, u, wurzel);
       return senden(res, 404, { fehler: "Nicht gefunden." });
     } catch (e) { if (!res.headersSent) return senden(res, 400, { fehler: String(e.message || e).slice(0, 300) }); }
   });
+  // WebSockets (Live-Neuladen von Vite/Next, Live-Daten) an die App weiterreichen. Nur von der eigenen Seite.
+  srv.on("upgrade", (req, browser, anfangBrowser) => {
+    const ziel = status.proxyZiel && new URL(status.proxyZiel.origin);
+    const erlaubt = ziel && req.headers.origin === `http://${req.headers.host}`
+      && zugriffErlaubt({ host: req.headers.host, token: cookieLesen(req, "leifui_t"), erwartet: TOKEN, herkunft: req.headers.origin });
+    browser.on("error", () => {});
+    if (!erlaubt) return browser.destroy();
+    const weiter = http.request({ hostname: ziel.hostname, port: Number(ziel.port) || 80, path: req.url.replaceAll(TOKEN, ""), headers: proxyAnfrageKopf(req.headers, ziel) });
+    weiter.on("upgrade", (ant, app, anfangApp) => {
+      const zeilen = Object.entries(proxyAntwortKopf(ant.headers, ziel, req.headers.cookie)).flatMap(([k, v]) => [].concat(v).map((x) => `${k}: ${x}\r\n`)).join("");
+      browser.write(`HTTP/1.1 101 Switching Protocols\r\n${zeilen}\r\n`);
+      if (anfangApp.length) browser.write(anfangApp);
+      if (anfangBrowser.length) app.write(anfangBrowser);
+      app.on("error", () => browser.destroy());
+      if (browser.destroyed) return app.destroy(); // Browser hat inzwischen aufgegeben
+      browser.on("close", () => app.destroy());
+      app.on("close", () => browser.destroy());
+      app.pipe(browser).pipe(app);
+    });
+    weiter.on("response", (ant) => { ant.resume(); browser.destroy(); });
+    weiter.on("error", () => browser.destroy());
+    weiter.end();
+  });
   srv.atelier = atelier;
+  srv.appBeenden = appBeenden;
   srv.on("close", () => { appBeenden(); atelier.beenden().catch(() => {}); });
   process.once("SIGINT", appBeenden);
   process.once("SIGTERM", appBeenden);
@@ -863,10 +965,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const adresse = `http://127.0.0.1:${echtPort}/?t=${TOKEN}`;
     console.log(`LeifUI Oberfläche: ${adresse}\n(nur auf diesem Rechner erreichbar; Strg+C beendet)`);
     serverMerken({ port: echtPort, token: TOKEN }).catch(() => {});
+    // Gestartete Apps laufen unter Linux/macOS in eigener Prozessgruppe: beim Beenden mitnehmen.
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => s.appBeenden().then(() => process.exit(0)));
     const ruheMin = Number(arg("ende-nach", 0));
     if (ruheMin > 0) setInterval(async () => {
       if (Date.now() - (s.letzteAnfrage || 0) < ruheMin * 60000 || await s.atelier.beschaeftigt()) return;
-      await serverVergessen(); await s.atelier.beenden(); process.exit(0);
+      await s.appBeenden(); await serverVergessen(); await s.atelier.beenden(); process.exit(0);
     }, 60000);
     if (process.argv.includes("--offen")) { if (win) spawn("cmd", ["/c", "start", "", adresse], { detached: true, stdio: "ignore" }).unref(); else execFile(process.platform === "darwin" ? "open" : "xdg-open", [adresse]); }
   });

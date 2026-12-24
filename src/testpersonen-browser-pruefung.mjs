@@ -18,11 +18,11 @@
 // Sicherheit: Die Simulation klickt nur innerhalb derselben Seite, nie auf Kaufen, Senden,
 // Löschen, Abmelden o. Ä. und tippt keine Daten ein. Bildschirmfotos fremder Seiten werden
 // nur mit --bilder gespeichert und sind nicht zur Veröffentlichung gedacht (QUELLEN.md).
-import { createServer } from "node:http";
+import { statSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { personasLaden, personaVollstaendig, personaFuerAlter, bewerten, berichtMd, vergleichen, ampelZeile, regelCheck, variantenRangliste, minimalCheck, kennzahlenAus, weissraumAnteil, gestaltungSignatur, seitenVergleich } from "./testpersonen-regeln.mjs";
+import { personasLaden, personaVollstaendig, personaFuerAlter, bewerten, berichtMd, vergleichen, ampelZeile, regelCheck, variantenRangliste, minimalCheck, kennzahlenAus, weissraumAnteil, gestaltungSignatur, seitenVergleich, aufgabePasst } from "./testpersonen-regeln.mjs";
 import { readdir } from "node:fs/promises";
 import { tokensAusDatei } from "./testpersonen-design.mjs";
 import { cacheBereich, werkzeugStand, sha1 } from "./testpersonen-cache.mjs";
@@ -46,6 +46,11 @@ import { absturzWaechter, sanftSchliessen } from "./testpersonen-absturz.mjs";
 import { DATEN, berichtOrdner, projektWurzel, playwrightModul } from "./orte.mjs";
 import { browserStarten } from "./browser-start.mjs";
 import { wichtigstesZeilen } from "./testpersonen-wichtigstes.mjs";
+import { botMarke, nichtPruefbarGrund, seitenText } from "./seite-regeln.mjs";
+import { fehlerText } from "./fehler-kurz.mjs";
+import { mdText } from "./seitentext.mjs";
+import { ohneToken } from "./projekt-regeln.mjs";
+import { statischServer, ordnerImProjekt } from "./statisch-server.mjs";
 
 // Projektprofil (leifui.json): ergänzt fehlende Argumente; ausdrückliche Argumente haben Vorrang (arg() nimmt das erste).
 const { profil: projektProfil, vorhanden: profilDa } = process.argv.includes("--ohne-profil") ? { profil: null, vorhanden: false } : await profilLaden();
@@ -53,25 +58,13 @@ if (profilDa) process.argv.push(...profilZuArgumenten(projektProfil));
 const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : std; };
 // Lokale Seiten ohne --url: aus leifui.json („lokal“: ordner, seiten, start) oder --ordner <dir> (startet mit /).
 const lokalProfil = projektProfil?.lokal || null;
-const webRoot = arg("ordner", null) ? path.resolve(arg("ordner")) : lokalProfil?.ordner ? path.resolve(projektWurzel(), lokalProfil.ordner) : null;
+// leifui.json darf nur Ordner im eigenen Projekt ausliefern lassen; --ordner ist die ausdrückliche Wahl.
+const webRoot = arg("ordner", null) ? path.resolve(arg("ordner")) : lokalProfil?.ordner ? ordnerImProjekt(projektWurzel(), lokalProfil.ordner) : null;
 const lokalSeiten = arg("ordner", null) ? {} : lokalProfil?.seiten || {};
 const lokalStart = arg("ordner", null) ? ["/"] : lokalProfil?.start?.length ? lokalProfil.start : ["/"];
 const ausgabe = berichtOrdner();
 const { chromium } = playwrightModul() ? await import(pathToFileURL(playwrightModul()).href) : await import("@playwright/test");
 
-const MIME = { ".css": "text/css", ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".woff2": "font/woff2", ".ico": "image/x-icon" };
-function lokalerServer() {
-  const server = createServer(async (anf, ant) => {
-    const p = new URL(anf.url, "http://127.0.0.1").pathname;
-    const rel = lokalSeiten[p] || (p === "/" ? "index.html" : decodeURIComponent(p).replace(/^\/+/, ""));
-    const datei = path.resolve(webRoot, rel);
-    if (!datei.startsWith(path.resolve(webRoot) + path.sep)) { ant.writeHead(403).end(); return; }
-    let inhalt;
-    try { inhalt = await readFile(datei); } catch { ant.writeHead(404).end(); return; }
-    ant.writeHead(200, { "Content-Type": MIME[path.extname(datei)] || "application/octet-stream" }).end(inhalt);
-  });
-  return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
-}
 
 // ── Ablauf ────────────────────────────────────────────────────────────────
 const daten = await personasLaden();
@@ -88,6 +81,7 @@ if (!auswahl.length) throw new Error(`Keine Persona gewählt. Vorhanden: ${benan
 const aufgabenArg = arg("aufgabe", null);
 
 let server = null;
+const uebersprungen = new Set();
 // Echte Testpersonen aus der Kalibrierung (eine Datei je Person, ohne Vorlage) für den Regel-Check.
 const echtePersonen = (await readdir(path.join(DATEN, "kalibrierung")).catch(() => [])).filter((n) => n.endsWith(".json") && n !== "vorlage.json").length;
 const regelZeile = (regeln) => regeln.map((r) => ({ gut: "🟢", "prüfen": "🟡", problem: "🔴", offen: "⚪" })[r.stand]).join("");
@@ -118,8 +112,9 @@ if (androidPaket) {
 let urls = arg("url", "").split(",").map((u) => u.trim()).filter(Boolean);
 const lokal = !urls.length;
 if (lokal) {
-  if (!webRoot) { console.error("Keine Adresse: --url https://… angeben, --ordner <dir> oder in leifui.json „lokal“: { \"ordner\": \"…\" }."); process.exit(2); }
-  server = await lokalerServer(); const basis = `http://127.0.0.1:${server.address().port}`; urls = lokalStart.map((s) => `${basis}${s}`);
+  if (!webRoot) { console.error(lokalProfil?.ordner ? `leifui.json „lokal.ordner“ (${lokalProfil.ordner}) liegt außerhalb des Projekts; mit --ordner <dir> ausdrücklich angeben.` : "Keine Adresse: --url https://… angeben, --ordner <dir> oder in leifui.json „lokal“: { \"ordner\": \"…\" }."); process.exit(2); }
+  if (!statSync(webRoot, { throwIfNoEntry: false })?.isDirectory()) { console.error(`Ordner nicht gefunden: ${webRoot}`); process.exit(2); }
+  server = await statischServer(webRoot, lokalSeiten, ordnerImProjekt(projektWurzel(), webRoot) ? projektWurzel() : webRoot); const basis = `http://127.0.0.1:${server.address().port}`; urls = lokalStart.map((s) => `${basis}${s}`);
 }
 // Soll-Abgleich: --tokens datei.css|json ersetzt die CSS-Variablen der Seite als Maßstab.
 const tokenDatei = arg("tokens");
@@ -147,7 +142,8 @@ const laeufe = [];
 const ausrichtungStand = await standLaden(), ausrichtungen = new Map();
 await mkdir(ausgabe, { recursive: true });
 const eindruecke = new Map();
-const anzeigeVon = (url) => url.replace(/^http:\/\/127\.0\.0\.1:\d+/, "lokal ");
+const mehrereLokale = new Set(urls.map((u) => u.match(/^http:\/\/127\.0\.0\.1:(\d+)/)?.[1]).filter(Boolean)).size > 1;
+const anzeigeVon = (url) => ohneToken(url.replace(/^http:\/\/127\.0\.0\.1:(\d+)/, (_, p) => (mehrereLokale ? `lokal:${p} ` : "lokal ")));
 const bildName = (text) => text.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60);
 // Tempo: Was nicht von der Persona abhängt (Seite, Gestaltung, axe, Momente), wird je Gerät und Adresse
 // nur einmal gemessen; Läufe laufen parallel (--parallel n, Standard 3), Momente auf eigenen Seiten.
@@ -155,16 +151,22 @@ const parallel = Math.max(1, Number(arg("parallel", 4)) || 4);
 const geraetSchluessel = (g) => `${g.id}|${g.breite}x${g.hoehe}|${g.eingabe}`;
 const kontexte = new Map(), erfassungen = new Map();
 // Ladezeit ehrlich messen: vor allem Parallelen einmal je Gerät und Adresse allein laden (sonst bremsen sich Seiten gegenseitig).
-const ladezeiten = new Map();
+const ladezeiten = new Map(), nichtPruefbar = new Map();
 async function ladezeitenMessen(paare) {
   for (const { geraet, url } of paare) {
     const k = `${geraetSchluessel(geraet)}|${url}`;
-    if (ladezeiten.has(k)) continue;
+    if (ladezeiten.has(k) || nichtPruefbar.has(url)) continue;
     const page = await (await kontextFuer(geraet)).newPage();
     try {
-      await page.goto(url, { waitUntil: "load", timeout: 30000 });
+      const antwort = await page.goto(url, { waitUntil: "load", timeout: 30000 });
+      // Fehlerseiten und Bot-Abfragen zeigen nicht die App: nie messen, sonst entstehen Befunde über die falsche Seite.
+      const grund = nichtPruefbarGrund({ status: antwort?.status(), kopf: antwort?.headers(), bot: await page.evaluate(botMarke), fehlerseiten: process.argv.includes("--fehlerseiten") });
+      if (grund) { nichtPruefbar.set(url, grund); continue; }
       ladezeiten.set(k, await page.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; return Math.round(n ? n.loadEventEnd || n.domContentLoadedEventEnd : 0); }));
-    } catch { /* Fehler meldet die eigentliche Messung */ } finally { await page.close(); }
+    } catch (e) {
+      // Keine Verbindung: einmal klar melden. Alles andere meldet die eigentliche Messung.
+      if (/net::ERR_(?!ABORTED)/.test(e.message)) nichtPruefbar.set(url, fehlerText(e));
+    } finally { await page.close(); }
   }
 }
 const kontextOptionen = (geraet) => (GERAETE[geraet.id] ? { ...GERAETE[geraet.id].kontext, locale: "de-DE", bypassCSP: true } : { viewport: { width: geraet.breite, height: geraet.hoehe }, hasTouch: geraet.eingabe === "daumen", isMobile: geraet.eingabe === "daumen", locale: "de-DE", bypassCSP: true,
@@ -198,6 +200,7 @@ async function erfassen(geraet, url) {
     } else banner = await gemessen("laden", () => seiteBereit(page, url));
     const messung = await gemessen("seite", () => page.evaluate(seiteMessen));
     messung.cookieHinweis = banner;
+    messung.seitenText = await page.evaluate(seitenText).catch(() => messung.text);
     if (ladezeiten.has(`${geraetSchluessel(geraet)}|${url}`)) messung.ladezeitMs = ladezeiten.get(`${geraetSchluessel(geraet)}|${url}`);
     const png = await gemessen("seite", () => page.screenshot());
     // Gestaltung der ganzen Seite und freie Fläche im ersten Bildschirm (vor den Aufgaben, die die Seite verändern).
@@ -246,7 +249,9 @@ async function laufen(persona, geraet, url) {
     messung.aesthetik = eindruck ? { farbigkeit: eindruck.farbigkeit, komplexitaet: eindruck.komplexitaet } : null;
     messung.typ = arg("typ", eindruck?.typ || "app");
     // Die Aufgaben der Personas passen zum eigenen Projekt (leifui.json „lokal“); sonst nur mit --aufgabe.
-    const aufgaben = (aufgabenArg ? aufgabenArg.split(";") : lokal && lokalProfil && !arg("ordner", null) ? persona.aufgaben || ["hilfe", "anmelden"] : []).map((a) => a.trim()).filter(Boolean);
+    const standard = !aufgabenArg && lokal && lokalProfil && !arg("ordner", null) ? persona.aufgaben || ["hilfe", "anmelden"] : [];
+    const aufgaben = (aufgabenArg ? aufgabenArg.split(";") : standard.filter((a) => aufgabePasst(a, messung.seitenText || messung.text))).map((a) => a.trim()).filter(Boolean);
+    for (const a of standard.filter((a) => !aufgabePasst(a, messung.seitenText || messung.text))) uebersprungen.add(a);
     // Aufgaben gleichzeitig, jede auf eigener Seite (sie beginnen ohnehin mit frischem Laden).
     const aufgabenTeil = er.fp ? `${er.fp}|${geraetSchluessel(geraet)}|${anzeigeVon(url)}|${sha1(JSON.stringify(persona))}|${aufgaben.join(";")}` : null;
     const ausCache = aufgabenTeil ? await aufgabenCache.lesen(aufgabenTeil) : null;
@@ -299,6 +304,12 @@ try {
   // Zuerst die Ladezeiten, allein und nacheinander (sonst verfälschen parallele Seiten sie).
   await waechter.rennen(gemessen("laden", () => ladezeitenMessen(auftraege)), AUFTRAG_LIMIT_MS, `Zeitlimit ${AUFTRAG_LIMIT_MS / 1000} s beim Messen der Ladezeiten`)
     .catch((e) => { console.error(`FEHLER ${e.message}`); process.exitCode = 1; abgebrochen = true; });
+  if (nichtPruefbar.size) {
+    for (const [url, grund] of nichtPruefbar) console.error(`NICHT PRÜFBAR ${anzeigeVon(url)}: ${grund}`);
+    process.exitCode = 1;
+    urls = urls.filter((u) => !nichtPruefbar.has(u));
+    auftraege.splice(0, auftraege.length, ...auftraege.filter((a) => !nichtPruefbar.has(a.url)).map((a, nr) => ({ ...a, nr })));
+  }
   // Erster Eindruck je Adresse (Fenster 1024 × 768 wie im Paper), gleichzeitig mit den Läufen.
   const eindruckFertig = Promise.all(urls.map(async (url) => {
     try {
@@ -307,7 +318,7 @@ try {
       delete e.png;
       eindruecke.set(url, e);
       console.log(`Erster Eindruck ${anzeigeVon(url)}: Farbigkeit ${e.farbigkeit}/9, Komplexität ${e.komplexitaet}/9, Typ ${arg("typ", e.typ)}`);
-    } catch (err) { console.error(`FEHLER Eindruck ${url}: ${err.message.split("\n")[0]}`); }
+    } catch (err) { console.error(`FEHLER Eindruck ${anzeigeVon(url)}: ${err.message.split("\n")[0]}`); }
   }));
   eindruckWarten = () => eindruckFertig;
   // Verschiedene Gerät-Adresse-Paare zuerst, damit gleichzeitig gemessen wird; Wiederholungen nutzen danach die Messung.
@@ -320,7 +331,7 @@ try {
       const a = reihenfolge[naechster++];
       try { ergebnisse[a.nr] = await waechter.rennen(laufen(a.persona, a.geraet, a.url), AUFTRAG_LIMIT_MS, `Zeitlimit ${AUFTRAG_LIMIT_MS / 1000} s überschritten`); }
       catch (e) {
-        console.error(`FEHLER ${a.persona.id} ${a.geraet.id} ${a.url}: ${e.message.split("\n")[0]}`); process.exitCode = 1;
+        console.error(`FEHLER ${a.persona.id} ${a.geraet.id} ${anzeigeVon(a.url)}: ${e.message.split("\n")[0]}`); process.exitCode = 1;
         if (waechter.kaputt || /^Zeitlimit/.test(e.message)) abgebrochen = true;
       }
     }
@@ -335,6 +346,15 @@ try {
   server?.close();
 }
 const uhrGesamt = Date.now() - uhrStart;
+const nichtGeprueft = [...nichtPruefbar].map(([url, grund]) => ({ url: anzeigeVon(url), grund }));
+const nichtGeprueftMd = nichtGeprueft.length ? `\n## Nicht geprüft\n\n${nichtGeprueft.map((n) => `- ${mdText(n.url)}: ${n.grund}`).join("\n")}\n` : "";
+if (nichtGeprueft.length && !laeufe.length) {
+  // Kein Bericht mit lauter grünen Feldern: es wurde nichts gemessen.
+  await writeFile(path.join(ausgabe, "testpersonen.json"), JSON.stringify({ zeit: new Date().toISOString(), laeufe: [], nichtGeprueft }, null, 2));
+  await writeFile(path.join(ausgabe, "testpersonen.md"), `# LeifUI Live-Tester – nichts geprüft\n${nichtGeprueftMd}`);
+  console.log(`\nNichts geprüft. Bericht: ${path.join(ausgabe, "testpersonen.md")}`);
+  process.exit(1);
+}
 if (cacheAn) { const s = [seitenCache, aufgabenCache, eindruckCache].reduce((a, c) => ({ t: a.t + c.statistik.treffer, f: a.f + c.statistik.fehlend }), { t: 0, f: 0 }); if (s.t) console.log(`Cache: ${s.t} von ${s.t + s.f} Messungen unverändert übernommen (neu messen: --ohne-cache)`); }
 if (zeitleiste) for (const [ph, a0, a1] of zeitleiste.sort((x, y) => x[1] - y[1])) console.log(`  ${(a0 / 1000).toFixed(1).padStart(5)}–${(a1 / 1000).toFixed(1).padStart(5)} s  ${ph}`);
 console.log(`Zeiten: gesamt ${(uhrGesamt / 1000).toFixed(1)} s · ${Object.entries(uhr).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`).join(" · ")}`);
@@ -378,9 +398,10 @@ const nurNeu = process.argv.includes("--nur-neu") && Boolean(baselineStand);
 // Empfehlungen: nur bei echtem Nutzen, passend und noch nicht vorhanden; abschaltbar im Profil oder mit --ohne-empfehlungen.
 const empfehlung = process.argv.includes("--ohne-empfehlungen") ? { empfehlungen: [], aus: true } : await empfehlungenBerechnen({ profil: projektProfil, laeufe }).catch(() => ({ empfehlungen: [], aus: true }));
 bericht.empfehlungen = empfehlung.empfehlungen;
+if (nichtGeprueft.length) bericht.nichtGeprueft = nichtGeprueft;
 await writeFile(path.join(ausgabe, "testpersonen.json"), JSON.stringify(bericht, null, 2));
-await writeFile(path.join(ausgabe, "testpersonen.md"), [berichtMd(laeufe, { personas: auswahl, vergleich, vergleichName, regeln, rangliste, baseline: baselineStand, nurNeu, profil: profilDa ? projektProfil : null }), empfehlungenMd(empfehlung)].filter(Boolean).join("\n\n"));
-for (const e of empfehlung.empfehlungen) console.log(`Empfehlung (kostenlos, optional): ${e.name} – hilft bei ${e.hilftBei.map((h) => h.art).join(", ")} · ablehnen: npm run leifui-live:empfehlung -- ablehnen ${e.id}`);
+await writeFile(path.join(ausgabe, "testpersonen.md"), [nichtGeprueftMd, berichtMd(laeufe, { personas: auswahl, vergleich, vergleichName, regeln, rangliste, baseline: baselineStand, nurNeu, profil: profilDa ? projektProfil : null }), empfehlungenMd(empfehlung)].filter(Boolean).join("\n\n"));
+for (const e of empfehlung.empfehlungen) console.log(`Empfehlung (kostenlos, optional): ${e.name} – hilft bei ${e.hilftBei.map((h) => h.art).join(", ")} · ablehnen: leifui profil ablehnen ${e.id}`);
 console.log(`\n${wichtigstesZeilen(laeufe, { nurNeu }).join("\n")}`);
 console.log(`\nSechs Regeln (Nützlich · Einzigartig · Hervorheben · Zahlen · Menschen · Entwürfe): ${regelZeile(regeln)}`);
 console.log(`Minimal und mächtig (Wenig · Eine Hauptaktion · Ruhe · Erreichbar · Verborgenes · Klar): ${regelZeile(minimalCheck(laeufe))}`);
@@ -389,6 +410,7 @@ if (process.argv.includes("--oeffentlich")) {
   await writeFile(path.join(ausgabe, "testpersonen-oeffentlich.md"), berichtMd(laeufe, { personas: auswahl, vergleich, vergleichName, regeln, rangliste, oeffentlich: true }));
   console.log(`Öffentlicher Bericht (ohne Bilder und lokale Adressen): ${path.join(ausgabe, "testpersonen-oeffentlich.md")}`);
 }
+if (uebersprungen.size) console.log(`Standardaufgaben übersprungen, weil die App ihr Thema nicht nennt: ${[...uebersprungen].join(", ")}. Eigene Aufgaben: leifui.json „aufgaben“ oder --aufgabe.`);
 console.log(`\nBericht: ${path.join(ausgabe, "testpersonen.md")}`);
 const streng = arg("streng", null);
 if (streng && laeufe.some((l) => l.ergebnis.punkte < Number(streng))) { console.error(`Mindestens ein Lauf unter ${streng} Punkten.`); process.exitCode = 1; }

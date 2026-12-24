@@ -7,7 +7,7 @@ export function auftragBauen(name, p = {}) {
   const text = (v, max = 400) => String(v ?? "").slice(0, max);
   const adresseOk = (u) => /^(https?:\/\/|file:\/\/\/)/i.test(u);
   const paketOk = (x) => /^[A-Za-z][\w]*(\.[A-Za-z][\w]*)+$/.test(x);
-  const serieOk = (x) => !x || /^[\w:.\-]{3,40}$/.test(x);
+  const serieOk = (x) => !x || /^[\w:.\-]{3,80}$/.test(x);
   const anbieter = () => {
     if (!p.anbieter) return [];
     const roh = String(p.anbieter).trim().toLowerCase();
@@ -49,6 +49,11 @@ export function auftragBauen(name, p = {}) {
   switch (name) {
     case "doctor": return { skript: "doctor.mjs", argumente: ["--json"] };
     case "datenschutz": return { skript: "datenschutz.mjs", argumente: [] };
+    case "android": {
+      // Native Prüfung über den Bedienbaum: eine App öffnen oder, ohne Paket, den sichtbaren Bildschirm prüfen.
+      if ((p.paket && !paketOk(p.paket)) || !serieOk(p.seriell)) throw new Error("Ungültiges Paket oder Gerät.");
+      return { skript: "android-pruefung.mjs", argumente: [...(p.paket ? ["--paket", p.paket] : ["--aktuell"]), ...(p.seriell ? ["--seriell", p.seriell] : [])] };
+    }
     case "erkunden": return { skript: "erkunder.mjs", argumente: [...ziel(), ...auth(), "--max", String(Math.min(Number(p.max) || 12, 40)), "--tiefe", String(Math.min(Number(p.tiefe) || 2, 4))] };
     case "pruefen": {
       const a = p.aufgabe ? ["--aufgabe", text(p.aufgabe, 200).trim()] : [];
@@ -98,9 +103,11 @@ export function auftragBauen(name, p = {}) {
 }
 
 /** Zugriffsschutz: Anfrage nur von localhost mit richtigem Token (Schutz gegen DNS-Rebinding und fremde Seiten). */
-export function zugriffErlaubt({ host, token, erwartet, herkunft = "" }) {
+export function zugriffErlaubt({ host, token, erwartet, herkunft = "", seite = "" }) {
   const hostOk = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(String(host || ""));
-  const herkunftOk = !herkunft || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(herkunft);
+  // Nur die eigene Seite: SameSite-Cookies gelten über alle Ports, sonst könnten andere lokale Apps steuern.
+  // „null“ schicken z. B. Formulare von Seiten mit „Referrer-Policy: no-referrer“; dann zählt Sec-Fetch-Site.
+  const herkunftOk = !herkunft || herkunft === `http://${host}` || (herkunft === "null" && seite === "same-origin");
   return hostOk && herkunftOk && Boolean(erwartet) && token === erwartet;
 }
 

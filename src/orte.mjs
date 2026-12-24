@@ -2,11 +2,13 @@
 // geprüften Projekt: Ordner aus leifui.json („berichte“, relativ zum Projekt), sonst .leifui/berichte.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const SRC = path.dirname(fileURLToPath(import.meta.url));
 export const PAKET = path.dirname(SRC);
 export const DATEN = path.join(PAKET, "daten");
+/** Node-Argumente für einen LeifUI-Befehl als eigenen Prozess; ungefangene Fehler kommen kurz statt als Stapel. */
+export const skriptArgumente = (skript, argumente = []) => ["--import", pathToFileURL(path.join(SRC, "fehler-kurz.mjs")).href, path.join(SRC, skript), ...argumente];
 
 /** Projektwurzel: LEIFUI_PROJEKT oder aktuelles Verzeichnis. */
 export const projektWurzel = () => path.resolve(process.env.LEIFUI_PROJEKT || process.cwd());

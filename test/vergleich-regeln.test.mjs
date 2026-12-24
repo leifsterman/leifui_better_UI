@@ -175,12 +175,13 @@ test("Gemessene Kennzahlen brauchen immer den Test, auch ohne Streuung", () => {
   assert.ok(Math.abs(fuenf.p - 2 / 252) < 1e-12);
 });
 
-test("Eigene App als Modul: geprüft und als eigene markiert", async () => {
-  const { mkdtempSync, writeFileSync } = await import("node:fs");
+test("Eigene App als Modul: geprüft und als eigene markiert", async (t) => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const path = await import("node:path");
   const { eigeneAppLaden } = await import("../src/vergleich.mjs");
   const ordner = mkdtempSync(path.join(tmpdir(), "leifui-vergleich-"));
+  t.after(() => rmSync(ordner, { recursive: true, force: true }));
   const gut = path.join(ordner, "gut.mjs");
   writeFileSync(gut, 'export default { id: "meine", name: "Meine", url: "http://127.0.0.1:1/", bereit: async () => {}, aufgaben: {} };');
   const app = await eigeneAppLaden(gut);

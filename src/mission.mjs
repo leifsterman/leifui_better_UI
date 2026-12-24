@@ -25,7 +25,7 @@ export const auswahlLaden = (wurzel = projektWurzel()) => lesen(datei("auswahl.j
 
 function kindLauf(skriptName, args, wurzel) {
   return new Promise((ok) => {
-    const p = spawn(process.execPath, [path.join(SRC, skriptName), ...args], {
+    const p = spawn(process.execPath, skriptArgumente(skriptName, args), {
       cwd: wurzel,
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -198,7 +198,7 @@ export async function auswahlSpeichern({ vorschlagId, varianteId, notiz = "" }, 
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
+  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
   const m = await missionStarten({
     app: arg("app", "Eigene App"),
     zweck: arg("zweck", ""),

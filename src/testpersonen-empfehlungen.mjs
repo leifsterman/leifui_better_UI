@@ -85,7 +85,7 @@ export function entscheiden(profil, id, entscheidung, { grund = "", datum = new 
 export function empfehlungenMd(ergebnis) {
   if (ergebnis.aus) return "";
   if (!ergebnis.empfehlungen.length) return "";
-  const z = ["## Empfehlungen (kostenlos, optional)", "", "Nur, was mehrere Befunde löst, zum Projekt passt und noch nicht vorhanden ist. Ablehnen: `npm run leifui-live:empfehlung -- ablehnen <id>` oder im Gespräch mit Claude.", ""];
+  const z = ["## Empfehlungen (kostenlos, optional)", "", "Nur, was mehrere Befunde löst, zum Projekt passt und noch nicht vorhanden ist. Ablehnen: `leifui profil ablehnen <id>` oder im Gespräch mit Claude.", ""];
   for (const e of ergebnis.empfehlungen) {
     z.push(`- **${e.name}** (${e.lizenz}, Aufwand ${e.aufwand}) – ${e.warum} [${e.link}](${e.link})`);
     z.push(`  - hilft bei: ${e.hilftBei.map((h) => `${h.art} (${h.schwere})`).join(", ")} · id \`${e.id}\``);

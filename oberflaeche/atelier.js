@@ -182,7 +182,8 @@
     } else {
       const src = adresse(k, x.r && x.nr != null ? { runde: x.r.id, nr: x.nr } : {});
       if (!t.rahmen) {
-        t.rahmen = el("iframe", { title: `${t.titel.textContent}, klickbare Vorschau`, ...(istApp() ? {} : { sandbox: "allow-scripts" }) });
+        // Auch die App-Vorschau darf die Oberfläche nicht wegnavigieren (kein „top-navigation“).
+        t.rahmen = el("iframe", { title: `${t.titel.textContent}, klickbare Vorschau`, allow: istApp() ? "focus-without-user-activation" : null, sandbox: istApp() ? "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation" : "allow-scripts" });
         t.geraet.replaceChildren(t.rahmen);
       }
       if (t.src !== src) { t.src = src; t.bereit = false; t.css = null; if (istApp()) t.rahmen.src = src; else entwurfLaden(t, src); }

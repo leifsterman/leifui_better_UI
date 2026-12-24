@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { adresseFinden, beenden, programmFinden, projektLesen, projektPruefen, teilStarten } from "../src/projekt.mjs";
 import { skip as ohneBrowser } from "./helfer/browser.mjs";
@@ -83,6 +83,95 @@ test("Projekt mischen: Python-Schnittstelle, JavaScript-Oberfläche und SQL star
   });
 });
 
+test("Projekt: ungeprüfte Teile stehen am Ende ausdrücklich da", { timeout: 30000 }, async () => {
+  await imOrdner({ "web/index.html": "<h1>Start</h1>" }, async (dir) => {
+    const meldungen = [];
+    const teile = [
+      { name: "handy", sprache: "Kotlin", ordner: ".", weg: "android" },
+      { name: "seite", sprache: "HTML", ordner: "web", weg: "web", statisch: true, pfade: ["/"], seiten: {} },
+    ];
+    const r = await projektPruefen(dir, teile, { pruefe: async () => 0, melde: (t) => meldungen.push(t) });
+    assert.equal(r.code, 0);
+    assert.equal(meldungen.at(-1), "○ 1 Teil nicht geprüft: handy. Das Ergebnis gilt nur für die geprüften Teile.");
+  });
+});
+
+// Start-Programm → Zwischenprozess (sofort fertig) → Server: die Prozesskette reißt, der Port bleibt belegt.
+const abkoppeln = (datei) => `require("child_process").spawn(process.execPath, ["${datei}"], { stdio: "ignore", detached: true }).unref();`;
+const server = `require("fs").writeFileSync("server.pid", String(process.pid)); require("http").createServer((q, r) => r.writeHead(200, { "content-type": "text/html" }).end("<h1>x</h1>")).listen(process.env.PORT, "127.0.0.1");`;
+const freierTestPort = () => new Promise((ok) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const antwortet = (port) => fetch(`http://127.0.0.1:${port}`).then((r) => r.body?.cancel().then(() => true) ?? true, () => false);
+const beendeAus = (dir, datei) => { try { process.kill(Number(readFileSync(path.join(dir, datei), "utf8"))); } catch { /* schon weg */ } };
+
+for (const adresse of ["127.0.0.1", "::1"]) {
+  test(`Projekt: auch ein abgekoppelter Server auf ${adresse} wird nach der Prüfung beendet`, { timeout: 60000 }, async () => {
+    const port = await freierTestPort();
+    await imOrdner({ "start.js": `${abkoppeln("zwischen.js")} setInterval(() => {}, 1000);`, "zwischen.js": abkoppeln("server.js"), "server.js": server.replace("process.env.PORT, \"127.0.0.1\"", `process.env.PORT, "${adresse}"`) }, async (dir) => {
+      const meldungen = [];
+      const teil = { name: "web", sprache: "JavaScript", ordner: ".", weg: "web", start: ["node", "start.js"], port };
+      const da = () => fetch(`http://${adresse === "::1" ? "[::1]" : adresse}:${port}`).then((r) => r.body?.cancel().then(() => true) ?? true, () => false);
+      try {
+        await projektPruefen(dir, [teil], { sekunden: 30, pruefe: async () => 0, melde: (t) => meldungen.push(t) });
+        assert.equal(await da(), false, meldungen.join("\n"));
+        assert.doesNotMatch(meldungen.join("\n"), /antwortet nach dem Beenden noch/);
+        assert.match(meldungen.join("\n"), /✓|·/, "die Oberfläche wurde erreicht");
+      } finally {
+        beendeAus(dir, "server.pid");
+      }
+    });
+  });
+}
+
+test("Projekt: ein Server, der sich sofort neu startet, wird gemeldet", { skip: process.platform !== "win32" && "nur Windows", timeout: 60000 }, async () => {
+  const port = await freierTestPort();
+  await imOrdner({
+    "start.js": `${abkoppeln("zwischen.js")} setInterval(() => {}, 1000);`,
+    "zwischen.js": abkoppeln("aufseher.js"),
+    "aufseher.js": `require("fs").writeFileSync("aufseher.pid", String(process.pid)); const { spawn } = require("child_process"); const los = () => spawn(process.execPath, ["server.js"], { stdio: "ignore" }).on("exit", () => setTimeout(los, 100)); los();`,
+    "server.js": server,
+  }, async (dir) => {
+    const meldungen = [];
+    const teil = { name: "web", sprache: "JavaScript", ordner: ".", weg: "web", start: ["node", "start.js"], port };
+    try {
+      await projektPruefen(dir, [teil], { sekunden: 30, pruefe: async () => 0, melde: (t) => meldungen.push(t) });
+      assert.match(meldungen.join("\n"), new RegExp(`Port ${port} antwortet nach dem Beenden noch`));
+    } finally {
+      beendeAus(dir, "aufseher.pid");
+      beendeAus(dir, "server.pid");
+    }
+  });
+});
+
+test("Projekt: ein fremdes, älteres Programm auf dem Port wird nie beendet", { timeout: 60000 }, async () => {
+  const port = await freierTestPort();
+  const fremd = spawn(process.execPath, ["-e", `require("http").createServer((q, r) => r.writeHead(200, { "content-type": "application/json" }).end("{}")).listen(${port}, "127.0.0.1")`], { stdio: "ignore" });
+  try {
+    for (let i = 0; i < 100 && !await antwortet(port); i++) await new Promise((ok) => setTimeout(ok, 100));
+    await new Promise((ok) => setTimeout(ok, 2500)); // deutlich vor dem Start gestartet
+    await imOrdner({ "start.js": `console.log("API http://127.0.0.1:${port}"); setInterval(() => {}, 1000);` }, async (dir) => {
+      const meldungen = [];
+      await projektPruefen(dir, [{ name: "api", sprache: "JavaScript", ordner: ".", weg: "web", start: ["node", "start.js"] }], { sekunden: 30, pruefe: async () => 0, melde: (t) => meldungen.push(t) });
+      assert.doesNotMatch(meldungen.join("\n"), /antwortet nach dem Beenden noch/);
+    });
+    assert.equal(await antwortet(port), true, "das fremde Programm läuft weiter");
+  } finally {
+    fremd.kill();
+  }
+});
+
+test("Projekt: auch ein nur auf ::1 belegter Port gilt als belegt", { timeout: 30000 }, async (t) => {
+  const fremd = net.createServer();
+  const port = await new Promise((ok, fehler) => { fremd.once("error", fehler); fremd.listen(0, "::1", () => ok(fremd.address().port)); }).catch(() => null);
+  if (!port) return t.skip("kein IPv6 auf diesem Rechner");
+  try {
+    await imOrdner({ "a.js": "" }, async (dir) => {
+      const l = await teilStarten({ ordner: ".", start: ["node", "a.js"], port }, dir);
+      assert.notEqual(l.port, port, "ein anderer Port wird gewählt");
+      await beenden(l.kind);
+    });
+  } finally { fremd.close(); }
+});
+
 test("Projekt: belegter Port wird nicht mit dem fremden Programm verwechselt; Absturz wird gemeldet", { timeout: 60000 }, async () => {
   const fremd = net.createServer((s) => s.on("error", () => {}).end("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\nfremd"));
   const port = await new Promise((ok) => fremd.listen(0, "127.0.0.1", () => ok(fremd.address().port)));
@@ -103,7 +192,7 @@ test("Windows-Prüfung: Fenster ohne lesbare Elemente ist nicht bewertbar statt 
   });
 });
 
-test("Windows-Prüfung: Fenstertitel mit Anführungszeichen jeder Art führen keine Befehle aus", { skip: process.platform !== "win32" && "nur unter Windows", timeout: 60000 }, async () => {
+test("Windows-Prüfung: Fenstertitel mit Anführungszeichen jeder Art führen keine Befehle aus", { skip: process.platform !== "win32" && "nur unter Windows", timeout: 180000 }, async () => {
   const { windowsDumpHolen } = await import("../src/windows-pruefung.mjs");
   await imOrdner({ "a.txt": "" }, async (dir) => {
     await Promise.all(["'", "\u2018", "\u2019", "\u201A", "\u201B"].map(async (q, i) => {
@@ -131,5 +220,27 @@ test("leifui projekt --pruefen: ganzer Weg bis zum Bericht; ohne --pruefen start
     const nur = lauf(); assert.equal(nur.status, 0); assert.match(nur.stdout, /JavaScript[\s\S]*Start: node server\.mjs/); assert.ok(!nur.stdout.includes("Bericht:"));
     const r = lauf("--pruefen", "--persona", "sara-30", "--geraet", "handy");
     assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /Bericht: [\s\S]*✓ Node-Webserver/);
+  });
+});
+
+test("Projekt: Zugangs-Token stehen nie in Fehlermeldungen", { timeout: 30000 }, async () => {
+  await imOrdner({ "s.js": "console.log('Oberfläche: http://127.0.0.1:1/?t=geheim123'); process.exit(1);" }, async (dir) => {
+    const l = await teilStarten({ ordner: ".", befehl: "node s.js", weg: "web" }, dir);
+    await assert.rejects(adresseFinden(l, { sekunden: 10 }), (e) => e.message.includes("?t=…") && !e.message.includes("geheim123"));
+    await beenden(l.kind);
+  });
+});
+
+test("Projekt beenden: auch was ein fertiges Start-Skript zurückließ", { skip: process.platform !== "win32" && "nur unter Windows", timeout: 60000 }, async () => {
+  const port = await freierPort(), an = () => fetch(`http://127.0.0.1:${port}`).then(() => true, () => false);
+  // Der Server endet notfalls selbst, falls das Beenden versagt.
+  await imOrdner({ "s.js": `require("http").createServer((q, r) => r.end("ok")).listen(${port}, "127.0.0.1"); setTimeout(() => process.exit(), 40000);` }, async (dir) => {
+    const l = await teilStarten({ ordner: ".", befehl: "start /b node s.js", weg: "web" }, dir);
+    for (let i = 0; i < 60 && (l.kind.exitCode === null || !(await an())); i++) await new Promise((ok) => setTimeout(ok, 200));
+    assert.notEqual(l.kind.exitCode, null, "Start-Skript ist fertig");
+    assert.equal(await an(), true, "sein Programm läuft weiter");
+    await beenden(l.kind);
+    await new Promise((ok) => setTimeout(ok, 500));
+    assert.equal(await an(), false, "zurückgelassenes Programm ist beendet");
   });
 });

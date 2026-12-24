@@ -63,6 +63,7 @@ const QUELLE = [
   { sprache: "Dart", test: /HttpServer\.bind|package:shelf/, name: "Dart-Webserver", weg: "web", port: 8080, fest: true, start: ["dart", "run", "{datei}"] },
   { sprache: "TypeScript", test: /(from |require\()["'](node:)?(https?|express|fastify|hono|koa)["'][\s\S]*(createServer|listen|serve)\(/, name: "Node-Webserver", nurHaupt: true, weg: "web", port: 3000, fest: true, start: ["node", "{datei}"] },
   { sprache: "JavaScript", test: /(from |require\()["'](node:)?(https?|express|fastify|hono|koa)["'][\s\S]*(createServer|listen|serve)\(/, name: "Node-Webserver", nurHaupt: true, weg: "web", port: 3000, fest: true, start: ["node", "{datei}"] },
+  { sprache: "C#", test: /using System\.Windows(\.Forms)?\s*;/, name: ".NET-Desktop", weg: "windows", hinweis: "Zuerst bauen (Visual Studio oder csc), dann mit --start \"<programm>\" angeben." },
   { sprache: "C++", test: /httplib\.h|crow\.h|crow_all\.h|drogon\/|<sys\/socket\.h>|<winsock2\.h>/, name: "C++-Webserver", weg: "web", port: 8080, fest: true, hinweis: "Zuerst bauen, dann mit --start \"<programm>\" angeben." },
   { sprache: "Kotlin", test: /embeddedServer\(|com\.sun\.net\.httpserver/, name: "Kotlin-Webserver", weg: "web", port: 8080, fest: true, hinweis: "Zuerst bauen, dann mit --start \"<programm>\" angeben." },
 ];
@@ -77,12 +78,14 @@ export function portAusText(text) {
   return n >= 1024 && n <= 65535 ? n : null;
 }
 
-/** Aus package.json: Desktop (Electron), Handy (React Native) oder Webserver mit Startskript. */
+/** Aus package.json: Desktop (Electron, Tauri), Handy (React Native) oder Webserver mit Startskript. */
 function ausPaket(text) {
   let p; try { p = JSON.parse(text); } catch { return null; }
   const abh = { ...p?.dependencies, ...p?.devDependencies }, skript = ["dev", "start", "serve"].find((s) => typeof p?.scripts?.[s] === "string");
   if (abh["react-native"] || abh.expo) return { name: "React Native", weg: "android" };
   if (abh.electron) return { name: "Electron", weg: "windows", start: skript ? ["npm", "run", skript] : null };
+  // Tauri-Hülle: Das Startskript ruft „tauri (dev)“ auf und öffnet ein Windows-Fenster; eine bloße Erwähnung zählt nicht.
+  if (skript && /(^|[;&|"']\s*|\b(?:npm run|npx|pnpm|yarn|bunx|cargo)\s+)tauri(\s+dev\b|\s*$)/.test(p.scripts[skript])) return { name: "Tauri", sprache: "Rust", weg: "windows", start: ["npm", "run", skript] };
   if (!skript) return null;
   const rahmen = Object.keys(JS_PORT).find((x) => abh[x]);
   return { name: rahmen || "Node", weg: "web", port: portAusText(p.scripts[skript]) || JS_PORT[rahmen] || 3000, fest: true, start: ["npm", "run", skript] };
@@ -111,10 +114,14 @@ export function projektBeschreiben(dateien, inhalt = () => "") {
   };
   for (const d of eigene) {
     const name = path.posix.basename(d), ordner = ordnerVon(d);
-    if (name === "package.json") { const r = ausPaket(inhalt(d)); if (r) neu(ordner, r, d, hauptsprache(ordner, ["TypeScript", "JavaScript"])); continue; }
+    if (name === "package.json") { const r = ausPaket(inhalt(d)); if (r) neu(ordner, r, d, r.sprache || hauptsprache(ordner, ["TypeScript", "JavaScript"])); continue; }
     const r = BAU.find((b) => b.datei.test(name) && (!b.test || b.test.test(inhalt(d))));
     if (r) neu(ordner, r, d, r.sprache || hauptsprache(ordner, ["Kotlin", "Java"]));
   }
+  // Die Hülle (package.json) ersetzt die Rust-Teile darin (src-tauri), sie startet alles.
+  const huellen = teile.filter((t) => t.name === "Tauri" && t.start?.[0] === "npm").map((t) => t.ordner);
+  const inHuelle = (ordner) => huellen.some((o) => { const src = o === "." ? "src-tauri" : `${o}/src-tauri`; return ordner === src || ordner.startsWith(`${src}/`); });
+  for (let i = teile.length - 1; i >= 0; i--) if (teile[i].sprache === "Rust" && teile[i].start?.[0] !== "npm" && inHuelle(teile[i].ordner)) teile.splice(i, 1);
   // Quelltext: je Ordner und Sprache höchstens ein Teil, Hauptdateien zuerst; nichts doppelt, was eine Baudatei darüber schon erklärt.
   const nachRang = eigene.filter((d) => spracheVon(d)).sort((a, b) => Number(HAUPT.test(path.posix.basename(b))) - Number(HAUPT.test(path.posix.basename(a))) || a.split("/").length - b.split("/").length || a.localeCompare(b));
   for (const d of nachRang) {
@@ -131,7 +138,27 @@ export function projektBeschreiben(dateien, inhalt = () => "") {
     const index = eigene.filter((d) => /(^|\/)index\.php$/.test(d)).sort((a, b) => Number(/public\/index/.test(b)) - Number(/public\/index/.test(a)) || a.length - b.length)[0];
     if (index) neu(ordnerVon(index), { name: "PHP", weg: "web", port: 8000, start: ["php", "-S", `127.0.0.1:${P}`] }, index, "PHP");
   }
+  // Statische Seiten: was leifui.json („lokal“) nennt, sonst eine index.html, die kein Teil schon zeigt.
+  const lokal = (() => { try { return JSON.parse(inhalt("leifui.json")).lokal; } catch { return null; } })();
+  const ordnerLokal = typeof lokal?.ordner === "string" ? path.posix.normalize(lokal.ordner.replaceAll("\\", "/")).replace(/\/$/, "") : null;
+  const statisch = (ordner, name, extra = {}) => teile.push({ ordner: ordner || ".", name, sprache: "HTML", weg: "web", port: null, fest: false, start: null, hinweis: "", statisch: true, ...extra });
+  const draussen = Boolean(ordnerLokal) && (ordnerLokal === ".." || ordnerLokal.startsWith("../") || path.posix.isAbsolute(ordnerLokal) || /^[a-z]:/i.test(ordnerLokal));
+  const startPfade = [].concat(lokal?.start || []).filter((p) => typeof p === "string" && p); // auch ein einzelner Text
+  if (ordnerLokal && !draussen) statisch(ordnerLokal === "." ? "" : ordnerLokal, "Statische Seite (leifui.json)", { profil: true, seiten: lokal.seiten || {}, pfade: startPfade.length ? startPfade : ["/"] });
+  else {
+    // Ein Teil im Projektordner zeigt auch seine Unterordner; ein eigenes frontend/ oder client/ neben einem
+    // Server in einer anderen Sprache ist aber eine eigene Oberfläche.
+    const eigeneSeite = (o) => /^(frontend|client)(\/|$)/.test(o);
+    const imTeil = (o) => teile.some((t) => (t.ordner === "." ? !eigeneSeite(o) || /Script$/.test(t.sprache) : o === t.ordner || o.startsWith(`${t.ordner}/`)));
+    const RANG = ["", "public", "www", "site", "web", "frontend", "src", "docs"];
+    const rang = (o) => (RANG.includes(o) ? RANG.indexOf(o) : RANG.length + o.split("/").length);
+    const index = eigene.filter((d) => /(^|\/)index\.html$/.test(d) && !/(^|\/)(templates|static)\//.test(d) && !imTeil(ordnerVon(d)) && !/\{\{|<%/.test(inhalt(d)))
+      .sort((a, b) => rang(ordnerVon(a)) - rang(ordnerVon(b)) || a.localeCompare(b))[0];
+    if (index) statisch(ordnerVon(index), "Statische Seite", { seiten: {}, pfade: ["/"] });
+  }
   const hinweise = [], mit = new Set(teile.map((t) => t.sprache));
+  if (teile.some((t) => t.statisch)) mit.add("JavaScript").add("TypeScript");
+  if (draussen) hinweise.push(`leifui.json „lokal.ordner“ (${lokal.ordner}) liegt außerhalb des Projekts und wird nicht ausgeliefert.`);
   if (sprachen.some((s) => s.sprache === "SQL")) hinweise.push(`SQL hat keine eigene Oberfläche. Geprüft wird die App, die die Daten zeigt; ihre Datenbank muss laufen${teile.length ? "" : " (hier wurde keine App gefunden)"}.`);
   const ohne = sprachen.filter((s) => s.sprache !== "SQL" && !mit.has(s.sprache) && !(s.sprache === "JavaScript" && mit.has("TypeScript"))).map((s) => s.sprache);
   if (ohne.length) hinweise.push(`Ohne eigenen Startweg gefunden: ${ohne.join(", ")}. Ist das eine App, mit --start "<befehl>" oder --url angeben; sonst wird der Code über den Teil geprüft, der ihn nutzt.`);
@@ -141,17 +168,36 @@ export function projektBeschreiben(dateien, inhalt = () => "") {
   return { sprachen, gemischt: sprachen.length > 1, teile, hinweise };
 }
 
+/**
+ * „--start <befehl>“ in die Teile einsetzen: an den gewählten Teil (--teil), sonst an den, dem der Start fehlt.
+ * Eine statische Seite wird dabei ersetzt, damit wirklich der Befehl läuft (im Projektordner).
+ */
+export function mitEigenemStart(p, teile, { start, port = null, teil = null }) {
+  const v = teil ? teile[0] : p.teile.find((t) => !t.start && !t.statisch && t.weg !== "android") || (p.teile.length === 1 && p.teile[0].weg !== "android" ? p.teile[0] : null);
+  const basis = v && !v.statisch ? v : { ordner: ".", name: "Eigener Start", sprache: p.sprachen[0]?.sprache || "Befehl", weg: "web" };
+  const eigen = { ...basis, befehl: start, fest: true, ...(port ? { port: Number(port), weg: "web" } : {}) };
+  return v ? teile.map((t) => (t === v ? eigen : t)) : [eigen];
+}
+
 /** Adressen des eigenen Rechners aus der Ausgabe eines Servers (Farbcodes entfernt); fremde Rechner zählen nie. */
 export function adressenAusAusgabe(text) {
   const klar = String(text).replace(/\u001b\[[\d;]*m/g, "");
-  return [...new Set([...klar.matchAll(/https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})(?!\d)/g)].map((m) => `${m[0].startsWith("https") ? "https" : "http"}://${m[1] === "0.0.0.0" || m[1] === "[::]" ? "127.0.0.1" : m[1]}:${m[2]}`))];
+  return [...new Set([...klar.matchAll(/(https?):\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})(?!\d)([^\s"'<>`]*)/g)].map(([, art, host, port, rest]) => {
+    const basis = `${art}://${host === "0.0.0.0" || host === "[::]" ? "127.0.0.1" : host}:${port}`, pfad = rest.replace(/[).,;:!?\]]+$/, "");
+    // Manche Oberflächen lassen nur mit dem ausgegebenen Zugangs-Token hinein. Nur Pfad, Abfrage oder Anker dürfen folgen:
+    // „localhost:8080@fremd.example“ wäre sonst ein fremder Rechner.
+    return /^[/?#]/.test(pfad) && mitToken(pfad) ? basis + pfad : basis;
+  }))];
 }
+export const mitToken = (url) => /[?&](t|token|access_token|key)=[^&#]/i.test(url);
+/** Für Berichte: Zugangs-Token unkenntlich. */
+export const ohneToken = (url) => String(url).replace(/([?&](?:t|token|access_token|key)=)[^&#\s]+/gi, "$1…");
 
 const WEG_NAME = { web: "Browser", android: "Android-Gerät", windows: "Windows-Fenster" };
-export function projektText({ sprachen, teile, hinweise }) {
+export function projektText({ sprachen, teile, hinweise }, { eigenerStart = false } = {}) {
   const z = [`Sprachen: ${sprachen.map((s) => `${s.sprache} (${s.anzahl})`).join(", ") || "keine der unterstützten gefunden"}`, ""];
-  teile.forEach((t, i) => z.push(`${i + 1}. ${t.name} · ${t.sprache} · ${t.ordner} → ${WEG_NAME[t.weg]}`, `   Start: ${t.start ? t.start.join(" ").replace(P, t.port) : "von Hand"}${t.port ? ` (Port ${t.port})` : ""}`, ...(t.hinweis ? [`   ${t.hinweis}`] : [])));
-  if (!teile.length) z.push("Keine startbare Oberfläche erkannt. Mit --url <adresse> oder --start \"<befehl>\" selbst angeben.");
+  teile.forEach((t, i) => z.push(`${i + 1}. ${t.name} · ${t.sprache} · ${t.ordner} → ${WEG_NAME[t.weg]}`, `   Start: ${t.statisch ? "LeifUI liefert den Ordner selbst aus" : t.start ? t.start.join(" ").replace(P, t.port) : "von Hand"}${t.port ? ` (Port ${t.port})` : ""}`, ...(t.hinweis ? [`   ${t.hinweis}`] : [])));
+  if (!teile.length && !eigenerStart) z.push("Keine startbare Oberfläche erkannt. Mit --url <adresse> oder --start \"<befehl>\" selbst angeben.");
   return [...z, ...(hinweise.length ? ["", ...hinweise.map((h) => `Hinweis: ${h}`)] : [])].join("\n");
 }
 
@@ -160,4 +206,35 @@ export function nachfahren(prozesse, bekannt, abMs) {
   const set = new Set(bekannt); let neu = true;
   while (neu) { neu = false; for (const p of prozesse) if (!set.has(p.pid) && set.has(p.eltern) && p.start >= abMs) { set.add(p.pid); neu = true; } }
   return set;
+}
+
+/**
+ * Gehört ein seit dem Start entstandener Prozess zu diesem Lauf? Ja, wenn seine Elternkette bei LeifUI endet oder
+ * abreißt (verwaist), bevor sie ein älteres, laufendes Programm erreicht (Terminal, IDE, Dienst).
+ */
+export function ausDiesemLauf(prozesse, pid, leifui, abMs) {
+  const nach = new Map(prozesse.map((p) => [p.pid, p]));
+  let p = nach.get(pid);
+  for (const gesehen = new Set(); p && p.start >= abMs && !gesehen.has(p.pid);) {
+    gesehen.add(p.pid);
+    if (p.eltern === leifui) return true;
+    const eltern = nach.get(p.eltern);
+    if (!eltern || eltern.start > p.start) return true; // Elternteil beendet, seine Nummer evtl. neu vergeben
+    p = eltern;
+  }
+  return false;
+}
+
+/** Tipp, wenn ein Start scheitert: häufige Ursachen, die die Programmausgabe nicht klar nennt. */
+export function startTipp({ befehl = null, start = null, ausgabe = "", da = () => false, abhaengig = false, module = true, trenner = "./" }) {
+  const python = ausgabe.match(/ModuleNotFoundError: No module named '([\w.-]+)'/)?.[1];
+  if (python) return `Tipp: Python-Paket „${python.split(".")[0]}“ fehlt, zuerst installieren (pip install -r requirements.txt).`;
+  if (!/nicht gefunden|not found|is not recognized|falsch geschrieben|ENOENT|Cannot find (module|package)/i.test(ausgabe)) return "";
+  if (befehl) {
+    const erstes = befehl.trim().split(/\s+/)[0].replace(/^"(.*)"$/, "$1");
+    const datei = [erstes, `${erstes}.exe`].find((d) => !/[\\/]/.test(d) && da(d));
+    if (datei) return `Tipp: „${datei}“ liegt im Ordner, mit Pfad angeben: --start "${trenner}${datei}"`;
+  }
+  if (["npm", "pnpm", "yarn", "bun"].includes(start?.[0]) && abhaengig && !module) return `Tipp: Abhängigkeiten fehlen, zuerst „${start[0]} install“ ausführen.`;
+  return "";
 }

@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { fehlerText } from "./fehler-kurz.mjs";
 import { GERAETE_MM, daumenkarteSvg, kennzahlen } from "./bedienung-regeln.mjs";
 import { claudeEntscheider, entdeckeLauf } from "./entdecken.mjs";
 import { speicherEntscheider } from "./ki-speicher.mjs";
@@ -250,5 +251,5 @@ Personen: ${alle.map((p) => p.id).join(", ")} (oder --alter 18,30,65)
 }
 
 if (process.argv[1]?.endsWith("schwarm.mjs")) {
-  main().catch((e) => { console.error(e?.message || e); process.exit(2); });
+  main().catch((e) => { console.error(fehlerText(e)); process.exit(2); });
 }

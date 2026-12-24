@@ -3,12 +3,29 @@
   if (window.__leifuiStudioBridge) return;
   window.__leifuiStudioBridge = true;
 
+  // Links und Formulare auf „_top“/„_parent“ wären in der Vorschau wirkungslos (Sandbox): im Rahmen öffnen.
+  if (window.parent !== window && window.parent === window.top) for (const art of ["click", "submit"]) document.addEventListener(art, (e) => {
+    const el = e.target.closest?.("a[href], area[href], form");
+    const ziel = el?.getAttribute("target") ?? document.querySelector("base[target]")?.getAttribute("target");
+    if (el && /^_(top|parent)$/i.test(ziel || "")) el.setAttribute("target", "_self");
+  }, true);
+
   // Im Iframe keinen alten Service Worker registrieren lassen (sonst umgeht die App den Live-Proxy).
   if (window.parent !== window) {
     try {
-      if (navigator.serviceWorker) {
-        navigator.serviceWorker.register = () => Promise.resolve({});
-        navigator.serviceWorker.getRegistrations?.().then((l) => l.forEach((r) => r.unregister())).catch(() => {});
+      const sw = navigator.serviceWorker;
+      if (sw) {
+        sw.getRegistrations?.().then((l) => l.forEach((r) => r.unregister())).catch(() => {});
+        // Attrappe, damit Apps mit Registrierung weiterlaufen; die Oberfläche weist darauf hin.
+        const reg = Object.assign(new EventTarget(), { installing: null, waiting: null, active: null, scope: `${location.origin}/`, update: () => Promise.resolve(), unregister: () => Promise.resolve(true),
+          showNotification: () => Promise.resolve(), getNotifications: () => Promise.resolve([]),
+          pushManager: { getSubscription: () => Promise.resolve(null), permissionState: () => Promise.resolve("prompt"), subscribe: () => Promise.reject(new DOMException("Im Studio nicht verfügbar.", "NotAllowedError")) } });
+        // Apps, die vor dem ersten Rendern auf „ready“ warten, blieben sonst leer.
+        Object.defineProperty(sw, "ready", { configurable: true, get: () => Promise.resolve(reg) });
+        sw.register = () => {
+          window.parent.postMessage({ typ: "leifui:sw" }, window.location.origin);
+          return Promise.resolve(reg);
+        };
       }
     } catch {}
   }
@@ -343,14 +360,27 @@
     };
     const fluss = sichtbareFlussKinder(el);
     for (const k of fluss) add(k);
+    const box = el.getBoundingClientRect();
     for (const n of el.childNodes) {
       if (n.nodeType !== 3 || !n.textContent.trim()) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      for (const rr of range.getClientRects()) add(rr);
+      // Bildersatz mit text-indent: Text weit außerhalb ist kein sichtbarer Inhalt.
+      for (const rr of range.getClientRects()) if (rr.right > box.left && rr.left < box.right && rr.bottom > box.top && rr.top < box.bottom) add(rr);
     }
     if (!Number.isFinite(minL)) return null;
     return { left: minL, top: minT, width: maxR - minL, height: maxB - minT };
+  };
+
+  // Aufklapp-Pfeile und Symbole aus ::before/::after belegen Platz, lassen sich aber nicht vermessen: Breite aus dem Stil.
+  // → Pixel, 0 ohne Platzbedarf, null wenn unbekannt (Text im Zeilenfluss).
+  const pseudoBreite = (el, welches, zeile) => {
+    const p = getComputedStyle(el, welches);
+    if (["none", "normal", ""].includes(p.content) || p.display === "none" || /^(absolute|fixed)$/.test(p.position) || (!zeile && p.display === "block")) return 0;
+    let w = parseFloat(p.width), rahmen = p.boxSizing !== "border-box"; // bei border-box steckt beides schon in der Breite
+    if (!Number.isFinite(w)) { if (!/^(""|'')$/.test(p.content)) return null; w = 0; rahmen = true; }
+    const raender = ["marginLeft", "marginRight", ...(rahmen ? ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"] : [])];
+    return raender.reduce((s, k) => s + (parseFloat(p[k]) || 0), w);
   };
 
   const boxAbstaende = (aussen, innen, tol = Z_TOL) => {
@@ -550,9 +580,18 @@
       // Zentrierungs-Prüfung innerhalb kompakter Knöpfe/Pillen/Karten (ohne seitliches Zusatz-Badge)
       const istKlein = r.width <= 64 || r.height <= 64;
       const hatZusatzRechts = el.matches("button.jk-start") && Boolean(el.parentElement?.querySelector(".jk-start-zeit"));
-      const zAbsichtX = st.textAlign === "center"
-        || ((st.display.includes("flex") || st.display.includes("grid")) && (st.justifyContent === "center" || st.placeItems === "center" || st.justifyItems === "center"))
-        || (el.tagName === "BUTTON" && !hatZusatzRechts);
+      const flexOderRaster = st.display.includes("flex") || st.display.includes("grid");
+      const mittigGesetzt = flexOderRaster && (st.justifyContent === "center" || st.placeItems === "center" || st.justifyItems === "center");
+      // Ausdrücklich an einer Kante (Aufklapp-, Menü- und Teilen-Zeilen) ist Absicht, auch bei <button>. In einer
+      // Flex-Zeile bestimmt allein justify-content die Lage; text-align (bei <button> immer „center“) wirkt nicht.
+      const flexZeile = st.display.includes("flex") && !st.flexDirection.startsWith("column");
+      const teile = [...el.childNodes].filter((n) => (n.nodeType === 1 ? getComputedStyle(n).display !== "none" && !/^(absolute|fixed)$/.test(getComputedStyle(n).position) : n.nodeType === 3 && n.textContent.trim()));
+      const nebeneinander = flexZeile || !/flex|grid/.test(st.display);
+      const [vor, nach] = nebeneinander ? [pseudoBreite(el, "::before", flexZeile), pseudoBreite(el, "::after", flexZeile)] : [0, 0];
+      const linksGesetzt = !mittigGesetzt && (flexZeile
+        ? st.justifyContent !== "normal" || teile.length + (vor ? 1 : 0) + (nach ? 1 : 0) > 1
+        : /^(left|start|-webkit-left)$/.test(st.textAlign) || (flexOderRaster && /^(flex-start|flow-start|start|left)$/.test(st.justifyContent)));
+      const zAbsichtX = !linksGesetzt && (st.textAlign === "center" || mittigGesetzt || (el.tagName === "BUTTON" && !hatZusatzRechts));
       const zAbsichtY = istKlein || r.height <= 96
         || ((st.display.includes("flex") || st.display.includes("grid")) && (st.alignItems === "center" || st.placeItems === "center"));
       const ir = !hatZusatzRechts ? inhaltRectVon(el) : null;
@@ -560,14 +599,21 @@
         const tol = istKlein ? Z_TOL_KLEIN : Z_TOL;
         const m = boxAbstaende(innenBoxVon(el), ir, tol);
         if (m) {
-          const minR = Math.min(m.links, m.rechts);
-          const fastMittig = minR >= 6 && m.diffX > tol && m.diffX <= Math.min(28, r.width * 0.16);
-          const schiefX = (zAbsichtX || fastMittig) && m.diffX > tol;
-          const schiefY = zAbsichtY && m.oben >= -1 && m.unten >= -1 && m.diffY > tol;
+          const luecke = flexZeile ? parseFloat(st.columnGap) || 0 : 0;
+          const [vl, vr] = st.direction === "rtl" ? [nach, vor] : [vor, nach];
+          const links = m.links - (vl ? vl + luecke : 0), rechts = m.rechts - (vr ? vr + luecke : 0);
+          const diffX = vor === null || nach === null ? 0 : Math.abs(links - rechts);
+          const minR = Math.min(links, rechts);
+          const fastMittig = !linksGesetzt && minR >= 6 && diffX > tol && diffX <= Math.min(28, r.width * 0.16);
+          const schiefX = (zAbsichtX || fastMittig) && diffX > tol;
+          // Ein Abstand zur einseitigen Trennlinie (Kopf mit border-bottom) ist Absicht.
+          const oben = parseFloat(st.paddingTop), unten = parseFloat(st.paddingBottom), rahmenO = parseFloat(st.borderTopWidth), rahmenU = parseFloat(st.borderBottomWidth);
+          const trennlinie = (rahmenU > 0 && !rahmenO && unten > oben + tol) || (rahmenO > 0 && !rahmenU && oben > unten + tol);
+          const schiefY = !trennlinie && zAbsichtY && m.oben >= -1 && m.unten >= -1 && m.diffY > tol;
           if (schiefX || schiefY) {
-            const maxD = Math.max(schiefX ? m.diffX : 0, schiefY ? m.diffY : 0);
+            const maxD = Math.max(schiefX ? diffX : 0, schiefY ? m.diffY : 0);
             const parts = [];
-            if (schiefX) parts.push(`L ${Math.round(m.links)} / R ${Math.round(m.rechts)} px (Δ ${Math.round(m.diffX)})`);
+            if (schiefX) parts.push(`L ${Math.round(links)} / R ${Math.round(rechts)} px (Δ ${Math.round(diffX)})`);
             if (schiefY) parts.push(`O ${Math.round(m.oben)} / U ${Math.round(m.unten)} px (Δ ${Math.round(m.diffY)})`);
             befunde.push({
               art: "zentrierung",
@@ -687,7 +733,7 @@
       else liveAudit();
     } else if (d.typ === "leifui:ausrichtung-messen") {
       let messung = null;
-      try { window.__leifuiAusrichtung.zeichnen({}); messung = window.__leifuiAusrichtung.messen(); } catch {}
+      try { window.__leifuiAusrichtung.zeichnen({}); messung = window.__leifuiAusrichtung.messen(); } catch (e) { console.warn("LeifUI: Ausrichtung nicht messbar", e); }
       senden({ typ: "leifui:ausrichtung", nr: d.nr, messung, route: `${location.pathname}${location.hash}` });
     } else if (d.typ === "leifui:hilfslinien") {
       const alle = d.alle || [];

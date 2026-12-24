@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
-import { windowsMessung } from "../src/windows-regeln.mjs";
+import { windowsBewertbar, windowsMessung, windowsOhneEigeneZiele } from "../src/windows-regeln.mjs";
 import { pngLesen } from "../src/android-regeln.mjs";
 import { bewerten, personasLaden } from "../src/testpersonen-regeln.mjs";
 
@@ -16,6 +16,13 @@ function png(breite, hoehe, grund, rechtecke = []) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(breite, 0); ihdr.writeUInt32BE(hoehe, 4); ihdr[8] = 8; ihdr[9] = 2;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(roh)), chunk("IEND", Buffer.alloc(0))]);
 }
+
+test("Windows: Namen für Vorleser (Farbfelder, Symbolknöpfe) sind kein sichtbarer Text mit Kontrast", () => {
+  const bild = pngLesen(png(400, 200, [32, 32, 32], [{ x: 20, y: 20, w: 20, h: 20, farbe: [0, 0, 0] }, { x: 60, y: 20, w: 24, h: 24, farbe: [60, 60, 60] }, { x: 110, y: 30, w: 60, h: 4, farbe: [90, 90, 90] }]));
+  const knopf = (name, x, w, h) => ({ controlType: "ControlType.Button", name, x, y: 20, w, h, enabled: true, offscreen: false });
+  const m = windowsMessung({ fenster: { x: 0, y: 0, w: 400, h: 200 }, dichte: 96, bild, elemente: [knopf("Schwarz", 20, 20, 20), knopf("Speichern unter", 60, 24, 24), knopf("Abbrechen", 100, 100, 24)] });
+  assert.deepEqual(m.kontraste.map((k) => k.text), ["Abbrechen"]);
+});
 
 test("Windows: UI-Automation-Dump mit 150-%-Skalierung (144 dpi) und Kontrastschätzung aus PNG", async () => {
   const bild = pngLesen(png(600, 400, [255, 255, 255], [{ x: 30, y: 30, w: 200, h: 30, farbe: [195, 195, 195] }]));
@@ -46,4 +53,16 @@ test("Windows: UI-Automation-Dump mit 150-%-Skalierung (144 dpi) und Kontrastsch
   assert.ok(arten.includes("ohne-namen"), arten.join(","));
   assert.ok(arten.includes("zielgroesse"), arten.join(","));
   assert.ok(arten.includes("kontrast"), arten.join(","));
+});
+
+test("Windows: ein Fenster, von dem nur die Menüleiste lesbar ist, ist nicht bewertbar", () => {
+  const menue = (name, x) => ({ controlType: "ControlType.MenuItem", eltern: "MenuBar", name, x, y: 30, w: 60, h: 20, enabled: true });
+  const nur = windowsMessung({ fenster: { x: 0, y: 0, w: 800, h: 600 }, elemente: [menue("Datei", 0), menue("Hilfe", 60)] });
+  assert.equal(windowsBewertbar(nur), false);
+  const mit = windowsMessung({ fenster: { x: 0, y: 0, w: 800, h: 600 }, elemente: [menue("Datei", 0), { controlType: "ControlType.Text", name: "Bereit", x: 10, y: 580, w: 60, h: 16, enabled: true }] });
+  assert.equal(windowsBewertbar(mit), true);
+  // Gemessen wird der Text, aber Bedienelemente gibt es außer der Menüleiste keine: das muss im Bericht stehen.
+  assert.equal(windowsOhneEigeneZiele(mit), true);
+  const knopf = windowsMessung({ fenster: { x: 0, y: 0, w: 800, h: 600 }, elemente: [{ controlType: "ControlType.Button", name: "OK", x: 10, y: 40, w: 80, h: 30, enabled: true }] });
+  assert.equal(windowsOhneEigeneZiele(knopf), false);
 });

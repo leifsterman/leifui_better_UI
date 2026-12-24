@@ -66,7 +66,7 @@ test("add a task", async ({ browser }) => {
 | Command | Purpose |
 |---|---|
 | `leifui init --mcp` | Auto-detect tokens & dev URL, create `leifui.json` and `.mcp.json` (`--gitignore`, `--zielprofil`) |
-| `leifui projekt [dir] [--pruefen]` | Detect the languages and parts of a project, start them and test every UI, mixed stacks included: Kotlin, Java, Dart, JavaScript, TypeScript, C#, C++, Python, R, Julia, Mojo, PHP, Ruby, Go, Rust (SQL through the app that shows the data). Starts nothing without `--pruefen`, never installs anything |
+| `leifui projekt [dir] [--pruefen]` | Detect the languages and parts of a project, start them and test every UI, mixed stacks included: Kotlin, Java, Dart, JavaScript, TypeScript, C#, C++, Python, R, Julia, Mojo, PHP, Ruby, Go, Rust (SQL through the app that shows the data), and static pages (`index.html` or `lokal` in `leifui.json`), which LeifUI serves itself. Starts nothing without `--pruefen`, never installs anything |
 | `leifui atelier` | **Atelier**: generate several app designs, click through them, vary, comment and refine them with self-critique (also as MCP tool `leifui_atelier`) |
 | `leifui ui --offen` | Start **Studio v2** (`390 Touch + 1280 Desktop` Dual-Emulator, built-in demo app, live check, multi-provider AI) |
 | `leifui pruefen --url <url>` | Rule layer and personas (perception, comprehension, motor/thumb, findability, conventions, moments, WCAG 2.2) |
@@ -81,7 +81,7 @@ test("add a task", async ({ browser }) => {
 | `leifui entdecken … --wiederholen` | Replays paths the AI found, without AI; exit 1 when one breaks |
 | `leifui synthese` | Sensitivity gate: 17 injected UI, form and vision defects must be found |
 | `leifui kalibrieren` | Compare simulation with observations of real people (`TESTPROTOKOLL.md`) |
-| `leifui android --paket <id>` / `leifui windows --titel "<name>"` | Native Android (adb) and Windows (UI Automation) audits |
+| `leifui android --paket <id>` (or `--aktuell`) / `leifui windows --titel "<name>"` | Native Android (adb) and Windows (UI Automation) audits |
 | `leifui stelle`, `leifui diff`, `leifui vorbilder`, `leifui ki` | Point → element, layout diff, reference apps, AI persona comments |
 | `leifui anmelden`, `leifui datenschutz`, `leifui doctor`, `leifui update` | Login state, privacy scan, self-check, update check |
 

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import http from "node:http";
+import net from "node:net";
+import { gzipSync } from "node:zlib";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -13,8 +16,14 @@ import {
   regelnAnwenden,
   tokensAnwenden,
   proxyZielPruefen,
+  proxyAnfrageKopf,
+  proxyAntwortKopf,
   htmlMitStudioBridge,
+  appAdressenRelativ,
   androidAktionPruefen,
+  androidTextBefehl,
+  shellText,
+  startbarePakete,
   kiBilderPruefen,
   studioKiAuftrag,
 } from "../src/studio-regeln.mjs";
@@ -45,6 +54,7 @@ test("Studio-Regeln: Proxy erlaubt nur localhost/127.0.0.1 und HTML-Bridge escap
   assert.equal(ok.origin, "http://127.0.0.1:4199");
   assert.equal(ok.pfad, "/app?tasks=12");
   assert.throws(() => proxyZielPruefen("https://example.com"), /lokale Adressen/);
+  assert.throws(() => proxyZielPruefen("https://localhost:3000"), /nur über http:\/\/.*ohne HTTPS/);
   assert.throws(() => proxyZielPruefen("http://169.254.169.254/latest"), /lokale Adressen/);
 
   const html = htmlMitStudioBridge("<html><head><title>Test</title></head><body></body></html>", {
@@ -60,10 +70,33 @@ test("Studio-Regeln: Proxy erlaubt nur localhost/127.0.0.1 und HTML-Bridge escap
 test("Studio-Regeln: Android-Aktionen whitelisten Tasten und blocken Shell-Injection", () => {
   assert.deepEqual(androidAktionPruefen({ art: "tap", x: 50, y: 80 }), { art: "tap", x: 50, y: 80 });
   assert.deepEqual(androidAktionPruefen({ art: "key", taste: "back" }), { art: "key", taste: "BACK", keycode: 4 });
-  assert.equal(androidAktionPruefen({ art: "text", text: "Hallo Welt" }).text, "Hallo%sWelt");
+  assert.equal(androidAktionPruefen({ art: "text", text: "Hallo Welt" }).befehl, "input text 'Hallo Welt'");
   assert.throws(() => androidAktionPruefen({ art: "key", taste: "RM" }), /nicht erlaubt/);
-  assert.throws(() => androidAktionPruefen({ art: "text", text: "abc; rm -rf /" }), /nicht erlaubte Zeichen/);
+  // Sonderzeichen sind erlaubt, stehen aber wörtlich in Anführungszeichen.
+  assert.equal(androidAktionPruefen({ art: "text", text: "abc; echo x" }).befehl, "input text 'abc; echo x'");
+  for (const text of ["", "a\nb", "a\tb", "🙂", "x".repeat(121)]) assert.throws(() => androidAktionPruefen({ art: "text", text }), /leer, länger/, JSON.stringify(text));
+  assert.deepEqual(androidAktionPruefen({ art: "tap", x: 1, y: 2, breite: 2400, hoehe: 1080 }).groesse, { b: 2400, h: 1080 });
+  assert.equal(androidAktionPruefen({ art: "tap", x: 1, y: 2, breite: "1e9", hoehe: 1080 }).groesse, undefined);
   assert.throws(() => androidAktionPruefen({ art: "tap", x: 150, y: 10 }), /Koordinate/);
+});
+
+test("Android-Text: Umlaute über Tottasten, „%“ einzeln, alles wörtlich eingepackt", () => {
+  assert.equal(androidTextBefehl("Grüße"), "input text 'Gr' && input keycombination 57 49 && input text u && input keycombination 57 47 && input text 'e'");
+  assert.equal(androidTextBefehl("Ä"), "input keycombination 57 49 && input text A && input keyevent 21 && input keyevent 67 && input keyevent 22");
+  assert.equal(androidTextBefehl("100%sicher"), "input text '100' && input text '%' && input text 'sicher'");
+  assert.equal(shellText("O'Brien"), "'O'\\''Brien'");
+  // Die Geräte-Shell ist eine POSIX-Shell: der eingepackte Text muss unverändert ankommen.
+  // Absichtlich harmlose Proben: bei einem Fehler im Einpacken käme nur anderer Text heraus.
+  for (const probe of ["O'Brien", "a; echo INJ && b", "$(echo INJ) `echo INJ` ${HOME}", 'Er sagte "ja" \\ nein', "-n *?~#|<>()", "''"]) {
+    let aus;
+    try { aus = execFileSync("sh", ["-c", `printf %s ${shellText(probe)}`], { encoding: "utf8" }); } catch (e) { if (e.code === "ENOENT") return; throw e; }
+    assert.equal(aus, probe);
+  }
+});
+
+test("Android: startbare Apps aus der Paketabfrage", () => {
+  const text = "15 activities found:\n  Activity #0:\n    priority=0 preferredOrder=0\n    com.android.settings/.Settings\n  Activity #1:\n    com.google.android.deskclock/com.android.deskclock.DeskClock\n    com.android.settings/.Other\n";
+  assert.deepEqual(startbarePakete(text), ["com.android.settings", "com.google.android.deskclock"]);
 });
 
 test("UI-Server: Entwurf-CRUD, Übernahme/Rollback und Reverse-Proxy mit Bridge", async () => {
@@ -158,6 +191,314 @@ test("UI-Server: Entwurf-CRUD, Übernahme/Rollback und Reverse-Proxy mit Bridge"
     await new Promise((r) => (srv ? srv.close(r) : r()));
     await new Promise((r) => (appSrv ? appSrv.close(r) : r()));
     await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("Studio-Proxy: LeifUI-Cookies bleiben hier, Herkunft und Weiterleitungen gehören zur App", () => {
+  const ziel = new URL("http://127.0.0.1:5173");
+  const k = proxyAnfrageKopf({ host: "127.0.0.1:4177", origin: "http://127.0.0.1:4177", referer: "http://127.0.0.1:4177/login?x=1", cookie: "leifui_t=geheim; sitzung=1; leifui_app=1", "x-leifui-token": "geheim" }, ziel);
+  assert.deepEqual(k, { host: "127.0.0.1:5173", origin: "http://127.0.0.1:5173", referer: "http://127.0.0.1:5173/login?x=1", cookie: "sitzung=1" });
+  assert.equal(proxyAnfrageKopf({ host: "127.0.0.1:4177", origin: "http://fremd.example", cookie: "leifui_t=x" }, ziel).origin, "http://fremd.example");
+  const a = proxyAntwortKopf({ location: "http://localhost:5173/intern?a=1", "set-cookie": ["s=1; Path=/; Domain=localhost; HttpOnly", "leifui_t=fremd"] }, ziel);
+  assert.equal(a.location, "/intern?a=1");
+  assert.deepEqual(a["set-cookie"], ["s=1; Path=/; HttpOnly"]);
+  assert.equal(proxyAntwortKopf({ location: "http://localhost:9999/x" }, ziel).location, "http://localhost:9999/x");
+  assert.equal(proxyAntwortKopf({ location: "https://example.org/x" }, ziel).location, "https://example.org/x");
+});
+
+test("UI-Server: WebSockets der App laufen durch den Proxy, fremde Herkunft nicht", async () => {
+  const appSrv = http.createServer((req, res) => res.writeHead(404).end());
+  appSrv.on("upgrade", (req, sock) => {
+    sock.end(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: leifui_t=FALSCH; Path=/\r\nSet-Cookie: s=2; Path=/; Domain=localhost\r\nx-gesehen: ${req.headers.cookie || "-"}|${req.headers.origin}\r\n\r\n`);
+  });
+  await new Promise((r) => appSrv.listen(0, "127.0.0.1", r));
+  const srv = uiServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port, appOrigin = `http://127.0.0.1:${appSrv.address().port}`;
+  try {
+    await fetch(`http://127.0.0.1:${port}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify({ url: appOrigin }) });
+    let gesetzt;
+    const verbinden = (origin) => new Promise((ok) => {
+      const a = http.request({ host: "127.0.0.1", port, path: "/hmr", headers: { connection: "Upgrade", upgrade: "websocket", origin, cookie: `leifui_t=${TOKEN}; s=1` } });
+      a.on("upgrade", (ant, sock) => { sock.destroy(); gesetzt = ant.headers["set-cookie"]; ok(ant.headers["x-gesehen"]); });
+      a.on("response", (ant) => ok(`Antwort ${ant.statusCode}`));
+      a.on("error", () => ok("abgelehnt"));
+      a.end();
+    });
+    assert.equal(await verbinden(`http://127.0.0.1:${port}`), `s=1|${appOrigin}`);
+    assert.deepEqual(gesetzt, ["s=2; Path=/"], "die App setzt nur ihre eigenen Cookies");
+    assert.equal(await verbinden("http://127.0.0.1:1"), "abgelehnt");
+  } finally {
+    srv.closeAllConnections();
+    appSrv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
+    await new Promise((r) => appSrv.close(r));
+  }
+});
+
+test("UI-Server: Abbruch mitten in der Antwort der App lässt den Server weiterlaufen", async () => {
+  const appSrv = http.createServer((req, res) => {
+    if (req.url === "/nachher") return res.end("ok");
+    res.writeHead(200, { "content-type": "text/html", "content-length": "1000" });
+    res.write("<html><body>");
+    if (req.url === "/reisst") setTimeout(() => res.socket.destroy(), 50);
+  });
+  await new Promise((r) => appSrv.listen(0, "127.0.0.1", r));
+  const srv = uiServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}`, kopf = { "x-leifui-token": TOKEN };
+  try {
+    await fetch(`${base}/api/studio/ziel`, { method: "POST", headers: { ...kopf, "content-type": "application/json" }, body: JSON.stringify({ url: `http://127.0.0.1:${appSrv.address().port}` }) });
+    assert.equal((await fetch(`${base}/reisst`, { headers: kopf })).status, 502);
+    await assert.rejects(fetch(`${base}/langsam`, { headers: kopf, signal: AbortSignal.timeout(200) }));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(await (await fetch(`${base}/nachher`, { headers: kopf })).text(), "ok");
+  } finally {
+    srv.closeAllConnections();
+    appSrv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
+    await new Promise((r) => appSrv.close(r));
+  }
+});
+
+test("UI-Server: eigene /api-Adressen der App gehen an die App, LeifUIs Aufrufe bleiben bei LeifUI", async () => {
+  const appSrv = http.createServer((req, res) => {
+    let inhalt = "";
+    req.on("data", (d) => (inhalt += d));
+    req.on("end", () => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ app: req.url, methode: req.method, inhalt, cookie: req.headers.cookie || "" })));
+  });
+  await new Promise((r) => appSrv.listen(0, "127.0.0.1", r));
+  const srv = uiServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    await fetch(`${base}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify({ url: `http://127.0.0.1:${appSrv.address().port}` }) });
+    const cookie = { cookie: `leifui_t=${TOKEN}; s=1` };
+    assert.deepEqual(await (await fetch(`${base}/api/geraete?t=123`, { headers: cookie })).json(), { app: "/api/geraete?t=123", methode: "GET", inhalt: "", cookie: "s=1" });
+    assert.equal((await (await fetch(`${base}/api/emulator`, { method: "POST", headers: cookie, body: "x=1" })).json()).inhalt, "x=1");
+    assert.ok(!("app" in (await (await fetch(`${base}/api/geraete?t=${TOKEN}`)).json())));
+    assert.equal((await fetch(`${base}/api/geraete`)).status, 403);
+    // Auch eine App-Seite namens „/atelier“ gehört in der Vorschau der App, LeifUIs Atelier bleibt erreichbar.
+    const vorschau = (p) => new Promise((ok) => http.request({ host: "127.0.0.1", port: srv.address().port, path: p, headers: { ...cookie, "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin" } }, (r) => { let t = ""; r.on("data", (d) => (t += d)); r.on("end", () => ok({ status: r.statusCode, t })); }).end());
+    assert.match((await vorschau("/atelier")).t, /"app":"\/atelier"/);
+    assert.match((await vorschau("/atelier/kurs-1")).t, /"app":"\/atelier\/kurs-1"/);
+    assert.doesNotMatch((await vorschau("/atelier/entwurf?projekt=x&design=y")).t, /"app":/);
+    assert.match(await (await fetch(`${base}/atelier?t=${TOKEN}`, { headers: { "sec-fetch-dest": "iframe" } })).text(), /atelier\.css/);
+    // Doppelter Schrägstrich (oft aus zusammengesetzten Adressen) ist ein Pfad, kein Rechnername.
+    assert.equal((await (await fetch(`${base}//assets/x.js`, { headers: cookie })).json()).app, "//assets/x.js");
+  } finally {
+    srv.closeAllConnections();
+    appSrv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
+    await new Promise((r) => appSrv.close(r));
+  }
+});
+
+test("Studio-Bridge: ein CSP-<meta> der App blockiert die Vorschau nicht", () => {
+  const html = htmlMitStudioBridge('<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'self\'"></head>', { bridgeUrl: "/b.js" });
+  assert.ok(!/content-security-policy/i.test(html));
+  assert.ok(html.includes('<meta charset="utf-8">') && html.includes('<script src="/b.js">'));
+});
+
+test("Studio-Bridge: Einbau ohne <head> hält den Standardmodus, der Block bleibt reines ASCII", () => {
+  const ohneKopf = htmlMitStudioBridge("<!doctype html><meta charset=utf-8><p>x</p>", { bridgeUrl: "/b.js" });
+  assert.ok(ohneKopf.startsWith("<!doctype html>\n<script"), "vor dem Doctype springt der Quirks-Modus an");
+  assert.match(htmlMitStudioBridge("<html lang=de><body></body></html>", { bridgeUrl: "/b.js" }), /^<html lang=de>\n<script/);
+  assert.match(htmlMitStudioBridge("<head></head>", { bridgeUrl: "/b.js", speicher: { name: "Müller 😀" } }), /^[\x00-\x7f]*$/);
+});
+
+test("Studio-Proxy: absolute Adressen der App werden relativ, Programmtext und Fremdes bleiben", () => {
+  const ziel = new URL("http://127.0.0.1:8000");
+  const roh = [
+    `<a href="http://127.0.0.1:8000/a">x</a><a href='http://localhost:8000'>y</a><img src=http://[::1]:8000/b.png>`,
+    `<script src="http://127.0.0.1:8000/s.js">var action = "http://127.0.0.1:8000/api"</script>`,
+    `<style>@font-face{src:url('http://127.0.0.1:8000/f.woff2')}</style><meta http-equiv=refresh content="0; url=http://127.0.0.1:8000/neu">`,
+    `<a href="http://127.0.0.1:8001/fremd">z</a><a href="/q?return_url=http://127.0.0.1:8000/x">w</a>`,
+  ].join("");
+  assert.equal(appAdressenRelativ(roh, ziel), [
+    `<a href="/a">x</a><a href='/'>y</a><img src=/b.png>`,
+    `<script src="/s.js">var action = "http://127.0.0.1:8000/api"</script>`,
+    `<style>@font-face{src:url('/f.woff2')}</style><meta http-equiv=refresh content="0; url=/neu">`,
+    `<a href="http://127.0.0.1:8001/fremd">z</a><a href="/q?return_url=http://127.0.0.1:8000/x">w</a>`,
+  ].join(""));
+  const kopf = proxyAntwortKopf({ "hx-redirect": "http://localhost:8000/neu", "x-inertia-location": "http://127.0.0.1:8000/login" }, ziel);
+  assert.deepEqual([kopf["hx-redirect"], kopf["x-inertia-location"]], ["/neu", "/login"]);
+  // Abmelden mit „Clear-Site-Data: cookies“ darf LeifUIs Sitzung nicht mitlöschen.
+  const weg = proxyAntwortKopf({ "clear-site-data": '"cache", "cookies", "storage", "executionContexts"', "set-cookie": ["neu=1; Path=/"] }, ziel, "leifui_t=x; sitz=1; __Host-h=2");
+  assert.equal(weg["clear-site-data"], '"cache", "storage"');
+  assert.deepEqual(weg["set-cookie"], ["sitz=; Max-Age=0; Path=/", "__Host-h=; Max-Age=0; Path=/; Secure", "neu=1; Path=/"]);
+  assert.ok(!("clear-site-data" in proxyAntwortKopf({ "clear-site-data": '"cookies"' }, ziel, "")));
+});
+
+test("UI-Server: Vorschau lässt Zeichensatz, Kompression und nachgeladene HTML-Schnipsel heil", async () => {
+  const seiten = {
+    "/latin1": [Buffer.from("<!doctype html><html><head></head><body>Müller</body></html>", "latin1"), { "content-type": "text/html; charset=iso-8859-1" }],
+    "/gzip": [gzipSync("<!doctype html><html><head></head><body>gepackt</body></html>"), { "content-type": "text/html", "content-encoding": "gzip" }],
+    "/teil": ["<tr><td>Zeile</td></tr>", { "content-type": "text/html" }],
+  };
+  const appSrv = http.createServer((req, res) => res.writeHead(200, seiten[req.url][1]).end(seiten[req.url][0]));
+  await new Promise((r) => appSrv.listen(0, "127.0.0.1", r));
+  const srv = uiServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  const holen = (pfad, dest) => new Promise((ok, nein) => http.request({ host: "127.0.0.1", port, path: pfad, headers: { cookie: `leifui_t=${TOKEN}`, "sec-fetch-dest": dest } }, (a) => {
+    const teile = [];
+    a.on("data", (d) => teile.push(d));
+    a.on("end", () => ok({ inhalt: Buffer.concat(teile), kodierung: a.headers["content-encoding"] || "" }));
+  }).on("error", nein).end());
+  try {
+    await fetch(`http://127.0.0.1:${port}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify({ url: `http://127.0.0.1:${appSrv.address().port}` }) });
+    const latin = await holen("/latin1", "iframe");
+    assert.ok(latin.inhalt.includes(Buffer.from("Müller", "latin1")), "latin1 bleibt erhalten");
+    assert.ok(latin.inhalt.includes(`src="/studio-bridge.js"`));
+    // Der Schlüssel steht nicht in der Seite der App (Fehlerdienste und Messwerkzeuge schicken Skriptadressen weiter).
+    assert.ok(!latin.inhalt.includes(TOKEN));
+    const gz = await holen("/gzip", "iframe");
+    assert.equal(gz.kodierung, "");
+    assert.match(gz.inhalt.toString(), /gepackt/);
+    assert.match(gz.inhalt.toString(), /studio-bridge\.js/);
+    assert.equal((await holen("/teil", "empty")).inhalt.toString(), "<tr><td>Zeile</td></tr>");
+    // „identity“ heißt ungepackt: die Seite bekommt die Bridge wie jede andere.
+    seiten["/identisch"] = ["<!doctype html><html><head></head><body>offen</body></html>", { "content-type": "text/html", "content-encoding": "identity" }];
+    const identisch = await holen("/identisch", "iframe");
+    assert.match(identisch.inhalt.toString(), /studio-bridge\.js/);
+    assert.equal(identisch.kodierung, "");
+    seiten["/absolut"] = [`<tr><td><a href="http://127.0.0.1:${appSrv.address().port}/weiter">w</a></td></tr>`, { "content-type": "text/html" }];
+    assert.equal((await holen("/absolut", "empty")).inhalt.toString(), `<tr><td><a href="/weiter">w</a></td></tr>`);
+    // Ein Schlüssel in Adresse oder Referer erreicht die App nie.
+    seiten["/spur"] = ["x", { "content-type": "text/plain" }];
+    let gesehen = "";
+    appSrv.prependListener("request", (req) => { gesehen = `${req.url} ${req.headers.referer || ""}`; req.url = req.url.split("?")[0]; });
+    await fetch(`http://127.0.0.1:${port}/spur?t=${TOKEN}&x=1`, { headers: { referer: `http://127.0.0.1:${port}/?t=${TOKEN}` } });
+    assert.match(gesehen, /x=1/);
+    assert.ok(!gesehen.includes(TOKEN), gesehen);
+  } finally {
+    srv.closeAllConnections();
+    appSrv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
+    await new Promise((r) => appSrv.close(r));
+  }
+});
+
+test("UI-Server: eine App, die annimmt und nie antwortet, hält Zustand und Start nicht minutenlang auf", { timeout: 60000 }, async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-stumm-")), vorher = process.env.LEIFUI_PROJEKT;
+  const offene = new Set();
+  const stumm = net.createServer((s) => { offene.add(s); s.on("error", () => {}); });
+  await new Promise((r) => stumm.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${stumm.address().port}`;
+  await writeFile(path.join(tmp, "leifui.json"), JSON.stringify({ sitzung: { url, server: { befehl: ["node", "-e", "process.exit(1)"], bereit: url } } }));
+  process.env.LEIFUI_PROJEKT = tmp;
+  const srv = uiServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const ruf = (pfad, method = "GET") => fetch(`http://127.0.0.1:${srv.address().port}${pfad}`, { method, headers: { "x-leifui-token": TOKEN }, signal: AbortSignal.timeout(25000) });
+  try {
+    assert.equal((await (await ruf("/api/studio/zustand")).json()).appBereit, false);
+    const start = await ruf("/api/studio/app-starten", "POST");
+    assert.equal(start.status, 502);
+    assert.match((await start.json()).fehler, /antwortet nicht/);
+  } finally {
+    srv.appBeenden();
+    srv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
+    for (const s of offene) s.destroy();
+    await new Promise((r) => stumm.close(r));
+    if (vorher === undefined) delete process.env.LEIFUI_PROJEKT;
+    else process.env.LEIFUI_PROJEKT = vorher;
+    await rm(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test("UI-Server: beendet auch den Server eines Start-Programms, das selbst schon fertig ist", { timeout: 60000 }, async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-rest-")), vorher = process.env.LEIFUI_PROJEKT;
+  const port = await new Promise((ok) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const url = `http://127.0.0.1:${port}`;
+  await writeFile(path.join(tmp, "server.js"), `require("fs").writeFileSync("server.pid", String(process.pid)); require("http").createServer((q, r) => r.end("ok")).listen(${port}, "127.0.0.1");`);
+  await writeFile(path.join(tmp, "start.js"), `require("child_process").spawn(process.execPath, ["server.js"], { stdio: "ignore", detached: true }).unref(); setTimeout(() => process.exit(0), 2500);`);
+  await writeFile(path.join(tmp, "leifui.json"), JSON.stringify({ sitzung: { url, server: { befehl: ["node", "start.js"], bereit: url } } }));
+  process.env.LEIFUI_PROJEKT = tmp;
+  const srv = uiServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const erreichbar = () => fetch(url).then(() => true, () => false);
+  try {
+    const start = await fetch(`http://127.0.0.1:${srv.address().port}/api/studio/app-starten`, { method: "POST", headers: { "x-leifui-token": TOKEN } });
+    assert.equal(start.status, 200);
+    await new Promise((r) => setTimeout(r, 4000)); // das Start-Programm ist jetzt fertig
+    assert.ok(await erreichbar(), "der Server läuft noch");
+    srv.appBeenden();
+    for (let i = 0; i < 80 && await erreichbar(); i++) await new Promise((r) => setTimeout(r, 250));
+    assert.equal(await erreichbar(), false, "der Server läuft nach dem Beenden weiter");
+  } finally {
+    await srv.appBeenden();
+    srv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
+    try { process.kill(Number(await readFile(path.join(tmp, "server.pid"), "utf8"))); } catch { /* schon weg */ }
+    if (vorher === undefined) delete process.env.LEIFUI_PROJEKT;
+    else process.env.LEIFUI_PROJEKT = vorher;
+    await rm(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test("UI-Server: andere lokale Seiten steuern LeifUI nicht über das Cookie", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-csrf-")), vorher = process.env.LEIFUI_PROJEKT;
+  process.env.LEIFUI_PROJEKT = tmp; // ohne leifui.json: kein Vorschau-Ziel, „/api/…“ gehört LeifUI
+  const srv = uiServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const api = (seite) => new Promise((ok) => http.request({ host: "127.0.0.1", port: srv.address().port, path: "/api/studio/sichten", headers: { cookie: `leifui_t=${TOKEN}`, ...(seite ? { "sec-fetch-site": seite } : {}) } }, (a) => { a.resume(); ok(a.statusCode); }).end());
+  try {
+    assert.deepEqual([await api("same-origin"), await api("none"), await api()], [200, 200, 200]);
+    assert.deepEqual([await api("same-site"), await api("cross-site")], [403, 403], "anderer Port gilt als „same-site“ und sendet das Cookie mit");
+  } finally {
+    srv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
+    if (vorher === undefined) delete process.env.LEIFUI_PROJEKT;
+    else process.env.LEIFUI_PROJEKT = vorher;
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("UI-Server: „App starten“ führt npm-Skripte aus und meldet fehlende Programme, statt abzustürzen", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-start-"));
+  const port = await new Promise((ok) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const url = `http://127.0.0.1:${port}`, vorher = process.env.LEIFUI_PROJEKT;
+  await writeFile(path.join(tmp, "package.json"), JSON.stringify({ private: true, scripts: { dev: "node srv.js" } }));
+  // „/“ leitet weiter: die App gilt trotzdem als gestartet.
+  await writeFile(path.join(tmp, "srv.js"), `require("http").createServer((q, r) => r.writeHead(302, { location: "/login" }).end()).listen(${port}, "127.0.0.1");`);
+  const konfig = (befehl) => writeFile(path.join(tmp, "leifui.json"), JSON.stringify({ sitzung: { url, server: { befehl, bereit: url } } }));
+  process.env.LEIFUI_PROJEKT = tmp;
+  const srv = uiServer();
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const starten = () => fetch(`http://127.0.0.1:${srv.address().port}/api/studio/app-starten`, { method: "POST", headers: { "x-leifui-token": TOKEN } });
+  const erreichbar = () => fetch(url, { redirect: "manual" }).then(() => true, () => false);
+  try {
+    await konfig(["gibtesnicht-leifui"]);
+    const fehlt = await starten();
+    assert.equal(fehlt.status, 400);
+    assert.match((await fehlt.json()).fehler, /nicht installiert/);
+    await konfig(["npm", "run", "dev"]);
+    // Doppelklick: nur ein Start, sonst bliebe ein Programm ohne Aufsicht zurück.
+    const zwei = await Promise.all([starten(), starten()]);
+    assert.deepEqual(zwei.map((r) => r.status).sort(), [200, 409]);
+    assert.ok(await erreichbar());
+    // Neustart ohne „bereit“-Adresse: erst ist das alte Programm weg, dann belegt das neue den Port.
+    await writeFile(path.join(tmp, "leifui.json"), JSON.stringify({ sitzung: { url, server: { befehl: ["node", "srv.js"] } } }));
+    assert.equal((await starten()).status, 200);
+    assert.equal((await starten()).status, 200);
+    await new Promise((r) => setTimeout(r, 2000));
+    assert.ok(await erreichbar(), "nach dem Neustart läuft keine App mehr");
+    // Die Oberfläche gibt ihren Zugangsschlüssel nicht als Referer an die Vorschau weiter.
+    const start = await fetch(`http://127.0.0.1:${srv.address().port}/?t=${TOKEN}`);
+    assert.equal(start.headers.get("referrer-policy"), "no-referrer");
+    await start.body.cancel();
+    srv.appBeenden();
+    for (let i = 0; i < 40 && await erreichbar(); i++) await new Promise((r) => setTimeout(r, 250));
+    assert.equal(await erreichbar(), false, "die App läuft nach dem Beenden weiter");
+  } finally {
+    srv.appBeenden();
+    srv.closeAllConnections();
+    await new Promise((r) => srv.close(r));
+    if (vorher === undefined) delete process.env.LEIFUI_PROJEKT;
+    else process.env.LEIFUI_PROJEKT = vorher;
+    await rm(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
 

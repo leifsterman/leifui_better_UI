@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { fehlerText } from "./fehler-kurz.mjs";
 import { berichtBasis, playwrightModul } from "./orte.mjs";
 import { browserStarten } from "./browser-start.mjs";
 import { VERGLEICH_AUFGABEN } from "./vergleich-apps.mjs";
@@ -68,5 +69,5 @@ async function main() {
 }
 
 if (process.argv[1]?.endsWith("verbesserung.mjs")) {
-  main().catch((e) => { console.error(e?.message || e); process.exit(2); });
+  main().catch((e) => { console.error(fehlerText(e)); process.exit(2); });
 }

@@ -5,7 +5,7 @@ export function auftragBauen(name, p = {}) {
   const text = (v, max = 400) => String(v ?? "").slice(0, max);
   const adresseOk = (u) => /^(https?:\/\/|file:\/\/\/)/i.test(u);
   const paketOk = (x) => /^[A-Za-z][\w]*(\.[A-Za-z][\w]*)+$/.test(x);
-  const serieOk = (x) => !x || /^[\w:.\-]{3,40}$/.test(x);
+  const serieOk = (x) => !x || /^[\w:.\-]{3,80}$/.test(x);
   const auth = () => {
     if (!p.auth) return [];
     const a = String(p.auth).trim();

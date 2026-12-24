@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { fehlerText } from "./fehler-kurz.mjs";
 import { bedienRekorder, kontextFuer } from "./bedienung-browser.mjs";
 import { GERAETE_MM, kennzahlen } from "./bedienung-regeln.mjs";
 import { berichtBasis, playwrightModul } from "./orte.mjs";
@@ -191,5 +192,5 @@ async function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname) || process.argv[1]?.endsWith("vergleich.mjs")) {
-  main().catch((e) => { console.error(e?.message || e); process.exit(2); });
+  main().catch((e) => { console.error(fehlerText(e)); process.exit(2); });
 }

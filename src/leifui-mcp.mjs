@@ -29,7 +29,7 @@ import { gelerntMd } from "./ausrichtung-lernen-regeln.mjs";
 import { standLaden as ausrichtungLaden, urteilSpeichern as ausrichtungUrteil } from "./ausrichtung-lernen.mjs";
 import { missionStarten, vorschlaegeLaden, vorschlaegeSpeichern, auswahlLaden } from "./mission.mjs";
 
-import { SRC, berichtBasis, berichtOrdner } from "./orte.mjs";
+import { SRC, berichtBasis, berichtOrdner, skriptArgumente } from "./orte.mjs";
 const BERICHT = () => path.join(berichtOrdner(), "testpersonen.md");
 const VERSION = "1.0.0";
 
@@ -39,7 +39,7 @@ const fehler = (t) => ({ content: [{ type: "text", text: t }], isError: true });
 /** Startet den Live-Tester als eigenen Prozess (Playwright bleibt aus dem Server heraus). */
 function liveTester(argumente, { zeitMs = 15 * 60 * 1000 } = {}) {
   return new Promise((ok) => {
-    const p = spawn(process.execPath, [path.join(SRC, "testpersonen-browser-pruefung.mjs"), ...argumente], { cwd: projektWurzel(), env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(process.execPath, skriptArgumente("testpersonen-browser-pruefung.mjs", argumente), { cwd: projektWurzel(), env: process.env, stdio: ["ignore", "pipe", "pipe"] });
     let aus = "", err = "";
     p.stdout.on("data", (d) => { aus += d; });
     p.stderr.on("data", (d) => { err += d; });
@@ -51,7 +51,7 @@ function liveTester(argumente, { zeitMs = 15 * 60 * 1000 } = {}) {
 /** Startet ein anderes LeifUI-Skript als eigenen Prozess und gibt Ausgabe zurück. */
 function skript(datei, argumente, { zeitMs = 20 * 60 * 1000 } = {}) {
   return new Promise((ok) => {
-    const p = spawn(process.execPath, [path.join(SRC, datei), ...argumente], { cwd: projektWurzel(), env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(process.execPath, skriptArgumente(datei, argumente), { cwd: projektWurzel(), env: process.env, stdio: ["ignore", "pipe", "pipe"] });
     let aus = "", err = "";
     p.stdout.on("data", (d) => { aus += d; }); p.stderr.on("data", (d) => { err += d; });
     const uhr = setTimeout(() => p.kill(), zeitMs);

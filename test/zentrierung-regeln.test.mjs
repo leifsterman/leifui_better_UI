@@ -30,7 +30,7 @@ test("kastenAbstaende misst exakt mittige und verschobene Boxen", () => {
   assert.equal(schief.mittigY, false);
 });
 
-test("kastenZentrierungPruefen erkennt echte VersÃ¤tze und vermeidet Fehlalarme", () => {
+test("kastenZentrierungPruefen erkennt echte Versätze und vermeidet Fehlalarme", () => {
   // Sauber mittig innerhalb Rundungstoleranz (2 px)
   assert.equal(
     kastenZentrierungPruefen({
@@ -71,7 +71,7 @@ test("kastenZentrierungPruefen erkennt echte VersÃ¤tze und vermeidet Fehlalarm
   assert.equal(v?.achse, "y");
   assert.equal(v?.diffY, 8);
 
-  // Fehlalarm-Schutz: bewusst linksbÃ¼ndiger FlieÃŸtext
+  // Fehlalarm-Schutz: bewusst linksbündiger Fließtext
   assert.equal(
     kastenZentrierungPruefen({
       selektor: "p.text",
@@ -111,8 +111,8 @@ test("kastenZentrierungPruefen erkennt echte VersÃ¤tze und vermeidet Fehlalarm
   );
 });
 
-test("gleicheAbstaendePruefen prÃ¼ft GleichmÃ¤ÃŸigkeit, Spacer-Schutz und Gesamt-Zentrierung", () => {
-  // GleichmÃ¤ÃŸige AbstÃ¤nde (10 / 10 / 10) und zentriert
+test("gleicheAbstaendePruefen prüft Gleichmäßigkeit, Spacer-Schutz und Gesamt-Zentrierung", () => {
+  // Gleichmäßige Abstände (10 / 10 / 10) und zentriert
   assert.deepEqual(
     gleicheAbstaendePruefen({
       selektor: ".symbole",
@@ -129,7 +129,7 @@ test("gleicheAbstaendePruefen prÃ¼ft GleichmÃ¤ÃŸigkeit, Spacer-Schutz und 
     [],
   );
 
-  // Ungleiche AbstÃ¤nde (10 / 18 / 10)
+  // Ungleiche Abstände (10 / 18 / 10)
   const ungleich = gleicheAbstaendePruefen({
     selektor: ".symbole",
     richtung: "x",

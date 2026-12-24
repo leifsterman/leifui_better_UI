@@ -20,6 +20,13 @@ test("UI: Zugriff nur von localhost mit Token", () => {
   assert.ok(!zugriffErlaubt({ ...ok, token: "x" }));
   assert.ok(!zugriffErlaubt({ ...ok, host: "boese.example" }));
   assert.ok(!zugriffErlaubt({ ...ok, herkunft: "https://boese.example" }));
+  // Nur die eigene Seite: andere lokale Apps (anderer Port) dürfen trotz Cookie nichts steuern.
+  assert.ok(zugriffErlaubt({ ...ok, herkunft: "http://127.0.0.1:4177" }));
+  assert.ok(!zugriffErlaubt({ ...ok, herkunft: "http://127.0.0.1:3000" }));
+  assert.ok(!zugriffErlaubt({ ...ok, host: "localhost:4177", herkunft: "http://127.0.0.1:4177" }));
+  // Formulare von Seiten mit „Referrer-Policy: no-referrer“ schicken „null“: dann entscheidet Sec-Fetch-Site.
+  assert.ok(zugriffErlaubt({ ...ok, herkunft: "null", seite: "same-origin" }));
+  for (const seite of ["cross-site", "same-site", "none", undefined]) assert.ok(!zugriffErlaubt({ ...ok, herkunft: "null", seite }));
   assert.ok(!zugriffErlaubt({ ...ok, erwartet: "", token: "" }));
 });
 
@@ -46,6 +53,10 @@ test("UI: Synthese- und Trainieren-Aufträge", () => {
   assert.throws(() => auftragBauen("synthese", { url: "ftp://x" }), /http/);
   assert.deepEqual(auftragBauen("trainieren", {}), { skript: "trainieren.mjs", argumente: [] });
   assert.deepEqual(auftragBauen("datenschutz", {}), { skript: "datenschutz.mjs", argumente: [] });
+  assert.deepEqual(auftragBauen("android", { paket: "com.android.settings", seriell: "emulator-5554" }), { skript: "android-pruefung.mjs", argumente: ["--paket", "com.android.settings", "--seriell", "emulator-5554"] });
+  assert.deepEqual(auftragBauen("android", {}).argumente, ["--aktuell"]);
+  assert.throws(() => auftragBauen("android", { paket: "x; echo y" }), /Ungültig/);
+  assert.throws(() => auftragBauen("android", { seriell: "a b" }), /Ungültig/);
   const v = auftragBauen("varianten", { ordner: "entwuerfe", zielprofil: "ultra-minimal:70,verspielt:30", anbieter: "codex" });
   assert.ok(v.argumente.includes("--zielprofil") && v.argumente.includes("--anbieter") && v.argumente.includes("codex"));
   const vf = auftragBauen("varianten", { ordner: "entwuerfe", fortsetzen: true });

@@ -10,7 +10,7 @@ import { projektWurzel } from "./orte.mjs";
 import { browserStarten } from "./browser-start.mjs";
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
+  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
   const url = arg("url", "");
   if (!/^https?:\/\//i.test(url)) {
     console.error("Aufruf: leifui anmelden --url https://… [--ausgabe .leifui/auth.json] [--geraet handy|desktop]");

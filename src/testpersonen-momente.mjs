@@ -39,7 +39,7 @@ function beobachtungLesen() {
 
 /** Im Browser: sichtbare Elemente merken (für „was ist neu“) und Lagen wichtiger Elemente in Seitenkoordinaten. */
 function lagenMerken() {
-  const sichtbar = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05; };
+  const sichtbar = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return e.checkVisibility() && r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05; };
   // Nur, was jetzt im Bild ist: Ein Menü, das außerhalb wartet (left: -100 %), gilt nach dem Öffnen als neu.
   const imBild = (e) => { const r = e.getBoundingClientRect(); return r.right > 4 && r.left < innerWidth - 4 && r.bottom > 4 && r.top < innerHeight - 4; };
   let i = 0;
@@ -71,16 +71,17 @@ function lagenVergleichen(vorher) {
 /** Im Browser: Erscheinung eines Elements für den Vorher-nachher-Vergleich. */
 function erscheinung(e) {
   const s = getComputedStyle(e);
-  const m = new DOMMatrixReadOnly(s.transform === "none" ? undefined : s.transform);
+  // Lage im Dokument statt nur transform: Bewegung über top, margin oder translate zählt auch.
+  const r = e.getBoundingClientRect();
   const z = s.boxShadow === "none" ? [] : (s.boxShadow.split(/,(?![^(]*\))/)[0].replace(/rgba?\([^)]*\)/, "").match(/-?[\d.]+px/g) || []).map(parseFloat);
-  return { tx: Math.round(m.m41 * 10) / 10, ty: Math.round(m.m42 * 10) / 10, sx: Math.round(z[0] || 0), sy: Math.round(z[1] || 0), blur: Math.round(z[2] || 0), bg: s.backgroundColor, rand: s.borderTopColor + s.borderTopWidth, outline: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 1 ? s.outlineStyle + s.outlineWidth : "", schatten: s.boxShadow, deck: s.opacity, filter: s.filter };
+  return { tx: Math.round((r.left + scrollX) * 10) / 10, ty: Math.round((r.top + scrollY) * 10) / 10, sx: Math.round(z[0] || 0), sy: Math.round(z[1] || 0), blur: Math.round(z[2] || 0), bg: s.backgroundColor, rand: s.borderTopColor + s.borderTopWidth, outline: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 1 && !/transparent|(,|\/)\s*0\)$/.test(s.outlineColor) ? s.outlineStyle + s.outlineWidth : "", schatten: s.boxShadow, deck: s.opacity, filter: s.filter, farbe: s.color, linie: s.textDecorationLine };
 }
 
 // ── Menü ─────────────────────────────────────────────────────────────────
 async function menueMoment(page, ergebnis) {
   const info = await page.evaluate(([quelle, flags]) => {
     const MENUE = new RegExp(quelle, flags);
-    const sichtbar = (e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(e).visibility !== "hidden"; };
+    const sichtbar = (e) => { const r = e.getBoundingClientRect(); return e.checkVisibility() && r.width > 4 && r.height > 4 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(e).visibility !== "hidden"; };
     const kandidaten = [...document.querySelectorAll("button, [role=button], a[href], summary")].filter(sichtbar);
     const name = (e) => (e.getAttribute("aria-label") || e.getAttribute("title") || e.innerText || "").trim().replace(/\s+/g, " ");
     const k = kandidaten.find((e) => MENUE.test(name(e))) || kandidaten.find((e) => e.hasAttribute("aria-haspopup") || (e.hasAttribute("aria-expanded") && e.getAttribute("aria-controls"))) || kandidaten.find((e) => /hamburger|menu-toggle|nav-toggle|burger|menue/i.test(e.className));
@@ -98,7 +99,7 @@ async function menueMoment(page, ergebnis) {
   m.animationen = await page.evaluate(beobachtungLesen);
   Object.assign(m, await page.evaluate((controls) => {
     const k = document.querySelector("[data-tp-menue]");
-    const sichtbar = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 20 && r.height > 20 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05 && r.right > 4 && r.left < innerWidth - 4 && r.bottom > 4 && r.top < innerHeight - 4; };
+    const sichtbar = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return e.checkVisibility() && r.width > 20 && r.height > 20 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05 && r.right > 4 && r.left < innerWidth - 4 && r.bottom > 4 && r.top < innerHeight - 4; };
     let menue = controls ? document.getElementById(controls) : null;
     if (!menue || !sichtbar(menue)) {
       const neu = [...document.querySelectorAll("body *:not([data-tp-vorher])")].filter(sichtbar).filter((e) => { const v = e.parentElement; return !v || v === document.body || v.hasAttribute("data-tp-vorher"); }); // äußerstes neues Element
@@ -109,6 +110,8 @@ async function menueMoment(page, ergebnis) {
     if (menue) menue.setAttribute("data-tp-offen", "1");
     return {
       geoeffnet: Boolean(menue),
+      // Nur schwebende Menüs verdecken Inhalt; aufklappende im Seitenfluss dürfen mitscrollen.
+      ueberlagert: (() => { for (let e = menue; e && e !== document.body; e = e.parentElement) if (/fixed|absolute/.test(getComputedStyle(e).position)) return true; return false; })(),
       ariaNachher: k?.getAttribute("aria-expanded") ?? null,
       flaeche: r ? Math.round((Math.min(r.width, innerWidth) * Math.min(r.height, innerHeight)) / (innerWidth * innerHeight) * 100) / 100 : 0,
       // Schließen geht über einen eigenen Knopf oder über den (noch sichtbaren, nicht verdeckten) Menüknopf.
@@ -120,7 +123,7 @@ async function menueMoment(page, ergebnis) {
   }, info.controls));
   const nachher = await page.screenshot();
   // Hintergrund scrollt mit? Nur bei Überlagerungen (≥ 50 % des Bildschirms).
-  if (m.geoeffnet && m.flaeche >= 0.5) {
+  if (m.geoeffnet && m.ueberlagert && m.flaeche >= 0.5) {
     const y0 = await page.evaluate(() => scrollY);
     const vs = page.viewportSize();
     await page.mouse.move(vs.width / 2, vs.height / 2);
@@ -202,42 +205,106 @@ async function tastaturMoment(page, ergebnis) {
 // ── Fokus ────────────────────────────────────────────────────────────────
 async function fokusMoment(page, ergebnis) {
   await page.evaluate(() => {
-    window.__tpBasis = new Map();
-    for (const e of document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")) window.__tpBasis.set(e, JSON.stringify((({ outline, schatten, bg, rand, filter }) => ({ outline, schatten, bg, rand, filter }))(window.__tpErscheinung(e))));
+    window.__tpBasis = new Map(); window.__tpBesucht = new Set();
+    window.__tpMerkmale = ({ outline, schatten, bg, rand, filter, farbe, linie }) => JSON.stringify([outline, schatten, bg, rand, filter, farbe, linie]);
+    for (const e of document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")) window.__tpBasis.set(e, window.__tpMerkmale(window.__tpErscheinung(e)));
   });
   const ohne = [], geprueft = [], reihe = [];
+  let vonVorn = false;
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press("Tab");
     await warte(page, 120);
     const r = await page.evaluate(() => {
-      const e = document.activeElement;
+      let e = document.activeElement;
+      while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
       if (!e || e === document.body) return null;
+      // Rahmen und geschlossene Komponenten: Das Ziel darin ist von außen nicht messbar.
+      // Eigene Elemente mit tabindex oder offener Wurzel haben den Fokus selbst; ohne beides liegt er in einer geschlossenen Wurzel.
+      if (e.tagName === "IFRAME" || (e.tagName.includes("-") && !e.shadowRoot && !e.hasAttribute("tabindex"))) return { innen: true };
+      if (window.__tpBesucht.has(e)) return { schonDa: true };
+      window.__tpBesucht.add(e);
+      window.__tpFokus = e;
       const jetzt = window.__tpErscheinung(e);
       const basis = window.__tpBasis.get(e);
-      const sichtbar = Boolean(jetzt.outline) || (basis && basis !== JSON.stringify((({ outline, schatten, bg, rand, filter }) => ({ outline, schatten, bg, rand, filter }))(jetzt)));
+      // Im Textfeld zeigt schon die Schreibmarke, wo man ist (WCAG 2.4.7).
+      const schreibmarke = e.matches("textarea, [contenteditable]:not([contenteditable=false]), input:not([type]), input[type=text], input[type=search], input[type=email], input[type=password], input[type=tel], input[type=url], input[type=number]") && !e.readOnly && getComputedStyle(e).caretColor !== "rgba(0, 0, 0, 0)";
+      const sichtbar = Boolean(jetzt.outline) || schreibmarke || Boolean(basis && basis !== window.__tpMerkmale(jetzt));
       const q = e.getBoundingClientRect();
       let fest = false; for (let v = e; v && v !== document.body; v = v.parentElement) if (/fixed|sticky/.test(getComputedStyle(v).position)) { fest = true; break; }
-      return { seite: { x: Math.round(q.left + scrollX), y: Math.round(q.top + scrollY) }, fest, name: (e.getAttribute("aria-label") || e.innerText || e.getAttribute("placeholder") || e.tagName).trim().replace(/\s+/g, " ").slice(0, 30), sichtbar, box: { x: Math.round(q.left), y: Math.round(q.top), w: Math.round(q.width), h: Math.round(q.height) } };
+      return { seite: { x: Math.round(q.left + scrollX), y: Math.round(q.top + scrollY) }, fest, name: (e.getAttribute("aria-label") || e.innerText || e.labels?.[0]?.innerText || (/^(submit|button|reset)$/.test(e.getAttribute("type")) && e.value) || e.getAttribute("placeholder") || e.tagName).trim().replace(/\s+/g, " ").slice(0, 30), sichtbar, box: { x: Math.round(q.left), y: Math.round(q.top), w: Math.round(q.width), h: Math.round(q.height) } };
     });
-    if (!r) continue;
+    // Ende der Tab-Reihenfolge: Der nächste Fokus beginnt oben, das ist kein Sprung.
+    if (!r) { vonVorn = geprueft.length > 0; continue; }
+    if (r.innen) continue;
+    if (r.schonDa) break; // einmal ganz herum
+    if (!r.sichtbar) { const bild = await fokusImBild(page).catch(() => false); if (bild === null) r.unklar = true; else r.sichtbar = bild; }
     geprueft.push(r.name);
-    reihe.push({ name: r.name, ...r.seite, fest: r.fest });
-    if (!r.sichtbar) ohne.push(r);
+    reihe.push({ name: r.name, ...r.seite, fest: r.fest, ...(vonVorn ? { neu: true } : {}) });
+    vonVorn = false;
+    if (!r.sichtbar && !r.unklar) ohne.push(r);
   }
   ergebnis.fokus = { geprueft: geprueft.length, ohneSichtbarenFokus: ohne.slice(0, 6), reihe };
+}
+
+/**
+ * Sieht das Bild mit Fokus anders aus als ohne? Findet Ringe über ::before/::after, :focus-within oder Nachbarelemente.
+ * null, wenn sich der Ausschnitt von selbst bewegt (z. B. Karussell): dann lässt sich nichts vergleichen.
+ */
+async function fokusImBild(page) {
+  // Weiches Scrollen (scroll-behavior: smooth) erst ausschwingen lassen, sonst zählt die Bewegung als Fokus.
+  for (let i = 0, vorher = ""; i < 15; i++) {
+    const jetzt = await page.evaluate(() => { const r = window.__tpFokus.getBoundingClientRect(); return `${scrollX},${scrollY},${r.x},${r.y}`; });
+    if (jetzt === vorher) break;
+    vorher = jetzt;
+    await warte(page, 100);
+  }
+  const k = await page.evaluate(() => {
+    const e = window.__tpFokus, v = window.visualViewport;
+    const b = [e, ...(e.labels || [])].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+    if (!b.length) return null;
+    const s = v?.scale || 1, x = v?.offsetLeft || 0, y = v?.offsetTop || 0, rand = 8;
+    return { x1: (Math.min(...b.map((r) => r.left)) - rand - x) * s, y1: (Math.min(...b.map((r) => r.top)) - rand - y) * s, x2: (Math.max(...b.map((r) => r.right)) + rand - x) * s, y2: (Math.max(...b.map((r) => r.bottom)) + rand - y) * s };
+  });
+  if (!k) return false;
+  const vs = page.viewportSize(), x = Math.max(0, k.x1), y = Math.max(0, k.y1);
+  const clip = { x, y, width: Math.min(vs.width, k.x2) - x, height: Math.min(vs.height, k.y2) - y };
+  if (clip.width < 1 || clip.height < 1) return false;
+  const bild = () => page.screenshot({ clip, animations: "disabled" });
+  const vergleich = async () => {
+    const mit = await bild();
+    await warte(page, 150);
+    if (!mit.equals(await bild())) return null;
+    await page.evaluate(() => window.__tpFokus.blur());
+    const ohne = await bild();
+    await page.evaluate(() => window.__tpFokus.focus({ preventScroll: true }));
+    return !mit.equals(ohne);
+  };
+  // Ein Unterschied wird bestätigt: unter Last sieht spätes Nachzeichnen sonst wie eine Fokus-Markierung aus.
+  for (let versuch = 0; versuch < 3; versuch++) {
+    const erst = await vergleich();
+    if (erst === false) return false;
+    const wieder = erst ? await vergleich() : null;
+    if (wieder !== null) return wieder;
+    await warte(page, 250);
+  }
+  return null;
 }
 
 // ── Drücken und Darüberfahren ────────────────────────────────────────────
 async function druckMoment(page, ergebnis, { maus }) {
   const ziel = await page.evaluate((gefahr) => {
     const G = new RegExp(gefahr, "i");
-    const k = [...document.querySelectorAll("button, [role=button], a[href], input[type=submit]")].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 40 && r.height >= 24 && r.top >= 0 && r.bottom <= innerHeight && !G.test(e.innerText || e.value || e.getAttribute("aria-label") || ""); })
-      .map((e) => { const s = getComputedStyle(e); const bg = s.backgroundColor.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0]; const r = e.getBoundingClientRect(); return { e, gewicht: r.width * r.height * ((bg[3] ?? 1) > 0.3 ? 2 : 1) * (s.boxShadow !== "none" ? 1.5 : 1) }; })
+    // Hauptaktion nur, was wie ein Knopf aussieht: Knopf, gefüllte Fläche oder Rahmen; reine Textlinks nicht.
+    // Gefüllt ist auch ein Verlauf; Schatten macht einen Link ebenfalls zum Knopf.
+    const gefuellt = (s) => (Number(s.backgroundColor.match(/[\d.]+/g)?.[3] ?? 1) > 0.3 && !/transparent/.test(s.backgroundColor)) || /gradient\(/.test(s.backgroundImage);
+    const knopfartig = (e) => { if (e.matches("button, [role=button], input[type=submit]")) return true; const s = getComputedStyle(e); return gefuellt(s) || parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== "none"; };
+    const k = [...document.querySelectorAll("button, [role=button], a[href], input[type=submit]")].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 40 && r.height >= 24 && r.top >= 0 && r.bottom <= innerHeight && knopfartig(e) && !G.test(e.innerText || e.value || e.getAttribute("aria-label") || ""); })
+      .map((e) => { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); return { e, gewicht: r.width * r.height * (gefuellt(s) ? 2 : 1) * (s.boxShadow !== "none" ? 1.5 : 1) }; })
       .sort((a, b) => b.gewicht - a.gewicht)[0]?.e;
     if (!k) return null;
     k.setAttribute("data-tp-druck", "1");
     const r = k.getBoundingClientRect();
-    return { name: (k.innerText || k.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 30), x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } };
+    return { name: (k.innerText || (k.tagName === "INPUT" && k.value) || k.getAttribute("aria-label") || k.getAttribute("title") || k.querySelector("img[alt]")?.alt || k.querySelector("svg > title")?.textContent || "ohne Namen").trim().replace(/\s+/g, " ").slice(0, 30), x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } };
   }, GEFAEHRLICH.source);
   if (!ziel) return (ergebnis.druck = { vorhanden: false });
   const d = (ergebnis.druck = { vorhanden: true, knopf: ziel.name, box: ziel.box });

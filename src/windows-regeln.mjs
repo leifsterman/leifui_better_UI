@@ -1,6 +1,11 @@
 // LeifUI Windows-Prüfung – reine Logik ohne Systemaufrufe: UI-Automation-Dump in dasselbe Messformat umwandeln.
 import { kontrastSchaetzen } from "./android-regeln.mjs";
 
+/** Ohne lesbaren Inhalt (nur die Menüleiste, z. B. Zeichenfläche oder Spiel) gibt es kein Ergebnis. */
+export const windowsBewertbar = (m) => m.ziele.some((z) => !z.system) || m.schriften.length > m.ziele.length;
+/** Außer der Menüleiste keine Bedienelemente: Texte sind messbar, Zielgrößen und Beschriftungen nicht. */
+export const windowsOhneEigeneZiele = (m) => !m.ziele.some((z) => !z.system);
+
 export const INTERAKTIVE_TYPEN = ["Button", "Edit", "ComboBox", "CheckBox", "RadioButton", "TabItem", "MenuItem", "Hyperlink", "ListItem", "Slider", "SplitButton"];
 const FELD_TYPEN = new Set(["Edit", "ComboBox"]);
 
@@ -30,12 +35,16 @@ export function windowsMessung({ fenster, elemente = [], dichte = 96, bild = nul
     if (text) {
       texte.push(text);
       schriften.push({ px: Number(el.fontSize) || 14, zeichen: text.length });
-      if (bild && (typ === "Text" || INTERAKTIVE_TYPEN.includes(typ))) {
+      // Bei Bedienelementen ist der Name oft nur für Vorleser da (Symbolknöpfe, Farbfelder): Kontrast nur, wenn er sichtbar hineinpasst.
+      const beschriftet = !(w < 40 && w <= h * 1.3) && text.length * (Number(el.fontSize) || 14) * 0.45 <= w;
+      if (bild && (typ === "Text" || (INTERAKTIVE_TYPEN.includes(typ) && beschriftet))) {
+        // Bei Bedienelementen den Rand abziehen, sonst zählt die Rahmenfarbe als Schrift.
+        const rand = typ === "Text" || rawH < 12 ? 0 : 3;
         const pxBox = {
-          x: Math.max(0, Math.round((Number(el.x) || 0) - (Number(f.x) || 0))),
-          y: Math.max(0, Math.round((Number(el.y) || 0) - (Number(f.y) || 0))),
-          w: Math.round(rawW),
-          h: Math.round(rawH),
+          x: Math.max(0, Math.round((Number(el.x) || 0) - (Number(f.x) || 0)) + rand),
+          y: Math.max(0, Math.round((Number(el.y) || 0) - (Number(f.y) || 0)) + rand),
+          w: Math.round(rawW) - 2 * rand,
+          h: Math.round(rawH) - 2 * rand,
         };
         const verhaeltnis = kontrastSchaetzen(bild, pxBox);
         if (verhaeltnis != null) kontraste.push({ text: text.slice(0, 40), verhaeltnis, gross: h >= 28, geschaetzt: true });
@@ -56,6 +65,8 @@ export function windowsMessung({ fenster, elemente = [], dichte = 96, bild = nul
         ort: ortVon(y, h),
         x, y, w, h,
         sichtbar: true,
+        // Menüleisten zeichnet Windows in Systemgröße.
+        system: typ === "MenuItem" && el.eltern === "MenuBar",
       });
     }
   }

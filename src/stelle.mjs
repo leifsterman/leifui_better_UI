@@ -26,7 +26,7 @@ const AM_PUNKT = ({ px, py }) => {
 export const stelleFinden = (page, { x, y }) => page.evaluate(AM_PUNKT, { px: x, py: y });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && !process.argv[i + 1]?.startsWith("--") ? process.argv[i + 1] : std; };
+  const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
   const x = Number(arg("x", NaN)), y = Number(arg("y", NaN));
   if (!(x >= 0 && x <= 100 && y >= 0 && y <= 100)) { console.error("Aufruf: leifui stelle --url … --x 0..100 --y 0..100 (Prozent im Bild)"); process.exit(2); }
   let page, schliessen;

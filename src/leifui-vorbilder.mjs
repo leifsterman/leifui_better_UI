@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { vorbilderLernen } from "./leifui-vorbilder-regeln.mjs";
 
-import { SRC, DATEN, berichtBasis } from "./orte.mjs";
+import { DATEN, berichtBasis, skriptArgumente } from "./orte.mjs";
 const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : std; };
 const { vorbilder: alle } = JSON.parse(await readFile(path.join(DATEN, "vorbilder.json"), "utf8"));
 const nur = arg("nur", "").toLowerCase().split(",").filter(Boolean);
@@ -28,8 +28,8 @@ const LIMIT_MS = Number(arg("limit", 180)) * 1000;
 function seitePruefen(v) {
   const ordner = path.join(ausgabe, v.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
   return new Promise((ok) => {
-    const p = spawn(process.execPath, [path.join(SRC, "testpersonen-browser-pruefung.mjs"), "--url", v.url,
-      "--persona", arg("persona", "sara-30"), "--ohne-profil", "--ohne-empfehlungen"],
+    const p = spawn(process.execPath, skriptArgumente("testpersonen-browser-pruefung.mjs", ["--url", v.url,
+      "--persona", arg("persona", "sara-30"), "--ohne-profil", "--ohne-empfehlungen"]),
     // Ohne Gelerntes prüfen, sonst lernte das Werkzeug aus schon abgeschwächten Befunden.
     { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LEIFUI_AUSGABE: ordner, LEIFUI_OHNE_VORBILDER: "1" } });
     let log = "";

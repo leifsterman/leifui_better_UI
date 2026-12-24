@@ -17,7 +17,7 @@ export function ausrichtungMessen() {
   const rechteck = (r) => ({ x: r1(r.left + scrollX), y: r1(r.top + scrollY), w: r1(r.width), h: r1(r.height) });
   const sichtbar = (e) => {
     const r = e.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2 || r.bottom + scrollY < 0 || r.right <= 0 || r.left >= vw) return false;
+    if (e.checkVisibility?.() === false || r.width < 2 || r.height < 2 || r.bottom + scrollY < 0 || r.right <= 0 || r.left >= vw) return false;
     const s = stil(e);
     if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) < 0.05) return false;
     return !e.closest("[hidden],dialog:not([open])") && !eigen(e);
@@ -109,7 +109,8 @@ export function ausrichtungMessen() {
     const roh = knoten.textContent.replace(/\s+/g, " ").trim();
     if (!roh) return null;
     const bereich = document.createRange(); bereich.selectNodeContents(knoten);
-    const kaesten = [...bereich.getClientRects()].filter((r) => r.width > 0.5 && r.height > 1);
+    // Aus der Seite geschobener Text (text-indent: -5000px) ist unsichtbar.
+    const kaesten = [...bereich.getClientRects()].filter((r) => r.width > 0.5 && r.height > 1 && r.right + scrollX > 0 && r.bottom + scrollY > 0);
     if (!kaesten.length) return null;
     const e = knoten.parentElement, s = stil(e);
     const zeilen = new Set(kaesten.map((r) => Math.round(r.top / 3))).size;
@@ -145,6 +146,8 @@ export function ausrichtungMessen() {
       const frei = schwebt || (e !== wurzel && /absolute|fixed/.test(s.position));
       if (e.tagName.toLowerCase() === "svg") { const t = svgTinte(e); if (t) teile.push({ ...t, el: e, frei }); return; }
       if (e.matches("img,canvas,video,picture")) { teile.push({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, sx: (r.left + r.right) / 2, sy: (r.top + r.bottom) / 2, art: "bild", zeilen: 1, el: e, frei }); return; }
+      // Kleine sichtbare Fläche (Zähler-Badge, Chip): sie ist der Inhalt, nicht nur die Ziffer darin.
+      if (e !== wurzel && r.height <= 32 && r.width <= 96 && hatFlaeche(e)) { teile.push({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, sx: (r.left + r.right) / 2, sy: (r.top + r.bottom) / 2, art: "flaeche", zeilen: 1, schriftPx: px(s.fontSize), el: e, frei }); return; }
       for (const p of ["::before", "::after"]) {
         const ps = getComputedStyle(e, p);
         if (ps.content && ps.content !== "none" && ps.content !== "normal" && ps.display !== "none" && !/absolute|fixed/.test(ps.position) && (ps.content !== '""' || px(ps.width) > 1)) unbekannt = true;
@@ -196,7 +199,7 @@ export function ausrichtungMessen() {
     if (bedien.length >= 260) break;
     const r = e.getBoundingClientRect();
     const knopf = e.matches(KNOPF);
-    if (!knopf && !(r.width <= 72 && r.height <= 72 && r.width >= 14 && r.height >= 14 && !e.matches(`${FELD},input,svg,img,label`) && !e.querySelector(KNOPF))) continue;
+    if (!knopf && !(r.width <= 72 && r.height <= 72 && r.width >= 14 && r.height >= 14 && !e.matches(`${FELD},input,svg,img,label,td,th`) && !e.querySelector(KNOPF))) continue;
     if (r.height > 140 || r.width > vw * 1.2 || !hatFlaeche(e) || e.matches("input")) continue;
     const { teile, unbekannt } = teileVon(e);
     if (!teile.length || unbekannt || teile.some((t) => t.art === "bild" && t.x1 - t.x0 > r.width * 0.8)) continue;
@@ -214,6 +217,8 @@ export function ausrichtungMessen() {
     });
   }
 
+  // Übereinander gestapelte Teile (Name über Beschreibung) sind zwei Zeilen, auch wenn jede einzeilig ist.
+  const gestapelt = (teile) => teile.some((a) => teile.some((b) => b.y0 >= a.y1 - 1));
   // ── Reihen (nebeneinander) und Serien (Abstände und Größen gleichartiger Geschwister) ──
   const reihen = [], serien = [];
   for (const e of alle) {
@@ -228,7 +233,9 @@ export function ausrichtungMessen() {
         const flaeche = hatFlaeche(k) || k.matches(`${FELD},input,img`);
         if (!teile.length && !flaeche) return null;
         const u = teile.length ? vereint(teile) : null;
-        return { selektor: selektor(k), art: flaeche ? "flaeche" : teile.length === 1 ? teile[0].art : "gemischt", zeilen: teile.length ? Math.max(...teile.map((t) => t.zeilen)) : 1, mitte: r1((flaeche ? kr[i].top + kr[i].height / 2 : (u.y0 + u.y1) / 2) + scrollY), hoehe: r1(flaeche ? kr[i].height : u.y1 - u.y0), schriftPx: teile[0]?.schriftPx || 0, selbst: stil(k).alignSelf, box: rechteck(kr[i]), unbekannt };
+        return { selektor: selektor(k), art: flaeche ? "flaeche" : teile.length === 1 ? teile[0].art : "gemischt", zeilen: teile.length ? Math.max(...teile.map((t) => t.zeilen), gestapelt(teile) ? 2 : 1) : 1,
+          // Aufbau gestapelter Glieder ohne Umbruch: gleich gebaute (Tab-Leiste) bleiben vergleichbar.
+          stapel: gestapelt(teile) && teile.every((t) => t.zeilen === 1) ? teile.map((t) => t.art).join() : "", mitte: r1((flaeche ? kr[i].top + kr[i].height / 2 : (u.y0 + u.y1) / 2) + scrollY), hoehe: r1(flaeche ? kr[i].height : u.y1 - u.y0), schriftPx: teile[0]?.schriftPx || 0, selbst: stil(k).alignSelf, box: rechteck(kr[i]), unbekannt };
       });
       if (glieder.every((g) => g && !g.unbekannt)) reihen.push({ selektor: selektor(e), klasse: klasse(e), kontext: kontextVon(e), box: rechteck(r), align: s.alignItems, glieder });
     }
@@ -256,10 +263,24 @@ export function ausrichtungMessen() {
       const fl = hatFlaeche(x) || x.matches(`${KNOPF},${FELD}`); const u = vereint(teile);
       const a = fl ? kr[i].left : u.x0, b = fl ? kr[i].right : u.x1;
       const cs = stil(x);
-      return { selektor: selektor(x), x0: r1(a + scrollX), x1: r1(b + scrollX), y: r1(kr[i].top + scrollY), h: r1(kr[i].height), zentriert: /center/.test(cs.textAlign) || /center/.test(s.alignItems) && /column/.test(s.flexDirection) || /center/.test(cs.justifyContent) || /center/.test(s.justifyItems), box: rechteck(kr[i]) };
+      const zentriert = /center/.test(cs.textAlign) || /center/.test(s.alignItems) && /column/.test(s.flexDirection) || /center/.test(cs.justifyContent) || /center/.test(s.justifyItems);
+      // Ein Block über die ganze Breite (z. B. eine Zeile mit Außenrand) hat keine eigene Mitte.
+      if (!zentriert && kr[i].width >= k.right - k.left - 1) return null;
+      return { selektor: selektor(x), x0: r1(a + scrollX), x1: r1(b + scrollX), y: r1(kr[i].top + scrollY), h: r1(kr[i].height), zentriert, box: rechteck(kr[i]) };
     }).filter(Boolean);
-    const felder = felderIn(e).slice(0, 30).map((f) => ({ selektor: selektor(f), box: rechteck(f.getBoundingClientRect()), rand: r1(px(stil(f).marginLeft)) }));
-    const senden = [...e.querySelectorAll("button[type=submit],input[type=submit],form button:not([type=button])")].filter(sichtbar).slice(0, 1).map((b) => ({ selektor: selektor(b), box: rechteck(b.getBoundingClientRect()), rand: r1(px(stil(b).marginLeft)) }))[0] || null;
+    // Felder in einer eigenen Karte richten sich nach deren Innenabstand, nicht nach Feldern außerhalb.
+    // Ein niedriger Rahmen um genau ein Feld ist das sichtbare Feld selbst (Material, Feld mit Symbol).
+    const rahmen = (f) => {
+      let el = f;
+      for (let v = f.parentElement; v && v !== e; v = v.parentElement) {
+        if (!hatFlaeche(v)) continue;
+        if (v.getBoundingClientRect().height <= 80 && felderIn(v).length === 1) { el = v; continue; }
+        return { el, karte: selektor(v) };
+      }
+      return { el, karte: "" };
+    };
+    const felder = felderIn(e).slice(0, 30).map((f) => { const { el, karte } = rahmen(f); return { selektor: selektor(el), box: rechteck(el.getBoundingClientRect()), rand: r1(px(stil(el).marginLeft)), rahmen: karte }; });
+    const senden = [...e.querySelectorAll("button[type=submit],input[type=submit],form button:not([type=button])")].filter(sichtbar).slice(0, 1).map((b) => ({ selektor: selektor(b), box: rechteck(b.getBoundingClientRect()), rand: r1(px(stil(b).marginLeft)), rahmen: rahmen(b).karte }))[0] || null;
     const p = e.parentElement && e !== haupt ? innenkasten(e.parentElement) : { left: 0, right: vw, top: 0, bottom: vh };
     const neben = e !== haupt && e.parentElement ? [...e.parentElement.children].some((g) => { if (g === e || !sichtbar(g)) return false; const b = g.getBoundingClientRect(); return b.top < r.bottom - 4 && b.bottom > r.top + 4; }) : false;
     const spuren = /grid/.test(s.display) ? s.gridTemplateColumns.split(" ").filter((x) => /px$/.test(x)).map(px) : [];
