@@ -122,25 +122,28 @@ for (const adresse of ["127.0.0.1", "::1"]) {
   });
 }
 
-test("Projekt: ein Server, der sich sofort neu startet, wird gemeldet", { skip: process.platform !== "win32" && "nur Windows", timeout: 60000 }, async () => {
-  const port = await freierTestPort();
-  await imOrdner({
-    "start.js": `${abkoppeln("zwischen.js")} setInterval(() => {}, 1000);`,
-    "zwischen.js": abkoppeln("aufseher.js"),
-    "aufseher.js": `require("fs").writeFileSync("aufseher.pid", String(process.pid)); const { spawn } = require("child_process"); const los = () => spawn(process.execPath, ["server.js"], { stdio: "ignore" }).on("exit", () => setTimeout(los, 100)); los();`,
-    "server.js": server,
-  }, async (dir) => {
-    const meldungen = [];
-    const teil = { name: "web", sprache: "JavaScript", ordner: ".", weg: "web", start: ["node", "start.js"], port };
-    try {
-      await projektPruefen(dir, [teil], { sekunden: 30, pruefe: async () => 0, melde: (t) => meldungen.push(t) });
-      assert.match(meldungen.join("\n"), new RegExp(`Port ${port} antwortet nach dem Beenden noch`));
-    } finally {
-      beendeAus(dir, "aufseher.pid");
-      beendeAus(dir, "server.pid");
-    }
+// Ein Aufseher-Programm startet seinen Server sofort oder erst nach einer Pause neu: beides muss auffallen.
+for (const pause of [100, 3000]) {
+  test(`Projekt: ein Server, den ein Aufseher nach ${pause} ms neu startet, wird gemeldet`, { skip: process.platform !== "win32" && "nur Windows", timeout: 60000 }, async () => {
+    const port = await freierTestPort();
+    await imOrdner({
+      "start.js": `${abkoppeln("zwischen.js")} setInterval(() => {}, 1000);`,
+      "zwischen.js": abkoppeln("aufseher.js"),
+      "aufseher.js": `require("fs").writeFileSync("aufseher.pid", String(process.pid)); const { spawn } = require("child_process"); const los = () => spawn(process.execPath, ["server.js"], { stdio: "ignore" }).on("exit", () => setTimeout(los, ${pause})); los();`,
+      "server.js": server,
+    }, async (dir) => {
+      const meldungen = [];
+      const teil = { name: "web", sprache: "JavaScript", ordner: ".", weg: "web", start: ["node", "start.js"], port };
+      try {
+        await projektPruefen(dir, [teil], { sekunden: 30, pruefe: async () => 0, melde: (t) => meldungen.push(t) });
+        assert.match(meldungen.join("\n"), new RegExp(`Port ${port} antwortet nach dem Beenden noch`));
+      } finally {
+        beendeAus(dir, "aufseher.pid");
+        beendeAus(dir, "server.pid");
+      }
+    });
   });
-});
+}
 
 test("Projekt: ein fremdes, älteres Programm auf dem Port wird nie beendet", { timeout: 60000 }, async () => {
   const port = await freierTestPort();

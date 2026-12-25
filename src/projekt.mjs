@@ -77,15 +77,25 @@ function lauscher(port) {
   return [...new Set([...aus.matchAll(new RegExp(`^\\s*TCP\\s+\\S+:${port}\\s+(?:0\\.0\\.0\\.0|\\[::\\]):0\\s+\\S+\\s+(\\d+)\\s*$`, "gm"))].map((m) => Number(m[1])))];
 }
 
-/** Windows: die seit dem Start entstandenen darunter (`neu`) und davon die, die sicher zum Lauf gehören (`eigene`). */
+/**
+ * Windows: wer wartet auf dem Port (`da`), wer davon entstand seit dem Start (`neu`), wer gehört sicher zum Lauf (`eigene`),
+ * und welche ihrer Elternprozesse laufen noch (`aufseher`)?
+ */
 async function neueLauscher(port, seit = Infinity) {
-  const pids = lauscher(port).filter((p) => p !== process.pid);
-  if (!pids.length) return { neu: [], eigene: [] };
+  const da = lauscher(port).filter((p) => p !== process.pid);
+  if (!da.length) return { da, neu: [], eigene: [], aufseher: [] };
   const { windowsProzesse } = await import("./windows-pruefung.mjs");
-  const alle = await windowsProzesse().catch(() => []), start = new Map(alle.map((p) => [p.pid, p.start]));
-  const neu = pids.filter((p) => start.get(p) >= seit);
-  return { neu, eigene: neu.filter((p) => ausDiesemLauf(alle, p, process.pid, seit)) };
+  const alle = await windowsProzesse().catch(() => []), nach = new Map(alle.map((p) => [p.pid, p]));
+  // Ohne Prozessliste (PowerShell-Fehler) ist nicht zu sagen, wem der Port gehört: melden, nie beenden.
+  const neu = da.filter((p) => !alle.length || nach.get(p)?.start >= seit);
+  const eigene = neu.filter((p) => ausDiesemLauf(alle, p, process.pid, seit)), aufseher = new Set();
+  for (const pid of eigene) {
+    for (let p = nach.get(pid), e; (e = nach.get(p.eltern)) && e.start <= p.start && e.pid !== process.pid && !aufseher.has(e.pid); p = e) aufseher.add(e.pid);
+  }
+  return { da, neu, eigene, aufseher: [...aufseher] };
 }
+
+const laeuftNoch = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 
 /**
  * Abgekoppelte Server (Start-Skript → Zwischenprozess → Server) findet die Prozesskette nicht mehr: dann zählt, wer
@@ -95,11 +105,15 @@ async function portsFreimachen(kind) {
   const uebrig = [];
   for (const port of kind.ziele || []) {
     if (!WIN) { if (await portBelegt(port)) { await warten(1500); if (await portBelegt(port)) uebrig.push(port); } continue; }
-    const { neu, eigene } = await neueLauscher(port, kind.seit);
+    const { da, neu, eigene, aufseher } = await neueLauscher(port, kind.seit);
     if (!neu.length) continue; // lief schon vor dem Start
     for (const pid of eigene) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-    if (eigene.length) await warten(1000); // ein Aufseher-Programm startet seinen Server sofort neu
-    if ((await neueLauscher(port, kind.seit)).neu.length) uebrig.push(port);
+    // Neu starten kann den Server nur ein Programm über ihm. Lebt keins mehr, reicht 1 s; sonst bis 10 s nachsehen, weil
+    // Aufseher oft erst nach einer Pause neu starten und der Server selbst Zeit braucht. Der erste Fund beendet das Warten.
+    const ab = Date.now(), neuGestartet = () => lauscher(port).some((p) => p !== process.pid && !da.includes(p));
+    let gefunden = false;
+    while (eigene.length && !(gefunden = neuGestartet()) && Date.now() - ab < (aufseher.some(laeuftNoch) ? 10000 : 1000)) await warten(250);
+    if (gefunden || lauscher(port).some((p) => neu.includes(p))) uebrig.push(port);
   }
   return uebrig;
 }
