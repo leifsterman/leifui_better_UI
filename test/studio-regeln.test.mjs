@@ -99,6 +99,13 @@ test("Android: startbare Apps aus der Paketabfrage", () => {
   assert.deepEqual(startbarePakete(text), ["com.android.settings", "com.google.android.deskclock"]);
 });
 
+/** Adresse und Cookie der App-Vorschau: eigener Server neben der Oberfläche. */
+async function vorschauVon(srv) {
+  await srv.vorschau.bereit;
+  const { basis, cookie } = srv.vorschau.zugang();
+  return { basis, port: Number(new URL(basis).port), cookie: `${cookie.name}=${cookie.value}` };
+}
+
 test("UI-Server: Entwurf-CRUD, Übernahme/Rollback und Reverse-Proxy mit Bridge", async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-studio-"));
   const vorherProj = process.env.LEIFUI_PROJEKT;
@@ -135,11 +142,12 @@ test("UI-Server: Entwurf-CRUD, Übernahme/Rollback und Reverse-Proxy mit Bridge"
     assert.match(rootHtml, /id="datenschutzBtn"/);
     assert.doesNotMatch(rootHtml, /id="trainieren"/);
     const cookie = rootRes.headers.get("set-cookie");
-    assert.match(cookie, /leifui_t=/);
-    const brRes = await fetch(`${base}/studio-bridge.js?t=${TOKEN}`);
+    assert.match(cookie, /^leifui_vorschau_\d+=/);
+    const v = await vorschauVon(srv), zugang = { headers: { cookie: v.cookie } };
+    const brRes = await fetch(`${v.basis}/studio-bridge.js`, zugang);
     assert.equal(brRes.status, 200);
     assert.match(await brRes.text(), /__leifuiStudioBridge/);
-    const demoRes = await fetch(`${base}/api/studio/demo-app?t=${TOKEN}`);
+    const demoRes = await fetch(`${v.basis}/api/studio/demo-app`, zugang);
     assert.equal(demoRes.status, 200);
     const demoHtml = await demoRes.text();
     assert.match(demoHtml, /LeifUI Demo-App/);
@@ -169,9 +177,9 @@ test("UI-Server: Entwurf-CRUD, Übernahme/Rollback und Reverse-Proxy mit Bridge"
     await fetch(`${base}/api/studio/zuruecknehmen`, { method: "POST", headers: hdr, body: "{}" });
     assert.match(await readFile(path.join(tmp, "anwendung", "css", "tokens.css"), "utf8"), /#112233/);
 
-    // Proxy leitet MockApp weiter und injiziert Bridge via Session-Cookie
+    // Die Vorschau leitet MockApp weiter und injiziert die Bridge
     await fetch(`${base}/api/studio/ziel`, { method: "POST", headers: hdr, body: JSON.stringify({ url: `http://127.0.0.1:${appPort}/app` }) });
-    const appHtml = await (await fetch(`${base}/app`, { headers: { cookie: `leifui_t=${TOKEN}` } })).text();
+    const appHtml = await (await fetch(`${v.basis}/app`, zugang)).text();
     assert.match(appHtml, /<title>MockApp<\/title>/);
     assert.match(appHtml, /\/studio-bridge\.js/);
 
@@ -196,10 +204,10 @@ test("UI-Server: Entwurf-CRUD, Übernahme/Rollback und Reverse-Proxy mit Bridge"
 
 test("Studio-Proxy: LeifUI-Cookies bleiben hier, Herkunft und Weiterleitungen gehören zur App", () => {
   const ziel = new URL("http://127.0.0.1:5173");
-  const k = proxyAnfrageKopf({ host: "127.0.0.1:4177", origin: "http://127.0.0.1:4177", referer: "http://127.0.0.1:4177/login?x=1", cookie: "leifui_t=geheim; sitzung=1; leifui_app=1", "x-leifui-token": "geheim" }, ziel);
+  const k = proxyAnfrageKopf({ host: "127.0.0.1:4177", origin: "http://127.0.0.1:4177", referer: "http://127.0.0.1:4177/login?x=1", cookie: "leifui_vorschau_4178=geheim; sitzung=1; leifui_t=alt", "x-leifui-token": "geheim" }, ziel);
   assert.deepEqual(k, { host: "127.0.0.1:5173", origin: "http://127.0.0.1:5173", referer: "http://127.0.0.1:5173/login?x=1", cookie: "sitzung=1" });
   assert.equal(proxyAnfrageKopf({ host: "127.0.0.1:4177", origin: "http://fremd.example", cookie: "leifui_t=x" }, ziel).origin, "http://fremd.example");
-  const a = proxyAntwortKopf({ location: "http://localhost:5173/intern?a=1", "set-cookie": ["s=1; Path=/; Domain=localhost; HttpOnly", "leifui_t=fremd"] }, ziel);
+  const a = proxyAntwortKopf({ location: "http://localhost:5173/intern?a=1", "set-cookie": ["s=1; Path=/; Domain=localhost; HttpOnly", "leifui_vorschau_4178=fremd"] }, ziel);
   assert.equal(a.location, "/intern?a=1");
   assert.deepEqual(a["set-cookie"], ["s=1; Path=/; HttpOnly"]);
   assert.equal(proxyAntwortKopf({ location: "http://localhost:9999/x" }, ziel).location, "http://localhost:9999/x");
@@ -209,7 +217,7 @@ test("Studio-Proxy: LeifUI-Cookies bleiben hier, Herkunft und Weiterleitungen ge
 test("UI-Server: WebSockets der App laufen durch den Proxy, fremde Herkunft nicht", async () => {
   const appSrv = http.createServer((req, res) => res.writeHead(404).end());
   appSrv.on("upgrade", (req, sock) => {
-    sock.end(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: leifui_t=FALSCH; Path=/\r\nSet-Cookie: s=2; Path=/; Domain=localhost\r\nx-gesehen: ${req.headers.cookie || "-"}|${req.headers.origin}\r\n\r\n`);
+    sock.end(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: leifui_vorschau_1=FALSCH; Path=/\r\nSet-Cookie: s=2; Path=/; Domain=localhost\r\nx-gesehen: ${req.headers.cookie || "-"}|${req.headers.origin}\r\n\r\n`);
   });
   await new Promise((r) => appSrv.listen(0, "127.0.0.1", r));
   const srv = uiServer();
@@ -217,15 +225,16 @@ test("UI-Server: WebSockets der App laufen durch den Proxy, fremde Herkunft nich
   const port = srv.address().port, appOrigin = `http://127.0.0.1:${appSrv.address().port}`;
   try {
     await fetch(`http://127.0.0.1:${port}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify({ url: appOrigin }) });
+    const v = await vorschauVon(srv);
     let gesetzt;
     const verbinden = (origin) => new Promise((ok) => {
-      const a = http.request({ host: "127.0.0.1", port, path: "/hmr", headers: { connection: "Upgrade", upgrade: "websocket", origin, cookie: `leifui_t=${TOKEN}; s=1` } });
+      const a = http.request({ host: "127.0.0.1", port: v.port, path: "/hmr", headers: { connection: "Upgrade", upgrade: "websocket", origin, cookie: `${v.cookie}; s=1` } });
       a.on("upgrade", (ant, sock) => { sock.destroy(); gesetzt = ant.headers["set-cookie"]; ok(ant.headers["x-gesehen"]); });
       a.on("response", (ant) => ok(`Antwort ${ant.statusCode}`));
       a.on("error", () => ok("abgelehnt"));
       a.end();
     });
-    assert.equal(await verbinden(`http://127.0.0.1:${port}`), `s=1|${appOrigin}`);
+    assert.equal(await verbinden(v.basis), `s=1|${appOrigin}`);
     assert.deepEqual(gesetzt, ["s=2; Path=/"], "die App setzt nur ihre eigenen Cookies");
     assert.equal(await verbinden("http://127.0.0.1:1"), "abgelehnt");
   } finally {
@@ -249,10 +258,11 @@ test("UI-Server: Abbruch mitten in der Antwort der App lässt den Server weiterl
   const base = `http://127.0.0.1:${srv.address().port}`, kopf = { "x-leifui-token": TOKEN };
   try {
     await fetch(`${base}/api/studio/ziel`, { method: "POST", headers: { ...kopf, "content-type": "application/json" }, body: JSON.stringify({ url: `http://127.0.0.1:${appSrv.address().port}` }) });
-    assert.equal((await fetch(`${base}/reisst`, { headers: kopf })).status, 502);
-    await assert.rejects(fetch(`${base}/langsam`, { headers: kopf, signal: AbortSignal.timeout(200) }));
+    const v = await vorschauVon(srv), zugang = { cookie: v.cookie };
+    assert.equal((await fetch(`${v.basis}/reisst`, { headers: zugang })).status, 502);
+    await assert.rejects(fetch(`${v.basis}/langsam`, { headers: zugang, signal: AbortSignal.timeout(200) }));
     await new Promise((r) => setTimeout(r, 100));
-    assert.equal(await (await fetch(`${base}/nachher`, { headers: kopf })).text(), "ok");
+    assert.equal(await (await fetch(`${v.basis}/nachher`, { headers: zugang })).text(), "ok");
   } finally {
     srv.closeAllConnections();
     appSrv.closeAllConnections();
@@ -273,19 +283,16 @@ test("UI-Server: eigene /api-Adressen der App gehen an die App, LeifUIs Aufrufe 
   const base = `http://127.0.0.1:${srv.address().port}`;
   try {
     await fetch(`${base}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify({ url: `http://127.0.0.1:${appSrv.address().port}` }) });
-    const cookie = { cookie: `leifui_t=${TOKEN}; s=1` };
-    assert.deepEqual(await (await fetch(`${base}/api/geraete?t=123`, { headers: cookie })).json(), { app: "/api/geraete?t=123", methode: "GET", inhalt: "", cookie: "s=1" });
-    assert.equal((await (await fetch(`${base}/api/emulator`, { method: "POST", headers: cookie, body: "x=1" })).json()).inhalt, "x=1");
+    const v = await vorschauVon(srv), cookie = { cookie: `${v.cookie}; s=1` };
+    const app = async (pfad, mehr = {}) => (await fetch(v.basis + pfad, { headers: cookie, ...mehr })).json();
+    assert.deepEqual(await app("/api/geraete?t=123"), { app: "/api/geraete?t=123", methode: "GET", inhalt: "", cookie: "s=1" });
+    assert.equal((await app("/api/emulator", { method: "POST", body: "x=1" })).inhalt, "x=1");
+    // In der Vorschau gehört jeder Pfad der App, auch „/“ und „/atelier“; ein doppelter Schrägstrich ist ein Pfad, kein Rechnername.
+    for (const pfad of ["/", "/atelier", "/atelier/kurs-1", "/favicon.ico", "//assets/x.js"]) assert.equal((await app(pfad)).app, pfad);
+    // Auf der Oberfläche gibt es nur LeifUI.
     assert.ok(!("app" in (await (await fetch(`${base}/api/geraete?t=${TOKEN}`)).json())));
-    assert.equal((await fetch(`${base}/api/geraete`)).status, 403);
-    // Auch eine App-Seite namens „/atelier“ gehört in der Vorschau der App, LeifUIs Atelier bleibt erreichbar.
-    const vorschau = (p) => new Promise((ok) => http.request({ host: "127.0.0.1", port: srv.address().port, path: p, headers: { ...cookie, "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin" } }, (r) => { let t = ""; r.on("data", (d) => (t += d)); r.on("end", () => ok({ status: r.statusCode, t })); }).end());
-    assert.match((await vorschau("/atelier")).t, /"app":"\/atelier"/);
-    assert.match((await vorschau("/atelier/kurs-1")).t, /"app":"\/atelier\/kurs-1"/);
-    assert.doesNotMatch((await vorschau("/atelier/entwurf?projekt=x&design=y")).t, /"app":/);
-    assert.match(await (await fetch(`${base}/atelier?t=${TOKEN}`, { headers: { "sec-fetch-dest": "iframe" } })).text(), /atelier\.css/);
-    // Doppelter Schrägstrich (oft aus zusammengesetzten Adressen) ist ein Pfad, kein Rechnername.
-    assert.equal((await (await fetch(`${base}//assets/x.js`, { headers: cookie })).json()).app, "//assets/x.js");
+    assert.match(await (await fetch(`${base}/atelier?t=${TOKEN}`)).text(), /atelier\.css/);
+    assert.equal((await fetch(`${base}/login?t=${TOKEN}`)).status, 404);
   } finally {
     srv.closeAllConnections();
     appSrv.closeAllConnections();
@@ -328,7 +335,7 @@ test("Studio-Proxy: absolute Adressen der App werden relativ, Programmtext und F
   assert.equal(proxyAntwortKopf({ location: "http://localhost:8000/\\evil.example" }, ziel).location, "/evil.example");
   for (const weg of ["//", "/&#47;", "/\t/", "\t//", "/\n/", "/\\"]) { const h = `<a href="http://localhost:8000${weg}evil.example">x</a>`; assert.equal(appAdressenRelativ(h, ziel), h, JSON.stringify(weg)); }
   // Abmelden mit „Clear-Site-Data: cookies“ darf LeifUIs Sitzung nicht mitlöschen.
-  const weg = proxyAntwortKopf({ "clear-site-data": '"cache", "cookies", "storage", "executionContexts"', "set-cookie": ["neu=1; Path=/"] }, ziel, "leifui_t=x; sitz=1; __Host-h=2");
+  const weg = proxyAntwortKopf({ "clear-site-data": '"cache", "cookies", "storage", "executionContexts"', "set-cookie": ["neu=1; Path=/"] }, ziel, "leifui_vorschau_4178=x; sitz=1; __Host-h=2");
   assert.equal(weg["clear-site-data"], '"cache", "storage"');
   assert.deepEqual(weg["set-cookie"], ["sitz=; Max-Age=0; Path=/", "__Host-h=; Max-Age=0; Path=/; Secure", "neu=1; Path=/"]);
   assert.ok(!("clear-site-data" in proxyAntwortKopf({ "clear-site-data": '"cookies"' }, ziel, "")));
@@ -344,8 +351,8 @@ test("UI-Server: Vorschau lässt Zeichensatz, Kompression und nachgeladene HTML-
   await new Promise((r) => appSrv.listen(0, "127.0.0.1", r));
   const srv = uiServer();
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  const port = srv.address().port;
-  const holen = (pfad, dest) => new Promise((ok, nein) => http.request({ host: "127.0.0.1", port, path: pfad, headers: { cookie: `leifui_t=${TOKEN}`, "sec-fetch-dest": dest } }, (a) => {
+  const port = srv.address().port, v = await vorschauVon(srv);
+  const holen = (pfad, dest) => new Promise((ok, nein) => http.request({ host: "127.0.0.1", port: v.port, path: pfad, headers: { cookie: v.cookie, "sec-fetch-dest": dest } }, (a) => {
     const teile = [];
     a.on("data", (d) => teile.push(d));
     a.on("end", () => ok({ inhalt: Buffer.concat(teile), kodierung: a.headers["content-encoding"] || "" }));
@@ -373,7 +380,7 @@ test("UI-Server: Vorschau lässt Zeichensatz, Kompression und nachgeladene HTML-
     seiten["/spur"] = ["x", { "content-type": "text/plain" }];
     let gesehen = "";
     appSrv.prependListener("request", (req) => { gesehen = `${req.url} ${req.headers.referer || ""}`; req.url = req.url.split("?")[0]; });
-    await fetch(`http://127.0.0.1:${port}/spur?t=${TOKEN}&x=1`, { headers: { referer: `http://127.0.0.1:${port}/?t=${TOKEN}` } });
+    await fetch(`${v.basis}/spur?t=${TOKEN}&x=1`, { headers: { cookie: v.cookie, referer: `${v.basis}/?t=${TOKEN}` } });
     assert.match(gesehen, /x=1/);
     assert.ok(!gesehen.includes(TOKEN), gesehen);
   } finally {
@@ -442,15 +449,28 @@ test("UI-Server: beendet auch den Server eines Start-Programms, das selbst schon
   }
 });
 
-test("UI-Server: andere lokale Seiten steuern LeifUI nicht über das Cookie", async () => {
+test("UI-Server: nur der Schlüssel öffnet LeifUI, kein Cookie; das Cookie der Vorschau öffnet nur die Vorschau", async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-csrf-")), vorher = process.env.LEIFUI_PROJEKT;
-  process.env.LEIFUI_PROJEKT = tmp; // ohne leifui.json: kein Vorschau-Ziel, „/api/…“ gehört LeifUI
+  process.env.LEIFUI_PROJEKT = tmp; // ohne leifui.json: keine App geöffnet
   const srv = uiServer();
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  const api = (seite) => new Promise((ok) => http.request({ host: "127.0.0.1", port: srv.address().port, path: "/api/studio/sichten", headers: { cookie: `leifui_t=${TOKEN}`, ...(seite ? { "sec-fetch-site": seite } : {}) } }, (a) => { a.resume(); ok(a.statusCode); }).end());
+  const v = await vorschauVon(srv), port = srv.address().port;
+  const ruf = (p, pfad, headers) => new Promise((ok) => http.request({ host: "127.0.0.1", port: p, path: pfad, headers }, (a) => { a.resume(); ok(a.statusCode); }).end());
   try {
-    assert.deepEqual([await api("same-origin"), await api("none"), await api()], [200, 200, 200]);
-    assert.deepEqual([await api("same-site"), await api("cross-site")], [403, 403], "anderer Port gilt als „same-site“ und sendet das Cookie mit");
+    for (const pfad of ["/", "/atelier", "/api/studio/sichten", "/api/geraete"]) for (const seite of ["same-origin", "same-site", "none"])
+      assert.equal(await ruf(port, pfad, { cookie: `${v.cookie}; leifui_t=${TOKEN}`, "sec-fetch-site": seite }), 403, `${pfad} ${seite}`);
+    // Kein Cookie der Oberfläche enthält den Schlüssel: der Browser schickt Cookies auch an den Server der App.
+    for (const pfad of ["/", "/atelier"]) {
+      const r = await fetch(`http://127.0.0.1:${port}${pfad}?t=${TOKEN}`);
+      assert.equal(r.status, 200);
+      const cookies = r.headers.getSetCookie();
+      assert.ok(cookies.length === 1 && cookies[0].startsWith(`${v.cookie}; HttpOnly; SameSite=Strict`) && !cookies[0].includes(TOKEN), cookies.join());
+      await r.body.cancel();
+    }
+    // Die Vorschau: nur mit eigenem Cookie, nur für die eigene Seite, nur unter lokalem Namen.
+    assert.equal(await ruf(v.port, "/studio-bridge.js", { cookie: v.cookie }), 200);
+    assert.equal(await ruf(v.port, "/", { cookie: v.cookie }), 404, "ohne geöffnete App");
+    for (const k of [{}, { "x-leifui-token": TOKEN }, { cookie: v.cookie, host: "boese.example" }, { cookie: v.cookie, origin: `http://127.0.0.1:${port}` }]) assert.equal(await ruf(v.port, "/studio-bridge.js", k), 403, JSON.stringify(k));
   } finally {
     srv.closeAllConnections();
     await new Promise((r) => srv.close(r));

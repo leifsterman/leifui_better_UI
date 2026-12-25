@@ -113,8 +113,8 @@ export async function browserSchliessen() { clearTimeout(schliessUhr); const b =
 
 const ANSICHT = { desktop: { viewport: { width: 1280, height: 800 } }, handy: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
 async function appOeffnen(k, seite, quelle, s, geraet) {
-  // Das Zugangs-Cookie gilt nur für den eigenen lokalen Server; er reicht die App durch.
-  await k.addCookies([["leifui_t", quelle.kennwort], ["leifui_app", "1"]].map(([name, value]) => ({ name, value, url: quelle.basis, sameSite: "Strict", httpOnly: true })));
+  // Das Cookie öffnet nur LeifUIs lokale Vorschau; sie reicht die App durch.
+  await k.addCookies([{ ...quelle.cookie, url: quelle.basis, sameSite: "Strict", httpOnly: true }]);
   const ziel = new URL(s?.pfad || "/", quelle.basis);
   if (geraet !== "desktop") ziel.searchParams.set("studio-touch", "1");
   const r = await seite.goto(ziel.href, { waitUntil: "load", timeout: 30000 }).catch(() => null);
@@ -154,7 +154,7 @@ export async function appLesen({ quelle, seite: s, geraet = "handy" }) {
 
 /**
  * Fotografiert und misst mehrere Seiten.
- * quelle: { html } (eigenständiges Dokument) oder { basis, kennwort, css } (laufende App über den Proxy).
+ * quelle: { html } (eigenständiges Dokument) oder { basis, cookie, css } (laufende App über die Vorschau).
  * ganz: zeigt auch, was unter dem ersten Bildschirm liegt (höheres Fenster, damit feste Leisten unten bleiben).
  * @returns {{ bilder: {seite, data, media_type}[], fehler: {seite, art, bereich, text}[] }}
  */

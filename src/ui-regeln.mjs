@@ -102,6 +102,15 @@ export function auftragBauen(name, p = {}) {
   }
 }
 
+/** Wert eines Cookies aus der Kopfzeile „Cookie“, sonst "". */
+export function cookieLesen(kopf, name) {
+  for (const teil of String(kopf || "").split(";")) {
+    const [k, ...rest] = teil.trim().split("=");
+    if (k === name) return rest.join("=");
+  }
+  return "";
+}
+
 /** Zugriffsschutz: Anfrage nur von localhost mit richtigem Token (Schutz gegen DNS-Rebinding und fremde Seiten). */
 export function zugriffErlaubt({ host, token, erwartet, herkunft = "", seite = "" }) {
   const hostOk = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(String(host || ""));

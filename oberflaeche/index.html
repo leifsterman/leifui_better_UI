@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="leifui-token" content="__TOKEN__">
+<meta name="leifui-vorschau" content="__VORSCHAU_PORT__" data-rechte="__VORSCHAU_RECHTE__">
 <title>LeifUI Studio — KI-Übersicht</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -544,7 +545,7 @@ button.aktiv-schalter{background:var(--tinte);color:var(--gelb)}
   </div>
   <span class="pill" id="proj">…</span>
   <span class="pill live" id="status" role="status" aria-live="polite">Live</span>
-  <a class="pill" id="zum-atelier" href="/atelier" style="height:44px;margin-left:auto;color:inherit">Designs entwerfen</a>
+  <a class="pill" id="zum-atelier" href="/atelier?t=__TOKEN__" style="height:44px;margin-left:auto;color:inherit">Designs entwerfen</a>
   <div class="segment" style="margin-left:0" role="tablist" aria-label="Bereiche">
     <button role="tab" aria-selected="true" data-view="studio">Studio &amp; Emulator</button>
     <button role="tab" aria-selected="false" data-view="dashboard">KI-Übersicht</button>
@@ -870,6 +871,8 @@ button.aktiv-schalter{background:var(--tinte);color:var(--gelb)}
 <script>
 "use strict";
 const T = document.querySelector('meta[name=leifui-token]').content;
+// Die App liegt auf einem eigenen Port: Ihre Skripte kommen so nicht an diese Seite und den Schlüssel.
+const VORSCHAU = document.querySelector('meta[name=leifui-vorschau]'), APP = `http://${location.hostname}:${VORSCHAU.content}`;
 const $ = (id) => document.getElementById(id);
 const lightboxOeffnen = (titel, src) => {
   $("varLbTitel").textContent = titel;
@@ -1226,7 +1229,7 @@ function studioFrames() {
 
 function anFramesSenden(msg) {
   for (const fr of studioFrames()) {
-    try { fr.contentWindow?.postMessage(msg, window.location.origin); } catch {}
+    try { fr.contentWindow?.postMessage(msg, APP); } catch {}
   }
 }
 
@@ -1328,7 +1331,7 @@ function kiBildDateiLesen(file) {
 }
 
 function studioFrameUrl(pfad, touch) {
-  const basis = studio.demoAktiv ? `/api/studio/demo-app?t=${encodeURIComponent(T)}` : pfad;
+  const basis = APP + (studio.demoAktiv ? "/api/studio/demo-app" : pfad.startsWith("/") ? pfad : `/${pfad}`);
   const sep = basis.includes("?") ? "&" : "?";
   return touch ? `${basis}${sep}studio-touch=1` : basis;
 }
@@ -1398,7 +1401,7 @@ function studioBuehneRendern() {
     // Ohne „top-navigation“: sonst ersetzt ein Rahmen-Ausbrecher der App die ganze Oberfläche.
     fr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation");
     fr.title = `${p.name} Emulator`;
-    fr.allow = "focus-without-user-activation"; // sonst verhindert die Sandbox Autofokus (Anmeldefelder)
+    fr.allow = VORSCHAU.dataset.rechte;
     fr.src = studioFrameUrl(studio.pfad, touch);
     fr.style.width = `${b}px`;
     fr.style.height = `${h}px`;
@@ -1808,7 +1811,7 @@ function rahmenMessen(fr) {
     const nr = ++ausrichtungNr;
     const t = setTimeout(() => { ausrichtungWartend.delete(nr); ok(null); }, 6000);
     ausrichtungWartend.set(nr, (d) => { clearTimeout(t); ausrichtungWartend.delete(nr); ok(d); });
-    fr.contentWindow?.postMessage({ typ: "leifui:ausrichtung-messen", nr }, window.location.origin);
+    fr.contentWindow?.postMessage({ typ: "leifui:ausrichtung-messen", nr }, APP);
   });
 }
 /** Misst alle Rahmen. Gelernt wird nur am echten Entwurf, nie an Vorschauen oder Zwischenschritten. */
@@ -1843,7 +1846,7 @@ function linienRendern(aus, hinweis = "") {
     z.ids.push(...b.ids); z.stellen.push(...b.stellen); z.anzahl = Math.max(z.anzahl, b.anzahl); zeilen.set(k, z);
   }
   const liste = [...zeilen.values()], nrVon = (b) => liste.findIndex((z) => z.b.art === b.art && z.b.achse === b.achse && z.b.klasse === b.klasse) + 1;
-  for (const r of aus) r.fr.contentWindow?.postMessage({ typ: "leifui:hilfslinien", linien: r.linien, alle: r.alleLinien, befunde: r.befunde.flatMap((b) => b.boxen.map((box) => ({ nr: nrVon(b), box }))) }, window.location.origin);
+  for (const r of aus) r.fr.contentWindow?.postMessage({ typ: "leifui:hilfslinien", linien: r.linien, alle: r.alleLinien, befunde: r.befunde.flatMap((b) => b.boxen.map((box) => ({ nr: nrVon(b), box }))) }, APP);
   const richtig = aus.reduce((s, r) => s + r.inOrdnung, 0), still = aus.reduce((s, r) => s + r.still, 0);
   const kopf = el("div", { style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap" },
     el("span", { className: liste.length || !aus.length ? "pill warn" : "pill live", textContent: !aus.length ? "Nicht messbar" : liste.length ? `${liste.length} schief` : "Alles ausgerichtet" }),
@@ -2229,7 +2232,7 @@ $("stUebernehmen").onclick = async () => {
     $("stUebernehmen").disabled = true;
     $("stZurueck").disabled = false;
     setStatus(`Übernommen (${r.geaendert?.length || 0})`, "live");
-    studioFrames().forEach((fr) => fr.contentWindow?.postMessage({ typ: "leifui:reload" }, window.location.origin));
+    studioFrames().forEach((fr) => fr.contentWindow?.postMessage({ typ: "leifui:reload" }, APP));
   } catch (e) { setStatus(e.message, "fehler"); }
 };
 
@@ -2238,12 +2241,12 @@ $("stZurueck").onclick = async () => {
     await api("/api/studio/zuruecknehmen", { method: "POST", body: "{}" });
     $("stZurueck").disabled = true;
     setStatus("Zurückgenommen", "live");
-    studioFrames().forEach((fr) => fr.contentWindow?.postMessage({ typ: "leifui:reload" }, window.location.origin));
+    studioFrames().forEach((fr) => fr.contentWindow?.postMessage({ typ: "leifui:reload" }, APP));
   } catch (e) { setStatus(e.message, "fehler"); }
 };
 
 window.addEventListener("message", (e) => {
-  if (e.origin !== window.location.origin || !e.data?.typ) return;
+  if (e.origin !== APP || !e.data?.typ || !studioFrames().some((fr) => fr.contentWindow === e.source)) return;
   const d = e.data;
   if (d.typ === "leifui:bereit" || d.typ === "leifui:tokens") {
     studio.tokens = d.tokens || studio.tokens;

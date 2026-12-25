@@ -284,8 +284,11 @@ jedem Lauf leiser und als „eher Geschmack“ belegt; der Bericht vergleicht Ke
 `leifui ui --offen` öffnet Studio v2 im Browser (`127.0.0.1:4177` oder `--port auto`): Entwürfe anlegen oder per eingebautem Demo-Frame testen, zwischen `320 / 390 / 768 / 1280 / Dual (390 Touch + 1280)` umschalten, Elemente wählen (`V`) oder direkt durchklicken (`H`), Live-Check ausführen und mit der KI-Wunschleiste (Auto/Claude/Codex/Gemini) Änderungen oder 10 Varianten erzeugen. Mit „Übernehmen“ landen Token-Änderungen mit automatischer Backup-Sicherung in der gewählten CSS-Datei.
 
 Statt der Demo geht jede lokale Web-App (Adresse `http://127.0.0.1:<port>`, kein HTTPS): Anmeldungen, Weiterleitungen, eigene
-`/api/…`-Adressen und WebSockets (z. B. Live-Neuladen) laufen über LeifUI. Ruft die App ein Backend direkt auf
-einem anderen Port auf, muss dessen CORS auch die LeifUI-Adresse erlauben. Service Worker sind in der Vorschau aus; Apps, die ohne sie
+`/api/…`-Adressen und WebSockets (z. B. Live-Neuladen) laufen über LeifUI. Die App bekommt dabei eine eigene Adresse, den
+nächsten Port nach der Oberfläche (meist `http://127.0.0.1:4178`; ist er belegt oder bei `--port auto`, ein freier). Skripte der App
+kommen so weder an LeifUIs Schlüssel noch an seine Schnittstellen. Ruft die App ein Backend direkt auf einem anderen Port auf,
+muss dessen CORS auch diese Vorschau-Adresse erlauben (`leifui ui` gibt sie aus). LeifUI selbst öffnet nur mit der vollständigen
+Adresse samt `?t=…`. Service Worker sind in der Vorschau aus; Apps, die ohne sie
 nichts anzeigen, bleiben leer (LeifUI weist darauf hin).
 
 Unter **Android** zeigt das Studio das Bild eines Geräts oder Emulators zum Antippen, Wischen und Tippen. „App

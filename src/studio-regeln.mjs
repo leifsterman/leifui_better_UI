@@ -189,6 +189,16 @@ export function proxyZielPruefen(zielUrl) {
   return { origin: u.origin, pfad: `${u.pathname}${u.search}${u.hash}`, voll: u.href };
 }
 
+// Cookies von LeifUI selbst; „t“ und „app“ stammen von älteren Fassungen, die noch auf demselben Rechner laufen können.
+const LEIFUI_COOKIE = /^[\s=]*leifui_(t|app|vorschau_\d+)\s*=/i;
+
+/**
+ * Berechtigungen, die der Vorschau-Rahmen an die App weitergibt. Die Vorschau hat eine eigene Herkunft: Ohne diese Liste
+ * gingen Zwischenablage, Standort, Kamera, Vollbild usw. in der Vorschau nicht. „focus-…“: sonst verhindert die Sandbox
+ * Autofokus (Anmeldefelder).
+ */
+export const VORSCHAU_RECHTE = ["accelerometer", "autoplay", "bluetooth", "camera", "clipboard-read", "clipboard-write", "display-capture", "encrypted-media", "focus-without-user-activation", "fullscreen", "gamepad", "geolocation", "gyroscope", "hid", "idle-detection", "local-fonts", "magnetometer", "microphone", "midi", "payment", "picture-in-picture", "publickey-credentials-create", "publickey-credentials-get", "screen-wake-lock", "serial", "usb", "web-share", "xr-spatial-tracking"].join("; ");
+
 /**
  * Kopfzeilen für die App hinter dem Studio-Proxy: LeifUI-Cookies bleiben hier, Origin und Referer sehen aus,
  * als käme die Anfrage direkt von der App (sonst lehnen Frameworks Formulare als fremde Herkunft ab).
@@ -197,7 +207,7 @@ export function proxyAnfrageKopf(kopf, ziel) {
   const neu = { ...kopf, host: ziel.host };
   delete neu["accept-encoding"];
   delete neu["x-leifui-token"];
-  const cookie = String(neu.cookie || "").split(";").map((c) => c.trim()).filter((c) => c && !/^leifui_(t|app)=/.test(c)).join("; ");
+  const cookie = String(neu.cookie || "").split(";").map((c) => c.trim()).filter((c) => c && !LEIFUI_COOKIE.test(c)).join("; ");
   if (cookie) neu.cookie = cookie;
   else delete neu.cookie;
   const selbst = `http://${kopf.host}`;
@@ -216,7 +226,7 @@ export function proxyAntwortKopf(kopf, ziel, cookie = "") {
     if (rest.length) neu["clear-site-data"] = rest.join(", ");
     else delete neu["clear-site-data"];
     if (/"(cookies|\*)"/.test(leeren)) {
-      const namen = String(cookie).split(";").map((c) => c.split("=")[0].trim()).filter((n) => n && !/^leifui_/.test(n));
+      const namen = String(cookie).split(";").map((c) => c.split("=")[0].trim()).filter((n) => n && !LEIFUI_COOKIE.test(`${n}=`));
       neu["set-cookie"] = [...namen.map((n) => `${n}=; Max-Age=0; Path=/${/^__(Host|Secure)-/.test(n) ? "; Secure" : ""}`), ...[].concat(neu["set-cookie"] || [])];
     }
   }
@@ -225,8 +235,8 @@ export function proxyAntwortKopf(kopf, ziel, cookie = "") {
     const z = new URL(neu[k]);
     if (["127.0.0.1", "localhost", "[::1]", "0.0.0.0"].includes(z.hostname) && (z.port || "80") === (ziel.port || "80")) neu[k] = `${z.pathname.replace(/^\/{2,}/, "/")}${z.search}${z.hash}`; // „//“ wäre eine fremde Seite
   }
-  // Die App darf die LeifUI-Sitzung nicht überschreiben.
-  if (neu["set-cookie"]) neu["set-cookie"] = [].concat(neu["set-cookie"]).filter((c) => !/^[\s=]*leifui_(t|app)\s*=/i.test(c)).map((c) => c.replace(/;\s*domain=[^;]*/gi, ""));
+  // Die App darf den Zugang zur Vorschau nicht überschreiben.
+  if (neu["set-cookie"]) neu["set-cookie"] = [].concat(neu["set-cookie"]).filter((c) => !LEIFUI_COOKIE.test(c)).map((c) => c.replace(/;\s*domain=[^;]*/gi, ""));
   return neu;
 }
 

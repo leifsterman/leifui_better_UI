@@ -1,6 +1,8 @@
 // LeifUI Atelier – Oberfläche. Zustand kommt vom lokalen Server (/api/atelier/stand), hier liegt nur die Ansicht.
 (() => {
   const TOKEN = document.querySelector('meta[name="leifui-token"]').content;
+  // Die laufende App liegt auf einem eigenen Port: Ihre Skripte kommen so nicht an diese Seite und den Schlüssel.
+  const VORSCHAU = document.querySelector('meta[name="leifui-vorschau"]'), APP = `http://${location.hostname}:${VORSCHAU.content}`;
   const $ = (s) => document.querySelector(s);
   const S = { version: 0, p: null, projekte: [], jobs: [], max: {}, ansicht: "vergleich", gruppe: null, wahl: null, seite: null, pc: false, waehlen: false, bereich: null, runde: null, nr: null, stand: null, tafel: "varianten", neu: false, info: null, infoKey: "", gemeldet: new Set(), f: {} };
 
@@ -132,7 +134,7 @@
   const rahmen = new Map();
   const standVon = (k) => S.stand != null && k.id === S.wahl && S.ansicht === "einzeln" ? S.stand : k.stand;
   function adresse(k, { runde = null, nr = null } = {}) {
-    if (istApp()) { const pfad = S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/"; return S.pc ? pfad : `${pfad}${pfad.includes("?") ? "&" : "?"}studio-touch=1`; }
+    if (istApp()) { const pfad = S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/"; return `${APP}${pfad.startsWith("/") ? "" : "/"}${pfad}${S.pc ? "" : `${pfad.includes("?") ? "&" : "?"}studio-touch=1`}`; }
     const q = new URLSearchParams({ projekt: S.p.id, design: k.id, stand: standVon(k), b: Object.values(k.bilder).join(".") });
     if (runde) { q.set("runde", runde); q.set("nr", nr); }
     return `/atelier/entwurf?${q}`;
@@ -183,7 +185,7 @@
       const src = adresse(k, x.r && x.nr != null ? { runde: x.r.id, nr: x.nr } : {});
       if (!t.rahmen) {
         // Auch die App-Vorschau darf die Oberfläche nicht wegnavigieren (kein „top-navigation“).
-        t.rahmen = el("iframe", { title: `${t.titel.textContent}, klickbare Vorschau`, allow: istApp() ? "focus-without-user-activation" : null, sandbox: istApp() ? "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation" : "allow-scripts" });
+        t.rahmen = el("iframe", { title: `${t.titel.textContent}, klickbare Vorschau`, allow: istApp() ? VORSCHAU.dataset.rechte : null, sandbox: istApp() ? "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation" : "allow-scripts" });
         t.geraet.replaceChildren(t.rahmen);
       }
       if (t.src !== src) { t.src = src; t.bereit = false; t.css = null; if (istApp()) t.rahmen.src = src; else entwurfLaden(t, src); }
@@ -212,7 +214,7 @@
       if (t.src === src && t.rahmen) t.rahmen.srcdoc = html;
     } catch (e) { if (t.src === src) { t.src = ""; melden(e.message); } }
   }
-  const senden = (t, d) => t.rahmen?.contentWindow?.postMessage(d, istApp() ? location.origin : "*");
+  const senden = (t, d) => t.rahmen?.contentWindow?.postMessage(d, istApp() ? APP : "*");
   /** Überträgt, was der Rahmen wissen muss: Auswahlmodus, Kommentarpunkte, bei Apps das CSS. */
   async function rahmenLage(t) {
     const { k, r, nr, v } = t.x, aktiv = S.ansicht === "einzeln" && (t.x.einzeln || r);
@@ -228,7 +230,7 @@
   }
   addEventListener("message", (e) => {
     const t = [...rahmen.values()].find((x) => x.rahmen && x.rahmen.contentWindow === e.source), d = e.data;
-    if (!t || typeof d?.typ !== "string") return;
+    if (!t || typeof d?.typ !== "string" || (istApp() && e.origin !== APP)) return;
     if (d.typ === "atelier:bereit" || d.typ === "leifui:bereit") { t.bereit = true; t.seite = S.seite; t.css = null; if (!istApp() && S.seite) senden(t, { typ: "atelier:geh", seite: S.seite }); rahmenLage(t); if (t.x.r?.bereich) senden(t, { typ: "atelier:zeige", bereich: t.x.r.bereich }); }
     else if (d.typ === "atelier:seite") { if (!t.bereit) return; t.seite = d.seite; if (S.ansicht === "einzeln" && t.x.einzeln && d.seite !== S.seite) { S.seite = d.seite; S.bereich = null; malen(); } }
     else if (d.typ === "atelier:fehlt") { const s = S.p.seiten.find((x) => x.id === d.seite); if (s && S.ansicht === "einzeln") { S.tafel = "varianten"; malen(); } }

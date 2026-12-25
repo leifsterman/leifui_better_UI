@@ -2,7 +2,6 @@
 // LeifUI Oberfläche: lokaler Server (nur 127.0.0.1, Zugriffstoken) mit Web-Oberfläche in oberflaeche/.
 //   leifui ui [--port 4177] [--offen]     startet den Server und öffnet (mit --offen) den Browser
 import http from "node:http";
-import { pipeline } from "node:stream";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, openSync } from "node:fs";
@@ -10,11 +9,10 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFil
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import zlib from "node:zlib";
 import { DATEN, PAKET, SRC, berichtBasis, projektWurzel, skriptArgumente } from "./orte.mjs";
 import { browserStarten } from "./browser-start.mjs";
 import { auftragBauen, zugriffErlaubt, feedbackAuftrag } from "./ui-regeln.mjs";
-import { GERAET_PRESETS, STUDIO_FORMEN, STUDIO_KI_AENDERN_SCHEMA, STUDIO_KI_VARIANTEN_SCHEMA, STUDIO_SCHRIFT_PAARE, androidAktionPruefen, entwurfName, startbarePakete, htmlMitStudioBridge, kiBilderPruefen, appAdressenRelativ, proxyAnfrageKopf, proxyAntwortKopf, proxyZielPruefen, regelnAnwenden, regelnLesen, studioKiAuftrag, tokensAnwenden } from "./studio-regeln.mjs";
+import { GERAET_PRESETS, STUDIO_FORMEN, STUDIO_KI_AENDERN_SCHEMA, STUDIO_KI_VARIANTEN_SCHEMA, STUDIO_SCHRIFT_PAARE, androidAktionPruefen, entwurfName, startbarePakete, kiBilderPruefen, proxyZielPruefen, regelnAnwenden, regelnLesen, studioKiAuftrag, tokensAnwenden } from "./studio-regeln.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
 import { cliStarten, codexIsoliertVorbereiten, npmCmdEinstieg, shellArg } from "./cli-start.mjs";
 import { anbieterKette, istFatalerJurorFehler, schemaStrikt } from "./juror-regeln.mjs";
@@ -24,14 +22,14 @@ import { urteilSpeichern } from "./urteil.mjs";
 import { auftraegeLaden, auftragMarkieren } from "./auftraege.mjs";
 import { profilLaden } from "./leifui-profil.mjs";
 import { ausgabeEnde, beenden, teilStarten, zielMerken } from "./projekt.mjs";
-import { ausrichtungMessen, hilfslinienZeichnen } from "./ausrichtung-messen.mjs";
 import { ausrichtungPruefen, buendeln, linienWaehlen, probeFolge } from "./ausrichtung-regeln.mjs";
 import { daumenSvg } from "./sehen.mjs";
 import { filterCss, filterSvg, SICHTEN } from "./sehen-regeln.mjs";
 import { rasterHinweise } from "./ausrichtung-lernen-regeln.mjs";
 import { lernen, lernbar, seitenName, standLaden, urteilSpeichern as ausrichtungUrteil } from "./ausrichtung-lernen.mjs";
 import { variantenBewerten } from "./mission-regeln.mjs";
-import { atelierServer, serverMerken, serverVergessen } from "./atelier-server.mjs";
+import { atelierServer, seiteFuellen, serverMerken, serverVergessen } from "./atelier-server.mjs";
+import { vorschauServer } from "./vorschau-server.mjs";
 import { missionLaden, missionSpeichern, vorschlaegeLaden, vorschlaegeSpeichern, auswahlSpeichern, auswahlLaden } from "./mission.mjs";
 
 const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
@@ -66,15 +64,6 @@ async function emulatorStarten(avd) {
   const zeilen = (await readFile(protokoll, "utf8").catch(() => "")).replace(/\x1b\[[\d;]*m/g, "").split(/\r?\n/).filter((z) => /ERROR|PANIC|FATAL/i.test(z));
   if (zeilen.some((z) => /multiple emulators|already running|another emulator/i.test(z))) return "Dieser Emulator läuft schon. Gerät oben wählen (ggf. „Geräte neu laden“).";
   return `Emulator hat sich beendet: ${zeilen.slice(-3).join(" ").replace(/\s+/g, " ").slice(0, 300) || `Code ${code}`}`;
-}
-
-function cookieLesen(req, name) {
-  const roh = String(req.headers.cookie || "");
-  for (const teil of roh.split(";")) {
-    const [k, ...rest] = teil.trim().split("=");
-    if (k === name) return decodeURIComponent(rest.join("="));
-  }
-  return "";
 }
 
 function sicherInnerhalb(wurzel, relPfad) {
@@ -350,22 +339,19 @@ function claudeProzessStarten(args, stdinText, cwd, env, timeoutMs = 120000) {
   return { prozess: p, antwortPromise };
 }
 
-export function server() {
+/** Oberfläche samt eigenem Server für die Vorschau (srv.vorschau). vorschauPort 0 = irgendein freier. */
+export function server({ vorschauPort = 0 } = {}) {
   const status = {
     proxyZiel: null,
     appKind: null,
     kiKind: null,
     androidGroessen: new Map(),
   };
-  let initialGeprueft = false;
-  const zielInitialisieren = async () => {
-    if (initialGeprueft) return;
-    initialGeprueft = true;
-    const k = await leifuiKonfig();
-    if (k?.sitzung?.url) {
-      try { status.proxyZiel = proxyZielPruefen(k.sitzung.url); } catch {}
-    }
-  };
+  // Oberfläche und Vorschau fragen gleichzeitig: beide warten auf dasselbe Lesen.
+  let zielGelesen = null;
+  const zielInitialisieren = () => (zielGelesen ??= leifuiKonfig().then((k) => {
+    if (k?.sitzung?.url && !status.proxyZiel) try { status.proxyZiel = proxyZielPruefen(k.sitzung.url); } catch {}
+  }));
   let appEnde = Promise.resolve();
   /** Beendet App (samt Kindern, z. B. npm → node) und KI-Lauf. → fertig, sobald die App weg ist. */
   const appBeenden = () => {
@@ -403,117 +389,44 @@ export function server() {
     return senden(res, 200, { ok: true, gestartet: true, url: ziel.voll, pfad: ziel.pfad });
   }
 
-  /** Anfrage an die geöffnete App durchreichen; HTML bekommt die Studio-Bridge. */
-  async function weiterleiten(req, res, u, wurzel) {
-    const ziel = new URL(status.proxyZiel.origin);
-    const konfig = await leifuiKonfig(wurzel);
-    const kOrigin = konfig?.sitzung?.url ? (() => { try { return new URL(konfig.sitzung.url).origin; } catch { return ""; } })() : "";
-    const selbesZiel = Boolean(kOrigin && kOrigin === ziel.origin);
-    // LeifUIs Schlüssel (in Adresse oder Referer) erreicht die App nie.
-    const anfrage = proxyAnfrageKopf(req.headers, ziel);
-    if (anfrage.referer) anfrage.referer = anfrage.referer.replaceAll(TOKEN, "");
-    const proxyReq = http.request({
-      hostname: ziel.hostname,
-      port: Number(ziel.port) || 80,
-      path: (u.pathname + u.search).replaceAll(TOKEN, ""),
-      method: req.method,
-      headers: anfrage,
-    }, async (ant) => {
-      const kopf = proxyAntwortKopf(ant.headers, ziel, req.headers.cookie);
-      for (const k of Object.keys(kopf)) if (/^content-security-policy|^x-frame-options|^report-to|^reporting-endpoints/i.test(k)) delete kopf[k];
-      kopf["cache-control"] = "no-store";
-      const istHtml = String(kopf["content-type"] || "").includes("text/html") && req.method !== "HEAD" && ![204, 304].includes(ant.statusCode);
-      // Die Bridge bekommt nur eine ganze Seite, nicht HTML-Schnipsel, die die App selbst nachlädt (htmx, Turbo).
-      const dest = req.headers["sec-fetch-dest"] || "";
-      const istSeite = !dest || ["document", "iframe", "frame", "embed", "object"].includes(dest);
-      if (!istHtml) {
-        res.writeHead(ant.statusCode || 200, kopf);
-        pipeline(ant, res, () => {}); // Abbruch auf einer Seite beendet auch die andere
-        return;
-      }
-      const teile = [];
-      // Reißt die Verbindung ab (App beendet, Browser lädt neu), darf das den Server nicht mitreißen.
-      try { for await (const teil of ant) teile.push(teil); }
-      catch { return res.headersSent || res.destroyed ? res.destroy() : senden(res, 502, { fehler: "Lokaler App-Server hat die Antwort abgebrochen." }); }
-      let roh = Buffer.concat(teile);
-      const kodierung = String(kopf["content-encoding"] || "").trim().toLowerCase();
-      if (kodierung === "identity") delete kopf["content-encoding"];
-      else if (kodierung) { // manche Server packen trotz fehlendem „Accept-Encoding“
-        const entpacken = { gzip: zlib.gunzipSync, "x-gzip": zlib.gunzipSync, br: zlib.brotliDecompressSync, deflate: zlib.inflateSync, zstd: zlib.zstdDecompressSync }[kodierung];
-        try { roh = entpacken(roh); delete kopf["content-encoding"]; }
-        catch { delete kopf["content-length"]; return res.writeHead(ant.statusCode || 200, kopf).end(roh); }
-      }
-      // latin1 bildet jedes Byte ab: ASCII-Änderungen passen so in UTF-8 wie in alte Zeichensätze.
-      let html = appAdressenRelativ(roh.toString("latin1"), ziel);
-      if (istSeite) html = htmlMitStudioBridge(html, {
-        bridgeUrl: "/studio-bridge.js", // ohne Schlüssel in der Adresse: das Cookie genügt
-        initSkriptUrl: selbesZiel && konfig?.sitzung?.init ? "/studio-init.js" : null,
-        speicher: selbesZiel ? konfig?.sitzung?.speicher : null,
-      });
-      delete kopf["content-length"];
-      res.writeHead(ant.statusCode || 200, kopf).end(Buffer.from(html, "latin1"));
-    });
-    proxyReq.on("error", () => { if (!res.headersSent) senden(res, 502, { fehler: "Lokaler App-Server antwortet nicht." }); });
-    // Bricht der Browser ab (z. B. Live-Datenstrom beim Neuladen), auch die Verbindung zur App schließen.
-    res.on("close", () => { if (!res.writableFinished) proxyReq.destroy(); });
-    req.pipe(proxyReq);
-  }
-
-  const atelier = atelierServer({ token: TOKEN, basis: () => `http://127.0.0.1:${srv.address().port}`, proxySetzen: (ziel) => { initialGeprueft = true; status.proxyZiel = ziel; } });
+  const vorschau = vorschauServer({
+    token: TOKEN,
+    ziel: async () => { await zielInitialisieren(); return status.proxyZiel; },
+    projekt: async () => { const wurzel = projektWurzel(), { sitzung = null } = await leifuiKonfig(wurzel) || {}; return { sitzung, initDatei: sitzung?.init ? sicherInnerhalb(wurzel, sitzung.init) : null }; },
+    oberflaechePort: () => srv.address()?.port,
+    demoHtml: STUDIO_DEMO_HTML,
+    senden,
+    beiAnfrage: () => { srv.letzteAnfrage = Date.now(); },
+  });
+  const atelier = atelierServer({ token: TOKEN, vorschau, proxySetzen: (ziel) => { status.proxyZiel = ziel; } });
   const srv = http.createServer(async (req, res) => {
     srv.letzteAnfrage = Date.now();
     try {
+      await vorschauBereit;
       await zielInitialisieren();
       // Voranstellen statt auflösen: „//a/b“ ist hier ein Pfad, sonst würde „a“ als Rechnername gelesen und fehlte.
       const u = new URL(req.url.startsWith("/") ? `http://localhost${req.url}` : req.url, "http://localhost");
       if (u.pathname === "/favicon.ico") return senden(res, 204, "");
       const wurzel = projektWurzel();
-      // Ein richtiger Schlüssel zählt, egal woher: Apps nutzen „?t=“ oft selbst (z. B. gegen den Cache).
-      const token = [req.headers["x-leifui-token"], u.searchParams.get("t"), cookieLesen(req, "leifui_t")].find((x) => x === TOKEN) || "";
-      const erlaubt = zugriffErlaubt({ host: req.headers.host, token, erwartet: TOKEN, herkunft: req.headers.origin || "", seite: req.headers["sec-fetch-site"] })
-        || (["/", "/atelier", "/atelier/entwurf"].includes(u.pathname) && req.method === "GET" && zugriffErlaubt({ host: req.headers.host, token: u.searchParams.get("t") || cookieLesen(req, "leifui_t"), erwartet: TOKEN }));
-      if (!erlaubt) return senden(res, 403, { fehler: "Kein Zugriff (Token fehlt oder falsch)." });
-
-      // LeifUI schickt den Schlüssel bei eigenen Aufrufen immer mit, die App nur das Cookie: ihr „/api/…“ gehört ihr.
-      const eigene = req.headers["x-leifui-token"] === TOKEN || u.searchParams.get("t") === TOKEN;
-      if (status.proxyZiel && u.pathname.startsWith("/api/") && !eigene) return await weiterleiten(req, res, u, wurzel);
-      // Eigene Schnittstellen nie allein per Cookie für andere lokale Seiten: ein GET (z. B. <img>) kommt ohne
-      // Origin, und andere Ports desselben Rechners gelten dem Browser als „same-site“.
-      if (u.pathname.startsWith("/api/") && !eigene && !["same-origin", "none", undefined].includes(req.headers["sec-fetch-site"])) return senden(res, 403, { fehler: "Kein Zugriff von anderen Seiten." });
-
-      // Im Vorschau-Rahmen und im Aufnahme-Browser gehören „/“ und „/atelier…“ der geöffneten App, sonst LeifUI selbst.
-      const fuerApp = status.proxyZiel && u.searchParams.get("t") !== TOKEN && (["iframe", "frame"].includes(req.headers["sec-fetch-dest"]) || cookieLesen(req, "leifui_app") === "1");
-      if (u.pathname === "/" && !fuerApp) {
-        const html = (await readFile(path.join(PAKET, "oberflaeche", "index.html"), "utf8")).replace("__TOKEN__", TOKEN);
+      // Nur Kopfzeile oder Adresse, nie ein Cookie: Cookies schickt der Browser an jeden Port dieses Rechners, also auch
+      // an die geöffnete App, und bei Aufrufen aus ihr automatisch mit.
+      const token = [req.headers["x-leifui-token"], u.searchParams.get("t")].find((x) => x === TOKEN) || "";
+      const seite = ["/", "/atelier"].includes(u.pathname) && req.method === "GET";
+      if (!zugriffErlaubt({ host: req.headers.host, token, erwartet: TOKEN, herkunft: seite ? "" : req.headers.origin || "", seite: req.headers["sec-fetch-site"] })) {
+        return senden(res, 403, { fehler: "Kein Zugriff: Bitte die vollständige Adresse mit „?t=…“ öffnen, die „leifui ui“ ausgibt." });
+      }
+      if (u.pathname === "/") {
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
           "X-Content-Type-Options": "nosniff",
           // Die Adresse enthält den Schlüssel: nie als Referer weitergeben (auch nicht an die Vorschau).
           "Referrer-Policy": "no-referrer",
-          "Set-Cookie": `leifui_t=${TOKEN}; HttpOnly; SameSite=Strict; Path=/`,
+          "Set-Cookie": vorschau.setCookie(),
         });
-        res.end(html);
-        return;
+        return res.end(seiteFuellen(await readFile(path.join(PAKET, "oberflaeche", "index.html"), "utf8"), { token: TOKEN, vorschau }));
       }
-      // LeifUIs eigene Entwurfs-Vorschau (im Rahmen, mit „projekt“) bleibt beim Atelier.
-      const atelierDerApp = fuerApp && /^\/atelier(\/|$)/.test(u.pathname) && !u.searchParams.has("projekt");
-      if (!atelierDerApp && await atelier.behandeln(req, res, u, { senden, body })) return;
-      if (u.pathname === "/studio-bridge.js") {
-        // Messung und Linien kommen aus demselben Quelltext wie im Prüflauf.
-        const werkzeug = `window.__leifuiAusrichtung={messen:${ausrichtungMessen},zeichnen:${hilfslinienZeichnen}};\n`;
-        return senden(res, 200, werkzeug + await readFile(path.join(PAKET, "oberflaeche", "studio-bridge.js"), "utf8"), "text/javascript; charset=utf-8");
-      }
-      if (u.pathname === "/api/studio/demo-app") {
-        const html = htmlMitStudioBridge(STUDIO_DEMO_HTML, { bridgeUrl: "/studio-bridge.js" });
-        return senden(res, 200, html, "text/html; charset=utf-8");
-      }
-      if (u.pathname === "/studio-init.js") {
-        const k = await leifuiKonfig(wurzel);
-        const initAbs = k?.sitzung?.init ? sicherInnerhalb(wurzel, k.sitzung.init) : null;
-        if (!initAbs || !existsSync(initAbs)) return senden(res, 204, "", "text/javascript; charset=utf-8");
-        return senden(res, 200, await readFile(initAbs, "utf8"), "text/javascript; charset=utf-8");
-      }
+      if (await atelier.behandeln(req, res, u, { senden, body })) return;
       if (u.pathname === "/api/studio/zustand") {
         const k = await leifuiKonfig(wurzel);
         const s = k?.sitzung || null;
@@ -920,36 +833,16 @@ export function server() {
         return senden(res, 200, liste.sort((a, b) => b.zeit - a.zeit).slice(0, 30));
       }
       if (u.pathname === "/api/datei") { const abs = await dateiErlaubt(u.searchParams.get("pfad")); return abs ? senden(res, 200, await readFile(abs), MIME[path.extname(abs).toLowerCase()]) : senden(res, 404, { fehler: "Datei nicht erlaubt oder nicht gefunden." }); }
-      if (!u.pathname.startsWith("/api/") && status.proxyZiel) return await weiterleiten(req, res, u, wurzel);
       return senden(res, 404, { fehler: "Nicht gefunden." });
     } catch (e) { if (!res.headersSent) return senden(res, 400, { fehler: String(e.message || e).slice(0, 300) }); }
   });
-  // WebSockets (Live-Neuladen von Vite/Next, Live-Daten) an die App weiterreichen. Nur von der eigenen Seite.
-  srv.on("upgrade", (req, browser, anfangBrowser) => {
-    const ziel = status.proxyZiel && new URL(status.proxyZiel.origin);
-    const erlaubt = ziel && req.headers.origin === `http://${req.headers.host}`
-      && zugriffErlaubt({ host: req.headers.host, token: cookieLesen(req, "leifui_t"), erwartet: TOKEN, herkunft: req.headers.origin });
-    browser.on("error", () => {});
-    if (!erlaubt) return browser.destroy();
-    const weiter = http.request({ hostname: ziel.hostname, port: Number(ziel.port) || 80, path: req.url.replaceAll(TOKEN, ""), headers: proxyAnfrageKopf(req.headers, ziel) });
-    weiter.on("upgrade", (ant, app, anfangApp) => {
-      const zeilen = Object.entries(proxyAntwortKopf(ant.headers, ziel, req.headers.cookie)).flatMap(([k, v]) => [].concat(v).map((x) => `${k}: ${x}\r\n`)).join("");
-      browser.write(`HTTP/1.1 101 Switching Protocols\r\n${zeilen}\r\n`);
-      if (anfangApp.length) browser.write(anfangApp);
-      if (anfangBrowser.length) app.write(anfangBrowser);
-      app.on("error", () => browser.destroy());
-      if (browser.destroyed) return app.destroy(); // Browser hat inzwischen aufgegeben
-      browser.on("close", () => app.destroy());
-      app.on("close", () => browser.destroy());
-      app.pipe(browser).pipe(app);
-    });
-    weiter.on("response", (ant) => { ant.resume(); browser.destroy(); });
-    weiter.on("error", () => browser.destroy());
-    weiter.end();
-  });
+  // Die Vorschau startet und endet mit der Oberfläche.
+  const vorschauBereit = new Promise((ok, no) => srv.once("listening", () => vorschau.starten(vorschauPort).then(ok, no)));
+  vorschauBereit.catch(() => {}); // meldet sich bei der ersten Anfrage
+  srv.vorschau = { ...vorschau, bereit: vorschauBereit };
   srv.atelier = atelier;
   srv.appBeenden = appBeenden;
-  srv.on("close", () => { appBeenden(); atelier.beenden().catch(() => {}); });
+  srv.on("close", () => { vorschauBereit.then(vorschau.beenden, () => {}); appBeenden(); atelier.beenden().catch(() => {}); });
   process.once("SIGINT", appBeenden);
   process.once("SIGTERM", appBeenden);
   return srv;
@@ -959,11 +852,13 @@ export { TOKEN };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const portRoh = arg("port", "4177");
   const port = portRoh === "auto" ? 0 : (Number.isFinite(Number(portRoh)) ? Number(portRoh) : 4177);
-  const s = server();
+  // Fester Nachbarport: Speicher und Anmeldungen der App in der Vorschau überstehen so einen Neustart.
+  const s = server({ vorschauPort: port && port < 65535 ? port + 1 : 0 });
   s.listen(port, "127.0.0.1", () => {
     const echtPort = s.address()?.port || port;
     const adresse = `http://127.0.0.1:${echtPort}/?t=${TOKEN}`;
     console.log(`LeifUI Oberfläche: ${adresse}\n(nur auf diesem Rechner erreichbar; Strg+C beendet)`);
+    s.vorschau.bereit.then((p) => console.log(`Vorschau der App: http://127.0.0.1:${p} (eigene Adresse, damit die App nicht an LeifUI kommt)`), (e) => console.error(`Vorschau startet nicht: ${e.message}`));
     serverMerken({ port: echtPort, token: TOKEN }).catch(() => {});
     // Gestartete Apps laufen unter Linux/macOS in eigener Prozessgruppe: beim Beenden mitnehmen.
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => s.appBeenden().then(() => process.exit(0)));

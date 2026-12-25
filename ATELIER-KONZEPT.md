@@ -73,7 +73,7 @@ Ein Design ist eine HTML-Datei mit allen Seiten. Klickbar wird es über Angaben 
 So verhält sich die Simulation bei jedem Design gleich, und fremdes Skript läuft nie: Skripte werden
 entfernt, der Rahmen ist abgeschottet (`sandbox`, CSP mit Einmalkennung, kein Netz außer Schriften).
 
-**Bestehende App:** Statt HTML zu erzeugen, legt das Atelier CSS über die echte, lokal laufende App (Proxy des Studios).
+**Bestehende App:** Statt HTML zu erzeugen, legt das Atelier CSS über die echte, lokal laufende App (Vorschau des Studios, eigene Adresse).
 Man klickt in der echten App; Varianten, Bereiche, Kommentare und Selbstkritik funktionieren gleich.
 
 ## Bilder vom Bildgenerator

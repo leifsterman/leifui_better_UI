@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { PAKET, projektWurzel } from "./orte.mjs";
 import { jurorVergleich } from "./juror.mjs";
-import { proxyZielPruefen } from "./studio-regeln.mjs";
+import { VORSCHAU_RECHTE, proxyZielPruefen } from "./studio-regeln.mjs";
 import { ablauf } from "./atelier-ablauf.mjs";
 import { richtlinie } from "./atelier-dokument.mjs";
 import { appLesen, aufnehmen, bildErzeugen, bildgeneratorBereit, browserSchliessen, kiFragen, tafel } from "./atelier-ki.mjs";
@@ -27,13 +27,16 @@ export async function serverVergessen() {
   if (j?.pid === process.pid) await rm(datei, { force: true });
 }
 
-export function atelierServer({ token, basis, proxySetzen, teile = {} }) {
+/** Setzt Schlüssel und Adresse der Vorschau in eine Seite der Oberfläche ein. */
+export const seiteFuellen = (html, { token, vorschau }) => html.replaceAll("__TOKEN__", token).replaceAll("__VORSCHAU_PORT__", new URL(vorschau.zugang().basis).port).replaceAll("__VORSCHAU_RECHTE__", VORSCHAU_RECHTE);
+
+export function atelierServer({ token, vorschau, proxySetzen, teile = {} }) {
   let a = null, aktuell = null;
   const bereit = async () => (a ??= (async () => {
     const s = teile.speicher || speicher();
     return Object.assign(ablauf({
       speicher: s, ki: kiFragen, bildErzeugen, aufnehmen, appLesen, tafel, juror: jurorVergleich, bridge: await oberflaeche("atelier-bridge.js"),
-      appZugang: (p) => { proxySetzen(proxyZielPruefen(p.appUrl)); return { basis: basis(), kennwort: token }; }, ...teile,
+      appZugang: (p) => { proxySetzen(proxyZielPruefen(p.appUrl)); return vorschau.zugang(); }, ...teile,
     }), { speicher: s });
   })());
   const waehleProjekt = async (at, wunsch) => wunsch || aktuell || (await at.speicher.liste())[0]?.id || null;
@@ -68,9 +71,9 @@ export function atelierServer({ token, basis, proxySetzen, teile = {} }) {
     if (u.pathname === "/atelier") {
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-        "Set-Cookie": `leifui_t=${token}; HttpOnly; SameSite=Strict; Path=/`,
+        "Set-Cookie": vorschau.setCookie(),
       });
-      res.end((await oberflaeche("atelier.html")).replaceAll("__TOKEN__", token));
+      res.end(seiteFuellen(await oberflaeche("atelier.html"), { token, vorschau }));
       return true;
     }
     if (u.pathname === "/atelier/atelier.css" || u.pathname === "/atelier/atelier.js") { senden(res, 200, await oberflaeche(path.basename(u.pathname)), TYP[path.extname(u.pathname)]); return true; }

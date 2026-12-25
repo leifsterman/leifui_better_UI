@@ -165,15 +165,16 @@ test("Server: Atelier nur mit Schlüssel, Entwurf abgeschottet", async () => {
     const r = await fetch(`${u}/atelier/entwurf?projekt=${projekt}&design=1`, { headers: kopf });
     assert.match(r.headers.get("content-security-policy"), /sandbox allow-scripts/); assert.match(await r.text(), /data-bildschirm="listen" hidden/);
     assert.match((await tun("varianten", { projekt, design: 9 })).fehler, /gibt es nicht/);
-    // Laufende App: „/“ ist im Rahmen die App, oben weiterhin LeifUI
+    // Laufende App: „/“ ist auf der Vorschau-Adresse die App, auf der Oberfläche weiterhin LeifUI
     const app = createServer((_, res) => res.setHeader("content-type", "text/html").end("<h1>Echte App</h1>")); await new Promise((ok) => app.listen(0, "127.0.0.1", ok));
     try {
       const neu = await tun("neu", { auftrag: "Garten", art: "app", appUrl: `http://127.0.0.1:${app.address().port}`, seiten: "Heute=, Beete=/beete, Ernte=ernte" });
       const { projekt: ap } = await (await fetch(`${u}/api/atelier/stand?projekt=${neu.projekt}`, { headers: kopf })).json();
       assert.deepEqual(ap.seiten.map((x) => x.pfad), ["/", "/beete", "/ernte"]);
       await tun("oeffnen", { projekt: neu.projekt });
-      const von = async (mehr, q = "") => (await fetch(`${u}/${q}`, { headers: { cookie: `leifui_t=${TOKEN}${mehr}` } })).text();
-      assert.match(await von("; leifui_app=1"), /Echte App/); assert.doesNotMatch(await von(""), /Echte App/); assert.doesNotMatch(await von("; leifui_app=1", `?t=${TOKEN}`), /Echte App/);
+      const { basis, cookie } = s.vorschau.zugang();
+      assert.match(await (await fetch(basis, { headers: { cookie: `${cookie.name}=${cookie.value}` } })).text(), /Echte App/);
+      assert.doesNotMatch(await (await fetch(`${u}/?t=${TOKEN}`)).text(), /Echte App/);
     } finally { app.closeAllConnections(); app.close(); }
     const e = await tun("ausgeben", { projekt, design: 1 });
     assert.match(e.text, /Aus dem Chat/); assert.ok(e.datei.endsWith(".html"));

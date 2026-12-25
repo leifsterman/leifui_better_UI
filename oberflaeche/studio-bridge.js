@@ -2,6 +2,8 @@
 (() => {
   if (window.__leifuiStudioBridge) return;
   window.__leifuiStudioBridge = true;
+  // Die Oberfläche hat eine andere Herkunft als die App (der Server setzt sie voran). Nur mit ihr wird gesprochen.
+  const OBERFLAECHE = window.__leifuiOberflaeche || window.location.origin;
 
   // Links und Formulare auf „_top“/„_parent“ wären in der Vorschau wirkungslos (Sandbox): im Rahmen öffnen.
   if (window.parent !== window && window.parent === window.top) for (const art of ["click", "submit"]) document.addEventListener(art, (e) => {
@@ -23,7 +25,7 @@
         // Apps, die vor dem ersten Rendern auf „ready“ warten, blieben sonst leer.
         Object.defineProperty(sw, "ready", { configurable: true, get: () => Promise.resolve(reg) });
         sw.register = () => {
-          window.parent.postMessage({ typ: "leifui:sw" }, window.location.origin);
+          senden({ typ: "leifui:sw" });
           return Promise.resolve(reg);
         };
       }
@@ -68,7 +70,8 @@
   let hilfeBereich = null;
 
   const senden = (daten) => {
-    try { window.parent?.postMessage(daten, window.location.origin); } catch {}
+    if (window.parent === window && OBERFLAECHE !== window.location.origin) return; // Seite ohne Rahmen: niemand hört zu
+    try { window.parent?.postMessage(daten, OBERFLAECHE); } catch {}
   };
 
   const styleEl = (id) => {
@@ -710,7 +713,7 @@
   }
 
   window.addEventListener("message", (e) => {
-    if (e.origin !== window.location.origin || !e.data?.typ) return;
+    if (e.source !== window.parent || e.origin !== OBERFLAECHE || !e.data?.typ) return;
     const d = e.data;
     if (d.typ === "leifui:css") {
       styleEl("__leifui_studio_css__").textContent = d.aktiv === false ? "" : String(d.css || "");
