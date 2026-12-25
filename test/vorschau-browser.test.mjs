@@ -193,9 +193,8 @@ test("Atelier: laufende App als klickbare Vorschau mit Entwurfs-CSS, Aufnahme ü
     const k = Object.assign(knotenAnlegen(projekt, { stufe: "stil", titel: "Grün" }), { status: "fertig", seiten: projekt.seiten.map((s) => s.id) });
     const id = await ablage.anlegen(projekt);
     await ablage.entwurfSchreiben(id, k.id, { css: "#titel{color:rgb(0, 128, 0)}" });
-    // Wie die Projektauswahl der Oberfläche: erst damit kennt die Vorschau die App.
-    assert.equal((await fetch(`${ui}/api/atelier/oeffnen`, { method: "POST", headers: { "x-leifui-token": TOKEN }, body: JSON.stringify({ projekt: id }) })).status, 200);
-    // Von der Startseite aus: der Verweis führt mit Schlüssel ins Atelier.
+    // Von der Startseite aus: der Verweis führt mit Schlüssel ins Atelier. LeifUI ist frisch gestartet, kennt die App also
+    // noch nicht: Das Atelier wählt das Projekt selbst und muss sie verbinden.
     await page.goto(`${ui}/?t=${TOKEN}`);
     await page.click("#zum-atelier");
     const titel = page.frameLocator(".geraet iframe").first().locator("#titel");
@@ -203,6 +202,10 @@ test("Atelier: laufende App als klickbare Vorschau mit Entwurfs-CSS, Aufnahme ü
     assert.ok(page.frames().some((f) => f.url().startsWith(`${vorschau}/beete`)));
     await page.waitForTimeout(600);
     assert.equal(await titel.evaluate((e) => getComputedStyle(e).color), "rgb(0, 128, 0)");
+    // Im Studio war inzwischen eine andere App offen: Das Atelier zeigt trotzdem die des Projekts.
+    assert.equal((await fetch(`${ui}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN }, body: JSON.stringify({ url: "http://127.0.0.1:1/" }) })).status, 200);
+    await page.reload();
+    await titel.filter({ hasText: "Garten /beete" }).waitFor();
     const gelesen = await appLesen({ quelle: { ...srv.vorschau.zugang(), css: "" }, seite: { pfad: "/beete" } });
     assert.ok(gelesen.tokens.some((t) => t.name === "--akzent"));
     assert.match(gelesen.selektoren.join(), /Garten \/beete/);

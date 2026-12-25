@@ -99,6 +99,8 @@
     for (;;) {
       try {
         const fuer = S.p?.id, z = await ruf(`stand?v=${S.version}${fuer ? `&projekt=${encodeURIComponent(fuer)}` : ""}`);
+        // Der Server wählt beim Laden selbst ein Projekt: Seine App muss verbunden sein, bevor der Rahmen sie lädt.
+        if (S.p?.id === fuer && z.projekt?.art === "app" && z.projekt.id !== fuer) await ruf("oeffnen", { projekt: z.projekt.id }).catch((e) => melden(e.message));
         // Wurde inzwischen ein anderes Projekt geöffnet, ist diese Antwort veraltet.
         if (S.p?.id === fuer) uebernehmenStand(z);
         if (verfolgen.weg) { verfolgen.weg = false; melden(""); }
