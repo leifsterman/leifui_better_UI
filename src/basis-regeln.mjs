@@ -15,11 +15,19 @@ export const IMPECCABLE = Object.freeze({
 
 export const nennung = () => `Basis: ${IMPECCABLE.name} von ${IMPECCABLE.autor} (${IMPECCABLE.lizenz}), ${IMPECCABLE.seite}`;
 
-/** Argumente für npx. Ziele, die wie Optionen aussehen, werden abgelehnt. */
+/** npx lädt das offizielle Paket und startet darin nur `ortSkript`, das den Pfad des Pakets nennt. */
+export const ladeArgumente = (ortSkript) => ["--yes", `--package=${IMPECCABLE.paket}`, "--", "node", ortSkript];
+
+export function ortLesen(aus) {
+  for (const z of String(aus).split(/\r?\n/)) { try { const p = JSON.parse(z).impeccable; if (typeof p === "string") return p; } catch { /* andere Zeile */ } }
+  return null;
+}
+
+/** Argumente für Impeccable selbst. Ziele, die wie Optionen aussehen, werden abgelehnt. */
 export function impeccableArgumente(ziele) {
   const falsch = ziele.find((z) => !z || z.startsWith("-"));
   if (falsch !== undefined) throw new Error(`Ungültiges Ziel: „${falsch}“`);
-  return ["--yes", IMPECCABLE.paket, "detect", "--json", ...ziele];
+  return ["detect", "--json", ...ziele];
 }
 
 /** Exit 0 = nichts gefunden, 2 = Funde, 1 = mindestens ein Ziel nicht prüfbar (Teilergebnis möglich). */

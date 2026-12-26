@@ -3,12 +3,14 @@
 //   leifui basis [dateien|ordner …] [--url <a,b>] [--nur-basis] [--json] [--ausgabe <ordner>] [Schalter von „pruefen“]
 // Impeccable ist ein eigenes Projekt von Paul Bakaus (Apache-2.0) und wird unverändert über npx von npm geladen.
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { cliStarten } from "./cli-start.mjs";
-import { berichtBasis, projektWurzel, skriptArgumente } from "./orte.mjs";
+import { SRC, berichtBasis, projektWurzel, skriptArgumente } from "./orte.mjs";
+import { ordnerImProjekt } from "./statisch-server.mjs";
 import { ohneToken } from "./projekt-regeln.mjs";
-import { IMPECCABLE, basisMd, impeccableArgumente, impeccableLesen, nennung, zusammenfuehren } from "./basis-regeln.mjs";
+import { IMPECCABLE, basisMd, impeccableArgumente, impeccableLesen, ladeArgumente, nennung, ortLesen, zusammenfuehren } from "./basis-regeln.mjs";
 
 // Schalter von „pruefen“, die einen Wert haben: Der Wert ist dann kein Ziel.
 const MIT_WERT = new Set(["--persona", "--alter", "--geraet", "--aufgabe", "--parallel", "--name", "--vergleich"]);
@@ -31,6 +33,8 @@ const adressen = (url || "").split(",").map((u) => u.trim()).filter(Boolean);
 for (const u of adressen) if (!/^(https?|file):\/\//i.test(u)) { console.error(`Keine Adresse: ${ohneToken(u)}`); process.exit(2); }
 let lokal = null;
 try { lokal = JSON.parse(readFileSync(path.join(wurzel, "leifui.json"), "utf8")).lokal?.ordner || null; } catch { /* kein Profil */ }
+// leifui.json gehört zum geprüften Projekt: Sein Ordner muss darin liegen, nur ausdrücklich Genanntes darf außerhalb sein.
+if (lokal !== null && !(typeof lokal === "string" && ordnerImProjekt(wurzel, lokal))) { console.error("leifui.json „lokal.ordner“ fehlt oder liegt außerhalb des Projekts; Ziel ausdrücklich angeben."); process.exit(2); }
 if (!ziele.length && !adressen.length && lokal) ziele.push(lokal);
 if (!ziele.length && !adressen.length) { console.error("Kein Ziel: Dateien oder Ordner nennen, --url <adresse> angeben oder leifui.json „lokal.ordner“ setzen."); process.exit(2); }
 const dateien = ziele.map((z) => path.resolve(wurzel, z));
@@ -41,20 +45,32 @@ const ordner = ausgabe ? path.resolve(wurzel, ausgabe) : path.join(berichtBasis(
 await mkdir(ordner, { recursive: true });
 const sagen = (t) => { if (!json) console.log(t); };
 
-/** npx ohne Shell starten: Unter Windows liegt npx-cli.js neben node, eine .cmd-Datei würde Adressen mit & zerlegen. */
-function npxStart() {
-  if (process.env.LEIFUI_NPX) return [process.execPath, [process.env.LEIFUI_NPX]]; // Ersatz für Tests
-  if (process.platform !== "win32") return ["npx", []];
-  const js = [path.dirname(process.execPath), ...String(process.env.PATH || "").split(path.delimiter)].filter(Boolean)
-    .map((d) => path.join(d, "node_modules", "npm", "bin", "npx-cli.js")).find((d) => existsSync(d));
+/** npx als JS-Datei neben node oder im PATH: startet überall ohne Shell, Adressen mit & bleiben ganz. */
+function npxDatei() {
+  if (process.env.LEIFUI_NPX) return process.env.LEIFUI_NPX; // Ersatz für Tests
+  const js = [path.dirname(process.execPath), ...String(process.env.PATH || "").split(path.delimiter)].filter((d) => path.isAbsolute(d))
+    .flatMap((d) => [path.join(d, "node_modules", "npm", "bin", "npx-cli.js"), path.join(d, "..", "lib", "node_modules", "npm", "bin", "npx-cli.js"), path.join(d, "..", "share", "nodejs", "npm", "bin", "npx-cli.js")])
+    .find((d) => existsSync(d));
   if (!js) throw new Error("npx nicht gefunden (gehört zu Node.js/npm)");
-  return [process.execPath, [js]];
+  return js;
+}
+
+/** Laden in einem leeren Ordner: .npmrc und node_modules des geprüften Projekts sollen das Paket nicht unterschieben. */
+async function impeccableLaden() {
+  const leer = await mkdtemp(path.join(os.tmpdir(), "leifui-basis-"));
+  try {
+    await writeFile(path.join(leer, "package.json"), '{"private":true}');
+    const r = await cliStarten(process.execPath, [npxDatei(), ...ladeArgumente(path.join(SRC, "basis-ort.mjs"))], { cwd: leer, zeitMs: 180000 });
+    const ort = ortLesen(r.aus);
+    if (!ort) throw new Error(r.fehler.trim().split(/\r?\n/).at(-1) || `npx endete mit ${r.code}`);
+    return ort;
+  } finally { await rm(leer, { recursive: true, force: true }).catch(() => {}); }
 }
 
 async function impeccable() {
   try {
-    const [cmd, vor] = npxStart();
-    return impeccableLesen(await cliStarten(cmd, [...vor, ...impeccableArgumente([...dateien, ...adressen])], { cwd: wurzel, zeitMs: 300000 }));
+    // Der Lauf selbst startet im Projekt, damit dessen .impeccable/config.json und DESIGN.md gelten.
+    return impeccableLesen(await cliStarten(process.execPath, [await impeccableLaden(), ...impeccableArgumente([...dateien, ...adressen])], { cwd: wurzel, zeitMs: 300000 }));
   } catch (e) { return { ok: false, vollstaendig: false, funde: [], grund: ohneToken(e.message) }; }
 }
 
