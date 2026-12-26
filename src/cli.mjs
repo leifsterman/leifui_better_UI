@@ -21,6 +21,7 @@ export const BEFEHLE = {
   ausrichtung: ["ausrichtung.mjs", "Mitten, Kanten und Raster messen, Korrekturen ausprobieren, mitlernen (--url … | --sitzung | --gelernt | --passt <kennung>)"],
   formular: ["formular.mjs", "Eingabefelder prüfen: Handytastatur, Autofill, Beschriftung, Verhalten bei Fehlern (--url … | --sitzung)"],
   sehen: ["sehen.mjs", "Mit anderen Augen: Farbfehlsicht, Star, Sonne, dunkel, Daumenzonen; nennt Ersatzfarben und zu breite Elemente (--url … | --sitzung)"],
+  aehnlichkeit: ["aehnlichkeit.mjs", "Seiten übereinanderlegen und abspielen: Was bleibt stehen, was springt, welcher Übergang passt (--ansichten <json> | --urls a,b | --url … | --sitzung)"],
   synthese: ["synthese.mjs", "Sensibilitätstest: 17 synthetische Fehler (Design, Formulare, Sehen) injizieren und Recall messen"],
   vertiefen: ["vertiefen.mjs", "Gewählte Variante gezielt verfeinern (Auftrag + Sperrklinken-UI-Test)"],
   urteil: ["urteil.mjs", "Menschliches Paarurteil lokal speichern und Selbststabilität messen"],
@@ -65,6 +66,8 @@ const OPTIONEN = {
   ausrichtung: `--url <http(s)://…|file://…> | --sitzung   [--geraet handy|desktop] [--ohne-lernen] [--json] [--ausgabe <ordner>]
   --gelernt · --passt <kennung> · --stimmt <kennung> · --vergessen <kennung>`,
   formular: "--url <http(s)://…|file://…> | --sitzung   [--geraet handy|desktop] [--nur-lesen] [--json] [--ausgabe <ordner>]",
+  aehnlichkeit: `--ansichten <datei.json> | --urls <a,b,c> | --url <adresse> | --sitzung
+  [--max 8] [--bereich <css>] [--geraet handy|desktop] [--mindestens 70] [--json] [--ausgabe <ordner>]`,
   sehen: "--url <http(s)://…|file://…> | --sitzung   [--geraet handy|desktop] [--json] [--ausgabe <ordner>]",
   erkunden: "--url <adresse> | --android <paket>   [--max 20] [--tiefe 3] [--klicks 12] [--gefaehrlich] [--auth <datei>] [--ausgabe <ordner>]",
   android: "--paket <paket> | --aktuell | --dump <datei.xml> [--bild <datei.png>] [--dichte 420]",
@@ -86,7 +89,7 @@ export function paketVersion() {
 
 const GRUPPEN = [
   ["Start & Oberfläche", ["init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["pruefen", "projekt", "ausrichtung", "formular", "sehen", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
+  ["Bedienbarkeit messen", ["pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
   ["Design, Varianten & Konzept", ["ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];

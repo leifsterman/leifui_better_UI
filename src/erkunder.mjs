@@ -45,7 +45,7 @@ const SCHNAPPSCHUSS = () => {
  * Erkundet eine Seite. `page` ist eine Playwright-Seite (Browser oder Android-WebView).
  * @returns {{ bildschirme, schritte, graph, befunde, abgebrochen }}
  */
-export async function erkunden(page, { max = 20, tiefe = 3, klicks = 12, gefaehrlich = false, bilderOrdner = null, wartenMs = 600, protokoll = () => {} } = {}) {
+export async function erkunden(page, { max = 20, tiefe = 3, klicks = 12, gefaehrlich = false, bilderOrdner = null, wartenMs = 600, protokoll = () => {}, beiBildschirm = null } = {}) {
   const startUrl = page.url();
   const bildschirme = new Map(); const schritte = []; const warteschlange = [];
   const aufnehmen = async (t, weg) => {
@@ -54,7 +54,7 @@ export async function erkunden(page, { max = 20, tiefe = 3, klicks = 12, gefaehr
     s.aria = ariaBaumFormatieren(s.steuerelemente);
     if (bildschirme.has(s.abdruck)) return { s: bildschirme.get(s.abdruck), neu: false };
     if (bilderOrdner) { s.bild = `bild-${bildschirme.size + 1}.png`; await page.screenshot({ path: path.join(bilderOrdner, s.bild) }).catch(() => { s.bild = null; }); }
-    bildschirme.set(s.abdruck, s); return { s, neu: true };
+    bildschirme.set(s.abdruck, s); if (beiBildschirm) await beiBildschirm(page, s); return { s, neu: true };
   };
   const zurueck = async (ziel, von) => {
     // 1. Escape (Dialoge, Sheets), 2. Browser-Zurück, 3. Seite neu laden. Prüft jeweils, ob wir wieder am Ausgangsbildschirm sind.

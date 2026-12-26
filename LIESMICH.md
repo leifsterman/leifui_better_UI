@@ -152,6 +152,7 @@ leifui erkunden --url https://…    # App durchklicken, Inkonsistenzen, replay.
 leifui varianten ./entwuerfe       # 3-Achsen-Bewertung (Ruhe, Hierarchie, Charakter), --schweizer, --anbieter auto
 leifui ausrichtung --url …         # Mitten, Kanten, Raster messen, Korrekturen ausprobieren, mitlernen
 leifui ziele                       # Designziel-Profile (ultra-minimal, adhs-fokus, fokus-verspielt, neobrutalismus …)
+leifui aehnlichkeit --ansichten …  # Seiten übereinanderlegen und abspielen, Sprünge finden, Übergänge vorschlagen
 leifui formular --url …            # Eingabefelder: Tastatur, Autofill, Beschriftung, Verhalten bei Fehlern
 leifui sehen --url …               # mit anderen Augen: Farbfehlsicht, Star, Sonne, dunkel, Daumenzonen, Ersatzfarben
 leifui pruefen --alle-seiten [12]  # eigene Website durchgehen, je Vorlage eine Seite
@@ -164,7 +165,7 @@ leifui windows --liste | --titel "…" # native Windows-Programme (UI Automation
 leifui init [--mcp --gitignore] · anmelden · datenschutz · doctor · update · --version
 ```
 
-Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_projekt`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`).
+Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_aehnlichkeit`, `leifui_schwarm`, `leifui_projekt`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`).
 
 ## Läuft etwas nicht? `leifui doctor`
 
@@ -322,6 +323,33 @@ Jeder Lauf prüft die ganze Seite: gleiche Knöpfe, eine Schattenrichtung, bünd
 Zahl der Farben, Schriftgrößen, Abstandsraster, Weißraum, zu enge Knöpfe, Deko-Animation.
 Mehrere Seiten derselben App in einem Lauf (`--url /,/einstellungen,/hilfe`) werden zusätzlich
 untereinander verglichen (Hauptknopf, Schrift, Akzentfarbe). Grenzen: [KONZEPT.md](KONZEPT.md).
+
+## Ähnlichkeit der Seiten
+
+```powershell
+leifui aehnlichkeit --ansichten ansichten.json
+```
+
+Verfolgt jedes Element über alle Seiten einer App. Ein **anderes Element am gleichen Platz ist erlaubt** und
+heißt „neuer Inhalt“ oder „getauscht“, nicht „fehlt“. Längere Listen zählen nicht als Unterschied.
+
+- **Gerüst:** Was auf mindestens 60 % der Seiten vorkommt: Steht es überall still (höchstens 2 px)?
+- **Plätze:** Ist ein Platz auf der anderen Seite wieder besetzt?
+- **Bausteine:** Sehen Knöpfe, Felder, Überschriften und Flächen gleich aus?
+- **Bericht:** Abspielen, Übereinanderlegen, Unterschied als Karte, eine Spur je Element, Übergang je Wechsel.
+
+```json
+{ "titel": "Meine App", "sitzung": true, "ohne": "#toast",
+  "ansichten": [
+    { "name": "Start", "tiefe": 0, "url": "http://127.0.0.1:4199/app", "klick": ["taste:Escape"] },
+    { "name": "Notizen", "tiefe": 1, "url": "http://127.0.0.1:4199/app?bereich=notizen" }
+  ] }
+```
+
+`tiefe` ist die Ebene in der App (0 = Start). Statt `sitzung` geht `url` oder `datei`, mit `gruppen` werden mehrere
+Entwürfe nebeneinander gemessen. Ohne Datei: `--urls a,b,c`, oder `--url` und `--sitzung` zum selbst Durchklicken.
+`--mindestens 70` gibt darunter den Fehlercode 1. Für KIs: `leifui_aehnlichkeit`. Gemessen werden ruhige
+Endzustände; laufende Animationen der App noch nicht. Herkunft der Regeln: [QUELLEN.md](QUELLEN.md).
 
 ## Ausrichtung, Mitten und Raster
 

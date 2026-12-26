@@ -31,6 +31,13 @@ export function auftragBauen(name, p = {}) {
       const a = p.aufgabe ? ["--aufgabe", text(p.aufgabe, 200).trim()] : [];
       return { skript: "testpersonen-browser-pruefung.mjs", argumente: [...ziel(), ...auth(), ...geraet(["handy", "handy-klein", "handy-320", "iphone", "tablet", "desktop"]), "--persona", text(p.persona || "sara-30", 20), ...a] };
     }
+    case "aehnlichkeit": {
+      const mehr = [...geraet(["handy", "desktop"]), "--max", String(Math.max(2, Math.min(Number(p.max) || 8, 20))), "--json"];
+      if (p.ansichten) { const d = String(p.ansichten).trim(); if (d.includes("..") || !/^[\w.\-/\\]{1,120}\.json$/i.test(d) || /^[/\\]/.test(d)) throw new Error("Ungültige Ansichten-Datei (nur relative .json ohne ..)."); return { skript: "aehnlichkeit.mjs", argumente: ["--ansichten", d, ...mehr] }; }
+      if (p.urls) { const u = String(p.urls).split(",").map((x) => x.trim()).filter(Boolean); if (u.length < 2 || u.length > 20 || !u.every(adresseOk)) throw new Error("urls: 2 bis 20 Adressen mit http(s)://, durch Komma getrennt."); return { skript: "aehnlichkeit.mjs", argumente: ["--urls", u.join(","), ...mehr] }; }
+      if (p.paket) throw new Error("Ähnlichkeit misst nur Webseiten.");
+      return { skript: "aehnlichkeit.mjs", argumente: [...ziel(), ...mehr] };
+    }
     case "stelle": { const x = Number(p.x), y = Number(p.y); if (!(x >= 0 && x <= 100 && y >= 0 && y <= 100)) throw new Error("x und y in Prozent (0–100)."); return { skript: "stelle.mjs", argumente: [...ziel(), ...auth(), ...geraet(["handy", "desktop"]), "--x", String(x), "--y", String(y)] }; }
     case "windows": {
       if (p.liste) return { skript: "windows-pruefung.mjs", argumente: ["--liste", "--json"] };

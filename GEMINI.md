@@ -19,3 +19,4 @@ Sehen: Nach Änderungen an Farben oder Layout `leifui_sehen` aufrufen, `korrektu
 Formulare: Nach jeder Änderung an Eingabefeldern `leifui_formular` aufrufen und `stellen[].nach` übernehmen.
 
 Ausrichtung: Nach jeder sichtbaren Änderung `leifui_ausrichtung` aufrufen und `geprueft`-Korrekturen übernehmen. „passt“ nur, wenn der Mensch die Abweichung als gewollt bezeichnet.
+Ähnlichkeit: Sollen mehrere Seiten einheitlich wirken oder Seitenwechsel animiert werden, zuerst `leifui_aehnlichkeit` aufrufen.

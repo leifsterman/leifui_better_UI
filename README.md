@@ -75,6 +75,7 @@ test("add a task", async ({ browser }) => {
 | `leifui ausrichtung --url <url>` | Optical centering, shared edges, spacing and grid: draws guide lines, tries each fix in the browser, learns per project |
 | `leifui ziele` | List or blend goal profiles (`ultra-minimal`, `adhs-fokus`, `fokus-verspielt`, `neobrutalismus`, …) |
 | `leifui konzept <file>` / `leifui soll <file>` | Iterative spec audit and live measurement against numeric targets |
+| `leifui aehnlichkeit --ansichten <json>` | Page similarity: tracks every element across all pages, overlays and plays them back, reports jumps in px, foreign components and a fitting transition per page change |
 | `leifui formular --url <url>` | Form fields: mobile keyboard, autofill, labels; on local pages also error timing, hidden errors and lost input |
 | `leifui sehen --url <url>` | One sheet with colour blindness, cataract, glaucoma, sunlight, dark mode and thumb zones; exact replacement colours and overflow fixes |
 | `leifui pruefen --alle-seiten` | Walks your own site (links and sitemap), one page per template; limits in `leifui.json` fail the run |
@@ -112,7 +113,7 @@ leifui ui --offen
 
 ## MCP for AI coding agents
 
-`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_schwarm`, `leifui_projekt`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`.
+`src/leifui-mcp.mjs` is a dependency-free stdio MCP server: `leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_aehnlichkeit`, `leifui_schwarm`, `leifui_projekt`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`.
 
 ```bash
 claude mcp add leifui -- node /path/to/leifui/src/leifui-mcp.mjs

@@ -23,6 +23,7 @@
     "./vorbilder": "./src/leifui-vorbilder-regeln.mjs",
     "./apca": "./src/apca-regeln.mjs",
     "./ausrichtung": "./src/ausrichtung-regeln.mjs",
+    "./aehnlichkeit": "./src/aehnlichkeit-regeln.mjs",
     "./formular": "./src/formular-regeln.mjs",
     "./sehen": "./src/sehen-regeln.mjs",
     "./wege": "./src/wege-regeln.mjs",

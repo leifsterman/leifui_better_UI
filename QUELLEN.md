@@ -159,6 +159,18 @@ Abgeglichen am 19.12.2026. Aus diesen Werkzeugen stammen nur Ideen; es wurde kei
 
 Grenzen: Unschärfe, grauer und grüner Star und Sonne sind angenommene Werte zur Veranschaulichung. Das Daumenmodell gilt für 6,1 Zoll.
 
+## Ähnlichkeit der Seiten (`src/aehnlichkeit-regeln.mjs`)
+
+| Quelle | Verwendung |
+|---|---|
+| Heer & Robertson 2007, Animated Transitions in Statistical Data Graphics (Seiten 1–4 von 8 gelesen; untersucht Diagramme, die Übertragung auf Apps ist eine Annahme) | Ein Ding nicht so bewegen, als wäre es ein anderes; gemeinsam Bewegtes gilt als eine Bewegung; Überdeckung vermeiden |
+| Material Design 2, Choreography (Richtlinie, keine Studie) | Bleibendes, Kommendes und Gehendes trennen; Altes erst ausblenden, dann Neues einblenden; wenige eigenständige Bewegungen |
+| Material Design 3, Transitions, Easing and Duration (Richtlinie, keine Studie) | Muster je Ebene, Dauern 200, 300, 400 und 500 ms, Kurve `cubic-bezier(.2, 0, 0, 1)` |
+| Kuhn 1955, ungarische Methode (Standardverfahren) | beste Gesamtzuordnung der Elemente |
+
+Annahmen von LeifUI, nicht aus Studien: Gewichte 40/30/30, Stillstand bis 2 px, Zittern bis 24 px, Gerüst ab 60 % der
+Seiten, höchstens drei eigenständige Bewegungen, Zuordnung ab 0,5, Dauer nach veränderter Fläche.
+
 ## Veröffentlichen
 
 Keine Rechtsberatung; diese Punkte halten das Werkzeug veröffentlichungsfähig:
