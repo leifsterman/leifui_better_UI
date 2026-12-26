@@ -35,6 +35,15 @@ test("Sehen im Browser: alle eingebauten Fehler, saubere Seite still, Seite dana
   assert.deepEqual(sauber.korrekturen, []);
 });
 
+test("Überlauf: jede genannte Stelle ist eindeutig benannt", { skip, timeout: 60000 }, async () => {
+  const k = await browser.newContext({ viewport: { width: 390, height: 700 } }), page = await k.newPage();
+  await page.setContent(`<div class="liste">${"<div class=karte><span class=preis style=display:inline-block;width:500px>12</span></div>".repeat(2)}</div>`);
+  const funde = await page.evaluate(ueberlaufMessen);
+  assert.ok(funde.length >= 1, "kein Fund");
+  for (const f of funde) assert.equal(await page.locator(f.selektor).count(), 1, f.selektor);
+  await k.close();
+});
+
 test("Überlauf: jede genannte Korrektur beseitigt ihn wirklich", { skip, timeout: 60000 }, async () => {
   const faelle = { bild: `<img alt="" width="900" height="50">`, tabelle: `<table><tr>${"<td>Spaltentext</td>".repeat(12)}</tr></table>`, einzeilig: `<p style="white-space:nowrap">${"Wort ".repeat(40)}</p>`, kasten: `<div><div style="width:100vw;padding:20px">x</div></div>` };
   for (const [name, html] of Object.entries(faelle)) await mitSeite(`<!doctype html><body style="margin:0">${html}`, async (page) => {
@@ -42,6 +51,26 @@ test("Überlauf: jede genannte Korrektur beseitigt ihn wirklich", { skip, timeou
     assert.ok(s?.geprueft, `${name}: ${JSON.stringify(s)}`);
     await page.addStyleTag({ content: s.nach.includes("{") ? s.nach : `${s.selektor}{${s.nach.split(";").map((d) => `${d} !important`).join(";")}}` });
     assert.deepEqual(await page.evaluate(ueberlaufMessen), [], `${name}: ${s.nach}`);
+  });
+});
+
+test("Überlauf: genannt wird die Ursache, nicht die umgebende Spalte, und die Korrektur wirkt", { skip, timeout: 60000 }, async () => {
+  const faelle = {
+    raster: [`<style>main{display:grid;gap:12px;padding:16px}.specs{width:100%;min-width:560px;border-collapse:collapse}</style><main><section><table class="specs"><tr><th>Gewicht</th><td>1,2 kg</td></tr></table></section><section class="bewertungen"><p>Sehr gutes Produkt, gern wieder.</p></section></main>`, /specs/],
+    feldMindestbreite: [`<style>fieldset{padding:16px}.zeile{display:grid;grid-template-columns:1fr 1fr;gap:12px}input,select{width:100%;box-sizing:border-box}#datum{min-width:300px}</style><fieldset><div class="zeile"><label>Datum<input id="datum" type="date"></label><label>Uhrzeit<select><option>10:00 Uhr</option></select></label></div></fieldset>`, /datum/],
+    spalten: [`<style>main{display:grid;gap:12px;padding:16px}.galerie{aspect-ratio:1/1;display:flex;justify-content:center;overflow:hidden}.galerie svg{width:62%;height:auto}.groessen{display:flex;gap:8px}.groessen button{min-width:52px}.specs{width:100%;min-width:560px;border-collapse:collapse}</style><main><section><div class="galerie"><svg viewBox="0 0 200 240"><rect width="200" height="240"/></svg></div></section><section><div class="groessen"><button>XS</button><button>S</button><button>M</button><button>L</button></div></section><section><table class="specs"><tr><th>Gewicht</th><td>1,2 kg</td></tr></table></section></main>`, /specs/],
+    breiterInhalt: [`<style>main{display:grid;gap:12px;padding:16px}.specs{width:100%;min-width:560px;border-collapse:collapse}.specs th{width:22%}td,th{padding:10px 12px}</style><main><section><p>Duftkerze</p></section><section class="daten"><table class="specs"><tr><th>Rückverfolgbarkeit</th><td>Nachhaltigkeitszertifikat</td><td>Versandkostenpauschale</td></tr></table></section></main>`, /specs/],
+    leiste: [`<style>header{display:flex;gap:18px;padding:12px}nav{display:flex;gap:18px;white-space:nowrap}</style><header><b>Aufgabenheft</b><nav><a href="#">Übersicht</a><a href="#">Meine Aufgaben</a><a href="#">Team</a><a href="#">Einstellungen</a></nav></header>`, /nav/],
+  };
+  for (const [name, [html, ursache]] of Object.entries(faelle)) await mitSeite(`<!doctype html><body style="margin:0">${html}`, async (page) => {
+    const funde = await page.evaluate(ueberlaufMessen);
+    assert.equal(funde.length, 1, `${name}: ${JSON.stringify(funde)}`);
+    const [s] = funde;
+    assert.match(s.selektor + " " + (s.nach || ""), ursache, `${name}: ${JSON.stringify(s)}`);
+    assert.doesNotMatch(s.grund, /feste Breite/, name);
+    assert.ok(s.geprueft, `${name}: ${JSON.stringify(s)}`);
+    await page.addStyleTag({ content: s.nach.includes("{") ? s.nach : `${s.selektor}{${s.nach.split(";").map((d) => `${d} !important`).join(";")}}` });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), `${name}: ${s.nach}`);
   });
 });
 

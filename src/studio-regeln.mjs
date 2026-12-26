@@ -223,7 +223,7 @@ export function proxyAntwortKopf(kopf, ziel, cookie = "") {
   for (const k of ["location", "hx-redirect", "x-inertia-location"]) { // auch htmx und Inertia leiten per Kopfzeile um
     if (!/^http:\/\//i.test(neu[k] || "") || !URL.canParse(neu[k])) continue;
     const z = new URL(neu[k]);
-    if (["127.0.0.1", "localhost", "[::1]", "0.0.0.0"].includes(z.hostname) && (z.port || "80") === (ziel.port || "80")) neu[k] = `${z.pathname}${z.search}${z.hash}`;
+    if (["127.0.0.1", "localhost", "[::1]", "0.0.0.0"].includes(z.hostname) && (z.port || "80") === (ziel.port || "80")) neu[k] = `${z.pathname.replace(/^\/{2,}/, "/")}${z.search}${z.hash}`; // „//“ wäre eine fremde Seite
   }
   // Die App darf die LeifUI-Sitzung nicht überschreiben.
   if (neu["set-cookie"]) neu["set-cookie"] = [].concat(neu["set-cookie"]).filter((c) => !/^[\s=]*leifui_(t|app)\s*=/i.test(c)).map((c) => c.replace(/;\s*domain=[^;]*/gi, ""));
@@ -236,7 +236,7 @@ export function proxyAntwortKopf(kopf, ziel, cookie = "") {
  */
 export function appAdressenRelativ(html, ziel) {
   const port = ziel.port || "80";
-  const adresse = new RegExp(`((?:\\s(?:href|src|action|formaction|poster|data|hx-(?:get|post|put|patch|delete))\\s*=|url\\(|;\\s*url=)\\s*["']?)http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0)(?::${port})${port === "80" ? "?" : ""}(?=([/?#"'\\s>)]))`, "gi");
+  const adresse = new RegExp(`((?:\\s(?:href|src|action|formaction|poster|data|hx-(?:get|post|put|patch|delete))\\s*=|url\\(|;\\s*url=)\\s*["']?)http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0)(?::${port})${port === "80" ? "?" : ""}(?![/\\\\]{2})(?=([/?#"'\\s>)]))`, "gi");
   const ersetzen = (_, vor, danach) => (danach === "/" ? vor : `${vor}/`);
   return String(html).split(/(<script\b[^>]*>[\s\S]*?<\/script>)/i)
     .map((teil) => (/^<script\b/i.test(teil) ? teil.replace(/^<script\b[^>]*>/i, (tag) => tag.replace(adresse, ersetzen)) : teil.replace(adresse, ersetzen)))

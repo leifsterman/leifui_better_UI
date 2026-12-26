@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { silben, lesbarkeit, zeigezeit, suchzeit, bewerten as bewertenMitVorbildern, personasLaden, personaFuerAlter, personaVollstaendig, verstaendnis, buntheit, buntheitStufe, duft, GEFAEHRLICH, MM_PRO_PX, piaacFuerAlter, reineckeMerkmale, reineckeModell, quadtreeBlaetter, vergleichen, kalibrieren, kiAuftrag, kiAntwortLesen, KI_SCHEMA, berichtMd, scrollzeit, BANNER_ABLEHNEN, bereicheBewerten, ampelZeile, BEREICHE, blickfolge, suchSchritt, MENUE, kiPruefen, bereichVonArt, wirkung, kernaufgabe, regelCheck, variantenRangliste, fastBuendig, bunteFarben, weissraumAnteil, gestaltungSignatur, seitenVergleich, kritikPruefen } from "../src/testpersonen-regeln.mjs";
+import { silben, lesbarkeit, zeigezeit, suchzeit, bewerten as bewertenMitVorbildern, personasLaden, personaFuerAlter, personaVollstaendig, verstaendnis, buntheit, buntheitStufe, duft, GEFAEHRLICH, MM_PRO_PX, piaacFuerAlter, reineckeMerkmale, reineckeModell, quadtreeBlaetter, vergleichen, kalibrieren, kiAuftrag, kiAntwortLesen, KI_SCHEMA, berichtMd, scrollzeit, BANNER_ABLEHNEN, bereicheBewerten, ampelZeile, BEREICHE, blickfolge, suchSchritt, MENUE, kiPruefen, bereichVonArt, wirkung, kernaufgabe, regelCheck, variantenRangliste, fastBuendig, tabu, bunteFarben, weissraumAnteil, gestaltungSignatur, seitenVergleich, kritikPruefen } from "../src/testpersonen-regeln.mjs";
 
 // Diese Tests prüfen die Regeln selbst: ohne Gelerntes aus guten Apps (das hat eigene Tests in leifui-vorbilder.test.mjs).
 const bewerten = (messung, persona, geraet, optionen = {}) => bewertenMitVorbildern(messung, persona, geraet, { vorbilder: null, ...optionen });
@@ -93,6 +93,12 @@ test("Informationsduft: direkter Treffer schlägt Synonym, Synonym schlägt nich
   assert.ok(duft({ text: "", name: "Kalender" }, woerter) > 0);
   assert.equal(duft({ text: "Impressum", name: "" }, woerter), 0);
   assert.ok(GEFAEHRLICH.test("Jetzt kaufen") && !GEFAEHRLICH.test("Termin eintragen"));
+  assert.ok(GEFAEHRLICH.test("Abo kündigen") && !GEFAEHRLICH.test("Ankündigungen") && !GEFAEHRLICH.test("Neue Ankündigung"));
+  for (const t of ["Vertragskündigung", "Abokündigung", "Log out", "Alles leeren", "Clear all", "Reset all data", "Bestellung aufgeben", "Kauf bestätigen", "Konto deaktivieren", "Konto schließen", "Auszahlen"]) assert.ok(GEFAEHRLICH.test(t), t);
+  for (const t of ["Einkaufsliste", "Neue Aufgabe", "Leerzeichen", "Preset wählen", "Logbuch"]) assert.ok(!GEFAEHRLICH.test(t), t);
+  // Versteckte Hinweise: Stil-Klassen und Passwort-Links bleiben erreichbar, camelCase-Löschknöpfe nicht.
+  for (const z of [{ text: "Termin eintragen", hinweis: "button reset pa2" }, { text: "Passwort vergessen?", hinweis: "reset password" }, { text: "×", hinweis: "modal close" }, { text: "Umkreis", hinweis: "entfernung filter" }]) assert.equal(tabu(z), false, z.hinweis);
+  for (const z of [{ text: "❌", hinweis: "EventList deleteButton a1b2c" }, { text: "x", hinweis: "" }, { text: "Weg", hinweis: "btnRemove" }]) assert.equal(tabu(z), true, z.hinweis || z.text);
 });
 
 test("Gewohnheiten: Ältere vermissen Hilfe, Jüngere die Leiste unten und Ausprobieren ohne Konto", () => {

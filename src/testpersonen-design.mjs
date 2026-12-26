@@ -248,7 +248,7 @@ export function korrekturen(g, { grenzen = { knopfStile: 4, bunteFarben: 5, schr
     const zk = new Map(); for (const k of kanten) zk.set(k.x, (zk.get(k.x) || 0) + 1);
     const aenderungen = [];
     for (const k of kanten) {
-      const ziel = [...zk].filter(([x, n]) => x !== k.x && Math.abs(x - k.x) <= 4 && n > zk.get(k.x)).sort((a, b) => b[1] - a[1])[0];
+      const ziel = [...zk].filter(([x, n]) => x !== k.x && Math.abs(x - k.x) >= 2 && Math.abs(x - k.x) <= 4 && n > zk.get(k.x)).sort((a, b) => b[1] - a[1])[0];
       if (ziel) aenderungen.push({ wo: k.text ? `„${k.text}“` : k.selektor || "Element", von: `linke Kante ${k.x} px`, nach: `${ziel[0]} px`, box: k.box });
     }
     if (aenderungen.length >= 2) aus.push({ art: "ausrichtung", titel: "Knapp versetzte Kanten bündig machen", aenderungen: aenderungen.slice(0, 10) });
@@ -371,7 +371,7 @@ function schattenZahlen(text) {
  */
 export const SICHERHEIT_ARTEN = {
   sicher: ["token-farbe", "token-radius", "token-schrift", "token-schatten", "kontrast", "ueberlauf", "ohne-namen", "zielgroesse", "schrift", "ladezeit", "keine-handyansicht", "ueberdeckung", "zu-eng", "schatten-richtung", "schriftarten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "nur-symbol", "feld-tastatur", "feld-autofill", "eingabe-verloren", "fehler-ungesehen"],
-  hinweis: ["farblos", "zu-bunt", "leer", "unruhe", "unausgewogen", "unordnung", "deko-animation", "geduld", "aufgabe-langsam", "hauptaktion-untergeht"],
+  hinweis: ["apca-kontrast", "farblos", "zu-bunt", "leer", "unruhe", "unausgewogen", "unordnung", "deko-animation", "geduld", "aufgabe-langsam", "hauptaktion-untergeht"],
 };
 export const SICHERHEIT_ZEICHEN = { sicher: "●", wahrscheinlich: "◐", hinweis: "○" };
 export const sicherheitVonArt = (art) => (SICHERHEIT_ARTEN.sicher.includes(art) || String(art).startsWith("barriere-") ? "sicher" : SICHERHEIT_ARTEN.hinweis.includes(art) ? "hinweis" : "wahrscheinlich");

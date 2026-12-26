@@ -37,6 +37,11 @@ test("Formulare im Browser: alle eingebauten Fehler gefunden, saubere Seite ohne
   assert.equal(sauber.verworfen.length, 5);
 });
 
+test("Ein Hinweis unter dem vorigen Feld beschriftet das nächste Feld nicht", { skip, timeout: 60000 }, async () => {
+  const e = await pruefe(`<form><label>E-Mail <input type="email" autocomplete="email"></label><span style="display:block;margin-top:2px">Bestätigungen werden an diese Adresse geschickt.</span><div style="margin-top:16px"><input type="tel" autocomplete="tel" placeholder="Telefon, z. B. +49 170 1234567"></div><button>Speichern</button></form>`);
+  assert.deepEqual(e.befunde.map((b) => b.art), ["nur-platzhalter"]);
+});
+
 test("Beschriftung: gemeinsames <label> und display:contents zählen als sichtbar", { skip, timeout: 60000 }, async () => {
   const e = await pruefe(`<div><label>Farbe <input type="color"><input placeholder="#rrggbb"></label></div>
     <div><label style="display:contents"><span>Stichwörter</span><input placeholder="physik"></label></div>`);

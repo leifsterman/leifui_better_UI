@@ -2,7 +2,7 @@
 // Wird vom Kommandozeilenwerkzeug (testpersonen-browser-pruefung.mjs) und von UI-Tests
 // (testpersonen-api.mjs, z. B. tests/ui/testpersonen.spec.mjs) gemeinsam genutzt.
 // Reine Bewertungslogik steht in testpersonen-regeln.mjs.
-import { reineckeMerkmale, reineckeModell, REINECKE_BREITE, REINECKE_HOEHE, duft, zeigezeit, suchSchritt, UEBERFLIEGEN_S, GEFAEHRLICH, EINSTIEG, MENUE, BANNER_ABLEHNEN, wert, weissraumAnteil } from "./testpersonen-regeln.mjs";
+import { reineckeMerkmale, reineckeModell, REINECKE_BREITE, REINECKE_HOEHE, duft, zeigezeit, suchSchritt, UEBERFLIEGEN_S, GEFAEHRLICH, tabu, EINSTIEG, MENUE, BANNER_ABLEHNEN, wert, weissraumAnteil } from "./testpersonen-regeln.mjs";
 import { aufmerksamkeitsKarte, blickverlauf, blickZiele, subbandEntropie, layoutMetriken, korrekturen, stellenFuer, stilErkennen, tokenArt, tokenAbgleich, TOKEN_ARTEN } from "./testpersonen-design.mjs";
 import { ausrichtungMessen } from "./ausrichtung-messen.mjs";
 import { istKlar } from "./testpersonen-wichtigstes.mjs";
@@ -32,7 +32,23 @@ export function seiteMessen() {
       : n.nodeType === 1 && !n.matches("a, button") && getComputedStyle(n).display.startsWith("inline") ? woerter(n) : 0), 0);
     return /\p{L}{2}/u.test(e.textContent) && Boolean(block) && woerter(block) >= 2;
   };
-  const selektor = (e) => e.id ? `#${e.id}` : e.tagName.toLowerCase() + (e.classList[0] ? `.${e.classList[0]}` : "");
+  // Eindeutig, damit die Stelle im Bericht wirklich zu finden ist; gemerkt für axe.
+  const fest = (k) => (k.id && document.querySelectorAll(`#${CSS.escape(k.id)}`).length === 1 ? `#${CSS.escape(k.id)}` : "");
+  const teil = (k) => k.tagName.toLowerCase() + (k.classList[0] ? `.${CSS.escape(k.classList[0])}` : "");
+  const merken = (window.__leifui_sel = new WeakMap());
+  const selektor = (e) => {
+    let s = fest(e);
+    for (let k = e, kette = []; !s && k && k !== document.documentElement; k = k.parentElement) {
+      const gleiche = k.parentElement ? [...k.parentElement.children].filter((c) => c.tagName === k.tagName) : [k];
+      kette.unshift(gleiche.length > 1 ? `${teil(k)}:nth-of-type(${gleiche.indexOf(k) + 1})` : teil(k));
+      const weg = kette.join(" > "), oben = k.parentElement ? fest(k.parentElement) : "";
+      if (document.querySelectorAll(weg).length === 1) s = weg;
+      else if (oben) s = `${oben} > ${weg}`;
+    }
+    s ||= teil(e);
+    merken.set(e, s);
+    return s;
+  };
   const elemente = [...document.querySelectorAll('a[href], button, [role="button"], [role="tab"], [role="link"], [role="menuitem"], input:not([type="hidden"]), select, textarea, summary')].filter(sichtbar);
   const ziele = elemente.map((e, i) => {
     e.setAttribute("data-tp-ziel", String(i));
@@ -65,6 +81,8 @@ export function seiteMessen() {
       href: e.tagName === "A" && e.target === "_blank" ? e.href : "",
       imSatz: imSatz(e),
       // Versteckte Hinweise für den Duft: Klasse, id, Feldname, Rolle und Linkpfad (z. B. „search-toggle“, „/kontakt“).
+      // Ein Link, der wirklich woandershin führt; „#“ oder role=button lösen dagegen oft sofort etwas aus.
+      link: e.tagName === "A" && !/^\s*(#|javascript:|$)/i.test(e.getAttribute("href") || "") && e.getAttribute("role") !== "button",
       hinweis: [e.id, typeof e.className === "string" ? e.className : "", e.getAttribute("name"), e.getAttribute("role"), e.getAttribute("type") === "search" ? "suche" : "", e.closest("[role=search], form[action*=such i], form[action*=search i]") ? "suche" : "",
         e.tagName === "A" && e.href ? decodeURIComponent(new URL(e.href, location.href).pathname).replace(/[\/_.-]+/g, " ") : ""].filter(Boolean).join(" ").replace(/[_-]+/g, " ").slice(0, 160),
       // Ort auf der Seite für die Blickreihenfolge: Kopf, erster Bildschirm, weiter unten, Fuß.
@@ -314,7 +332,7 @@ export function gestaltungMessen() {
 
   // Elemente des ersten Bildschirms für Blickverlauf und Layoutmaße: Bedienelemente, Bilder und Textträger.
   const boxen = alle.filter((e) => { const r = e.getBoundingClientRect(); return r.top < vh && r.bottom > 0 && r.width * r.height < vw * vh * 0.9 && (e.matches("a[href], button, [role=button], input:not([type=hidden]), select, textarea, img, svg, video, picture, canvas, h1, h2, h3") || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || (r.width * r.height < vw * vh * 0.3 && getComputedStyle(e).backgroundImage.startsWith("url("))); }).slice(0, 400)
-    .map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), text: (e.innerText || e.getAttribute("aria-label") || e.getAttribute("alt") || e.getAttribute("placeholder") || e.labels?.[0]?.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40), interaktiv: e.matches("a[href], button, [role=button], input:not([type=hidden]), select, textarea") || Boolean(e.closest("a[href], button, [role=button]")), bild: e.matches("img, svg, video, picture, canvas") || getComputedStyle(e).backgroundImage.startsWith("url(") }; });
+    .map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), text: (e.innerText || e.getAttribute("aria-label") || e.getAttribute("alt") || e.getAttribute("placeholder") || e.labels?.[0]?.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40), interaktiv: e.matches("a[href], button, [role=button], input:not([type=hidden]), select, textarea, summary") || Boolean(e.closest("a[href], button, [role=button], summary")) || Boolean(e.closest("label")?.control) || getComputedStyle(e).cursor === "pointer", bild: e.matches("img, svg, video, picture, canvas") || getComputedStyle(e).backgroundImage.startsWith("url(") }; });
   return { knoepfe, schatten: schatten.slice(0, 200), raender, glas, kanten, kantenElemente, engPaare, boxen, farben: [...farben].map(([farbe, flaeche]) => ({ farbe, flaeche: Math.round(flaeche) })), schriftgroessen: [...groessen].sort((x, y) => x - y), schriftarten: [...arten], abstaende, eng, endlos, flaeche: vw * vh };
 }
 
@@ -391,6 +409,8 @@ export async function axePruefen(page) {
     // axe läuft in einem eigenen Funktionsrahmen: Die Seite kann es nicht über window.axe, module oder define austauschen.
     const quelle = (await import("node:fs")).readFileSync(req.resolve("axe-core/axe.min.js"), "utf8");
     const verletzt = await page.evaluate(`(async () => {
+      // Die Messmarken würden sonst in den Selektoren von axe auftauchen.
+      for (const m of document.querySelectorAll("[data-tp-ziel]")) m.removeAttribute("data-tp-ziel");
       const vorher = Object.getOwnPropertyDescriptor(window, "axe"), module = { exports: {} };
       (function (module, exports, define) {${quelle}
       }).call(window, module, module.exports, undefined);
@@ -416,7 +436,7 @@ export function axeErgebnisPruefen(verletzt, regeln) {
 async function axeAuswerten(axe) {
       const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }, resultTypes: ["violations"] });
       return r.violations.map((v) => ({ id: v.id, wirkung: v.impact, anzahl: v.nodes.length,
-        stellen: v.nodes.slice(0, 6).map((n) => { const e = document.querySelector(n.target[0]); const q = e?.getBoundingClientRect(); return { selektor: String(n.target[0]).slice(0, 80), text: (e?.innerText || e?.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 30), box: q && q.width ? { x: Math.round(q.left + scrollX), y: Math.round(q.top + scrollY), w: Math.round(q.width), h: Math.round(q.height) } : null }; }) }));
+        stellen: v.nodes.slice(0, 6).map((n) => { const e = document.querySelector(n.target[0]); const q = e?.getBoundingClientRect(); return { selektor: String(window.__leifui_sel?.get(e) || n.target[0]).slice(0, 80), text: (e?.innerText || e?.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 30), box: q && q.width ? { x: Math.round(q.left + scrollX), y: Math.round(q.top + scrollY), w: Math.round(q.width), h: Math.round(q.height) } : null }; }) }));
 }
 
 /** Wartet, bis einmalige Animationen (Startbildschirm, Einblenden) fertig sind, höchstens 2,5 s. */
@@ -677,7 +697,7 @@ export async function aufgabeSimulieren(page, startUrl, aufgabe, persona, geraet
     if (!m) break;
     maus ||= { x: m.vw / 2, y: m.vh / 2 };
     const offen = woerter.filter((x) => !gefunden.has(x));
-    const ziele = m.ziele.filter((z) => !z.fremd && !besucht.has(`${z.text}|${z.name}|${z.hinweis}`));
+    const ziele = m.ziele.filter((z) => !z.fremd && !tabu(z) && !besucht.has(`${z.text}|${z.name}|${z.hinweis}`));
     const schritt = suchSchritt(ziele, offen, { vh: m.vh, ueberfliegen });
     angesehen += schritt.angesehen;
     zeit += schritt.zeit;
@@ -707,7 +727,8 @@ export async function aufgabeSimulieren(page, startUrl, aufgabe, persona, geraet
     for (const x of woerter) if (duft(z, [x]) > 0) gefunden.add(x);
     besucht.add(`${z.text}|${z.name}|${z.hinweis}`);
     schritte.push({ text: z.text, name: z.name, ort: z.ort, faktor, einstieg, menue });
-    if (GEFAEHRLICH.test(bezeichnung) || z.typ === "submit") { ergebnis = gefunden.size === woerter.length ? "gefunden (letzter Klick ausgelassen)" : "abgebrochen (Klick ausgelassen)"; break; }
+    // „Jetzt buchen“ als Schaltfläche löst oft sofort aus; als Link führt es nur zum Formular.
+    if (GEFAEHRLICH.test(bezeichnung) || (!z.link && /jetzt buchen|verbindlich (buchen|reservieren|anmelden)|jetzt verbindlich|book now|confirm booking|buchung bestätig/i.test(bezeichnung)) || z.typ === "submit") { ergebnis = gefunden.size === woerter.length ? "gefunden (letzter Klick ausgelassen)" : "abgebrochen (Klick ausgelassen)"; break; }
     if (gefunden.size === woerter.length) { ergebnis = umwege ? `gefunden (Umweg)` : "gefunden"; break; }
     if (z.feld) continue; // Felder werden nicht ausgefüllt
     // Links in einen neuen Tab folgt ein Mensch einfach dorthin; hier im selben Tab.

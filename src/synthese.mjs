@@ -65,7 +65,7 @@ export async function browserSynthese(page, { schwelle = 0.8 } = {}) {
     if (e.seite) {
       // Verhalten wird auf einer eigenen Probeseite ausgelöst, nie im Formular der geprüften App.
       const oeffnen = async () => {
-        const k = await page.context().browser().newContext({ viewport: { width: 390, height: 844 } }), waechter = await netzWaechter(k);
+        const k = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" }), waechter = await netzWaechter(k);
         await k.route(PROBE_URL, (r) => (waechter.an ? r.fallback() : r.fulfill({ contentType: "text/html; charset=utf-8", body: e.seite })));
         const p = await k.newPage(); await p.goto(PROBE_URL);
         return { page: p, waechter, schliessen: () => k.close() };

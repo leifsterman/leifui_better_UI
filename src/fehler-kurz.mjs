@@ -2,8 +2,11 @@
 // Den Stapel gibt es nur bei Programmierfehlern oder mit LEIFUI_DEBUG=1.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ohneToken } from "./projekt-regeln.mjs";
 
-export function fehlerText(e) {
+export const fehlerText = (e) => ohneToken(kurz(e));
+
+function kurz(e) {
   const roh = String(e?.message ?? e);
   const netz = roh.match(/net::(ERR_[A-Z_]+) at (\S+)/);
   if (netz) return `Seite nicht erreichbar: ${netz[2]} (${netz[1]}). Läuft der Server und stimmt die Adresse?`;
@@ -23,7 +26,7 @@ if (process.argv[1] && path.relative(path.dirname(fileURLToPath(import.meta.url)
   process.on("uncaughtException", (e) => {
     console.error(`Fehler: ${fehlerText(e)}`);
     const erwartet = e?.message === "fetch failed" || String(e?.code || "").startsWith("ERR_PARSE_ARGS"); // TypeError, aber kein Programmierfehler
-    if (process.env.LEIFUI_DEBUG || (!erwartet && (e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError))) console.error(e.stack);
+    if (process.env.LEIFUI_DEBUG || (!erwartet && (e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError))) console.error(ohneToken(e.stack));
     process.exit(1);
   });
 }

@@ -136,6 +136,9 @@ test("Momente: Menü, Tastatur, Fokus und Druck werden zu Befunden; Neo-Druck mu
   assert.equal(e.befunde.find((b) => b.art === "fokus-unsichtbar").schwere, "hoch");
   assert.equal(bereichVonArt("eingabe-verdeckt"), "momente");
   assert.equal(e.bereiche.momente.ampel, "rot");
+  // Ein Aufklapper im Seitenfluss ist kein Menü, das Esc schließen müsste.
+  const aufklapper = bewerten({ ...basis, momente: { menue: { ...momente.menue, ueberlagert: false } } }, jonas, handy).befunde.map((b) => b.art);
+  assert.ok(!aufklapper.includes("menue-escape"), aufklapper.join());
   // Richtig gemacht: Knopf sinkt um genau den Versatz ein, Schatten verschwindet; Anheben vergrößert den Schatten passend.
   const richtig = { ...momente.druck, gedrueckt: { ...ruhe, tx: 4, ty: 4, sx: 0, sy: 0, schatten: "0 0 0" }, drueber: { ...ruhe, tx: -2, ty: -2, sx: 6, sy: 6, schatten: "6px 6px 0" } };
   const ok = bewerten({ ...basis, momente: { druck: richtig }, design: { stil: { stil: "neo-brutalismus" } } }, jonas, handy).befunde.map((b) => b.art);
@@ -345,4 +348,26 @@ test("MCP-Server: Handshake, Werkzeugliste, unbekannte Methode", async () => {
   assert.equal((await nachrichtBeantworten({ jsonrpc: "2.0", id: 3, method: "gibtsnicht" })).error.code, -32601);
   const falsch = await nachrichtBeantworten({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "gibtsnicht", arguments: {} } });
   assert.equal(falsch.result.isError, true);
+});
+
+test("axe „select-name“ wiederholt „ohne-namen“ nicht", async () => {
+  const { barriereBefunde } = await import("../src/testpersonen-regeln.mjs");
+  const befunde = [{ art: "ohne-namen", alleStellen: ["#uhrzeit"] }];
+  barriereBefunde([{ id: "select-name", wirkung: "critical", hilfe: "h", beschreibung: "d", link: "u", anzahl: 1, stellen: [{ selektor: "#uhrzeit", text: "", box: null }] }], befunde, (s, art) => befunde.push({ art }));
+  assert.deepEqual(befunde.map((b) => b.art), ["ohne-namen"]);
+});
+
+test("Gedrückt-Zustand: ohne Messung keine Behauptung, der Befund verspricht nichts Ungemessenes", async () => {
+  const { bewerten } = await import("../src/testpersonen-regeln.mjs");
+  const { personas } = await personasLaden();
+  const jonas = personaVollstaendig(personas.find((p) => p.id === "jonas-18")), handy = jonas.geraete[0];
+  const ruhe = { tx: 0, ty: 0, sx: 0, sy: 0, blur: 0, bg: "x", rand: "x", schatten: "none", deck: "1", filter: "none", farbe: "x", linie: "none" };
+  const messung = { vw: 390, vh: 844, ziele: [{ selektor: "#a", text: "A", x: 0, y: 500, w: 50, h: 50 }], schriften: [], kontraste: [], woerterOben: 10, bloecke: 1, muster: {}, text: "Ruhig.", ueberlauf: 0, ladezeitMs: 500, titel: "T" };
+  const druck = { vorhanden: true, knopf: "Los", box: { x: 0, y: 0, w: 9, h: 9 }, ruhe };
+  const md = berichtMd([{ url: "u", persona: "jonas-18", geraet: "handy", ergebnis: bewerten({ ...messung, momente: { druck } }, jonas, handy), momente: { druck } }], { personas: [jonas] });
+  assert.ok(!md.includes("Gedrückt-Zustand sichtbar"), "ohne Messung keine Aussage");
+  const e = bewerten({ ...messung, momente: { druck: { ...druck, gedrueckt: { ...ruhe } } } }, jonas, handy);
+  const b = e.befunde.find((x) => x.art === "kein-druckfeedback");
+  assert.ok(b && !/man weiß nicht/.test(b.text), b?.text);
+  assert.ok(!e.befunde.some((x) => /groß genug, aber/.test(x.text)), e.befunde.map((x) => x.text).join(" | "));
 });

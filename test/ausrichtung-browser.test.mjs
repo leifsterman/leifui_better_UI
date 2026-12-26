@@ -167,3 +167,14 @@ test("Ausrichtung im Browser: Tab-Leiste mit Symbol über Text und Material-Feld
     structuredClone(await page.evaluate(ausrichtungMessen));
   });
 });
+
+test("Ausrichtung: neben Haken und Fließtext zählt der Innenabstand nicht", { skip, timeout: 60000 }, async () => {
+  await mitSeite(`<!doctype html><style>*{box-sizing:border-box}.feld input{width:100%;padding:12px;border:1px solid #bbb}.daten{display:flex;gap:12px}.chip{display:flex;align-items:center;gap:8px;min-width:150px;padding:14px;border:1px solid #bbb;border-radius:12px;background:#fff}</style><body style="margin:16px;font:15px Arial"><div class="feld"><div class="daten"><label class="chip"><input type="radio" name="d"> Samstag, 12.09.</label><label class="chip"><input type="radio" name="d"> Sonntag, 13.09.</label><label class="chip"><input type="radio" name="d"> Beide Tage</label></div></div>`, async (page) => {
+    const m = await page.evaluate(ausrichtungMessen);
+    const chips = m.flaechen.filter((f) => /chip/.test(f.selektor));
+    assert.ok(chips.length && chips.every((f) => f.gemischt), JSON.stringify(chips.map((f) => f.gemischt)));
+    // Auch wenn ein gestreckter Haken die Breite ausfüllt, ist das kein Innenabstand.
+    const gestreckt = { ...m, flaechen: chips.map((f) => ({ ...f, fuellend: true, abstand: { ...f.abstand, links: 19, rechts: 9 } })) };
+    assert.deepEqual(ausrichtungPruefen(gestreckt).befunde.filter((b) => b.art === "polster-ungleich"), []);
+  }, { width: 360, height: 780 });
+});

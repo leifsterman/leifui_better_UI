@@ -45,6 +45,39 @@ export const BEFEHLE = {
   mcp: ["leifui-mcp.mjs", "MCP-Server für Claude Code, Codex und Gemini CLI (stdio)"],
 };
 
+// Kurze Optionen je Befehl. Befehle mit eigener Hilfe (parseArgs „hilfe“, Atelier) erklären sich selbst.
+const SELBST_HILFE = new Set(["atelier", "abgleich", "entdecken", "schwarm", "verbesserung", "vergleich"]);
+const OPTIONEN = {
+  pruefen: `--url <a,b> | --ordner <dir> | --android <paket>   was geprüft wird (sonst leifui.json „lokal“)
+  --persona <id,…|alle> · --alter 12,70 · --geraet handy|desktop   wer und womit
+  --aufgabe "suche;kontakt"        Aufgaben, die erste ist die Kernaufgabe
+  --alle-seiten [12]               eigene Website durchgehen, je Vorlage eine Seite
+  --name vorher · --vergleich vorher · --varianten     Fassungen vergleichen
+  --baseline <datei> --nur-neu --blockieren · --baseline-schreiben <datei>   nur Neues melden (CI)
+  --oeffentlich                    Bericht ohne Bilder und lokale Adressen
+  --parallel n · --ohne-cache · --schnell · --ohne-momente · --ohne-formulare · --ohne-axe
+  --ohne-bedienen                  lokale Seiten nur ansehen, nicht ausprobieren
+                                   (Alle löschen, leere Eingabe, Enter, E-Mail, Doppelklick …)`,
+  projekt: `[ordner]                       nur erkennen, nichts starten
+  --pruefen                        starten, Oberflächen prüfen, alles wieder beenden
+  --teil 1,3 · --start "<befehl>" --port 8080 · --warten 120 · --paket <android-paket> · --json
+  Weitere Schalter (--persona, --geraet, --aufgabe …) gehen an die Prüfung.`,
+  ausrichtung: `--url <http(s)://…|file://…> | --sitzung   [--geraet handy|desktop] [--ohne-lernen] [--json] [--ausgabe <ordner>]
+  --gelernt · --passt <kennung> · --stimmt <kennung> · --vergessen <kennung>`,
+  formular: "--url <http(s)://…|file://…> | --sitzung   [--geraet handy|desktop] [--nur-lesen] [--json] [--ausgabe <ordner>]",
+  sehen: "--url <http(s)://…|file://…> | --sitzung   [--geraet handy|desktop] [--json] [--ausgabe <ordner>]",
+  erkunden: "--url <adresse> | --android <paket>   [--max 20] [--tiefe 3] [--klicks 12] [--gefaehrlich] [--auth <datei>] [--ausgabe <ordner>]",
+  android: "--paket <paket> | --aktuell | --dump <datei.xml> [--bild <datei.png>] [--dichte 420]",
+  windows: "--liste | --titel <fenster> | --prozess <name> | --dump <datei.json>   [--json] [--ausgabe <ordner>]",
+  ui: "[--port 4177] [--offen] [--ende-nach <minuten>]",
+  init: '[--ziel "…"] [--zielprofil <id>] [--stil minimal] [--zielgruppe "…"] [--url <adresse>] [--mcp] [--gitignore] [--force] [--json]',
+};
+
+export function befehlHilfe(befehl) {
+  const zweck = BEFEHLE[befehl][1];
+  return `leifui ${befehl} – ${zweck}\n\n${OPTIONEN[befehl] ? `Optionen:\n  ${OPTIONEN[befehl]}` : "Einzelheiten: LIESMICH.md"}`;
+}
+
 export function paketVersion() {
   try {
     return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version || "0.0.0";
@@ -63,6 +96,7 @@ export function hilfe() {
     `LeifUI Tools v${paketVersion()} – Apps prüfen wie echte Testpersonen`,
     "",
     "Aufruf: leifui <befehl> [optionen]  |  leifui --version",
+    "Optionen eines Befehls: leifui <befehl> --hilfe",
   ];
   const gezeigt = new Set();
   for (const [titel, keys] of GRUPPEN) {
@@ -92,10 +126,13 @@ export function hilfe() {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.join(SRC, "cli.mjs") || process.argv[1]?.endsWith("leifui")) {
   const [befehl, ...rest] = process.argv.slice(2);
   if (befehl === "--version" || befehl === "-v" || befehl === "version") { console.log(`leifui-tools v${paketVersion()}`); process.exit(0); }
-  if (!befehl || befehl === "hilfe" || befehl === "--help" || befehl === "-h") { console.log(hilfe()); process.exit(befehl ? 0 : 1); }
+  if (!befehl || ["hilfe", "--hilfe", "--help", "-h"].includes(befehl)) { console.log(hilfe()); process.exit(befehl ? 0 : 1); }
   const eintrag = BEFEHLE[befehl];
   if (!eintrag) { console.error(`Unbekannter Befehl „${befehl}“.\n\n${hilfe()}`); process.exit(2); }
-  const kind = spawn(process.execPath, skriptArgumente(eintrag[0], rest), { stdio: "inherit" });
+  const hilfeGewuenscht = rest.some((a) => ["--hilfe", "--help", "-h"].includes(a));
+  if (hilfeGewuenscht && !SELBST_HILFE.has(befehl)) { console.log(befehlHilfe(befehl)); process.exit(0); }
+  const argumente = hilfeGewuenscht ? rest.map((a) => (a === "--help" || a === "-h" ? "--hilfe" : a)) : rest;
+  const kind = spawn(process.execPath, skriptArgumente(eintrag[0], argumente), { stdio: "inherit" });
   for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => kind.kill(s));
   kind.on("close", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 }

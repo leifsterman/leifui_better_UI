@@ -90,7 +90,7 @@
       "lizenz": "MIT",
       "link": "https://floating-ui.com",
       "warum": "Positioniert Menüs, Tooltips und Popover so, dass sie nie aus dem Bild ragen oder etwas verdecken.",
-      "hilft_bei": ["ueberdeckung", "ueberlauf"],
+      "hilft_bei": ["ueberdeckung"],
       "stack": ["alle"],
       "erkennen": { "pakete": ["@floating-ui/dom", "@floating-ui/react", "@floating-ui/vue", "@popperjs/core", "tippy.js"] },
       "groesse_kb": 8,

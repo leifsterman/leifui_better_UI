@@ -40,13 +40,16 @@ export function formulareMessen() {
     const b = document.createRange(); b.selectNodeContents(n);
     const r = b.getBoundingClientRect(); if (r.width > 1) textStellen.push({ t, r, p });
   }
+  const feldKaesten = [...document.querySelectorAll("input:not([type=hidden]),select,textarea")].filter(sichtbar).map((x) => x.getBoundingClientRect());
   /** Sichtbarer Text, der das Feld erklärt, auch ohne Verbindung im Code: darüber oder links, bei Häkchen rechts oder links. */
   const nebenan = (e, haken) => {
     const f = e.getBoundingClientRect();
+    // Ein Hinweis, der näher unter dem vorigen Feld steht als über diesem, gehört zum vorigen.
+    const gehoertOben = (r) => feldKaesten.some((q) => q.bottom <= r.top + 1 && q.right > r.left && q.left < r.right && r.top - q.bottom < f.top - r.bottom);
     const passt = ({ r }) => {
       const zeile = Math.abs((r.top + r.bottom) / 2 - (f.top + f.bottom) / 2) <= Math.max(6, haken ? f.height : f.height / 2);
       if (haken) return zeile && ((r.left >= f.right - 1 && r.left - f.right <= 24) || (f.left >= r.right - 1 && f.left - r.right <= 16));
-      return (zeile && f.left >= r.right - 1 && f.left - r.right <= 32) || (f.top >= r.bottom - 2 && f.top - r.bottom <= 20 && r.left >= f.left - 12 && r.left <= f.left + 40);
+      return (zeile && f.left >= r.right - 1 && f.left - r.right <= 32) || (f.top >= r.bottom - 2 && f.top - r.bottom <= 20 && r.left >= f.left - 12 && r.left <= f.left + 40 && !gehoertOben(r));
     };
     return textStellen.find(passt) || null;
   };
@@ -78,13 +81,63 @@ export function formulareMessen() {
 
 /** Hält ab scharf() alles zurück, was außerhalb des Browsers etwas ändern könnte. Vor dem Laden der Seite anlegen. */
 export async function netzWaechter(kontext) {
-  const w = { an: false, blockiert: 0, scharf() { w.an = true; } };
-  await kontext.route("**/*", (r) => {
-    const q = r.request();
-    if (w.an && (!["GET", "HEAD"].includes(q.method()) || q.isNavigationRequest())) { w.blockiert++; return r.abort(); }
-    return r.fallback();
+  const w = { an: false, blockiert: 0, gescheitert: 0, schluss: false, scharf() { w.an = true; } };
+  // Eine angehaltene Seitennavigation wird mit 204 beantwortet: die Seite bleibt, wie sie ist, und nichts wartet ewig.
+  const halt = (r) => { w.blockiert++; return r.request().isNavigationRequest() ? r.fulfill({ status: 204 }) : r.abort(); };
+  const weiter = (a) => a.status() >= 300 && a.status() < 400 && a.headers().location;
+  const gesehen = new Set(); // beim Laden geholt
+  // fetchLater, SharedWorker und WebTransport senden am Wächter vorbei: in Prüf-Kontexten gibt es sie nicht.
+  await kontext.addInitScript(() => { try { delete window.fetchLater; delete window.SharedWorker; delete window.WebTransport; } catch { /* egal */ } });
+  // Node löst *.localhost nicht auf (der Browser schon): dann über localhost holen und den Host-Kopf behalten.
+  const holen = async (r, url) => {
+    const ziel = new URL(url);
+    if (!ziel.hostname.endsWith(".localhost")) return r.fetch({ url, maxRedirects: 0 });
+    const kopf = Object.fromEntries(Object.entries(await r.request().allHeaders()).filter(([n]) => !n.startsWith(":")));
+    kopf.host = ziel.host;
+    ziel.hostname = "localhost";
+    return r.fetch({ url: ziel.href, headers: kopf, maxRedirects: 0 });
+  };
+  await kontext.route("**/*", async (r) => {
+    const q = r.request(), lesend = ["GET", "HEAD"].includes(q.method());
+    // Die Proben laden die Seite viele Male: Schreibzugriffe an fremde Server (Statistik, Produktiv-API) schon beim Laden nicht.
+    if (!w.an) { if (!lesend && !probierbar(q.url())) return r.abort(); gesehen.add(q.url()); return r.fallback(); }
+    if (!lesend || q.isNavigationRequest()) return halt(r);
+    // Nach dem Laden erreicht fremde Server nur noch, was schon einmal geholt wurde (sonst reisen Eingaben in der Adresse mit).
+    if (!probierbar(q.url())) return gesehen.has(q.url()) ? r.fallback() : halt(r);
+    // Weiterleitungen folgt der Browser am Wächter vorbei: eigene Antworten selbst holen und nur eigenen Zielen folgen.
+    try {
+      let url = q.url(), antwort = await holen(r, url);
+      for (let n = 0; n < 5 && weiter(antwort); n++) {
+        url = new URL(weiter(antwort), url).href;
+        if (!probierbar(url)) return halt(r);
+        antwort = await holen(r, url);
+      }
+      if (weiter(antwort)) return halt(r);
+      if (antwort.status() >= 400 && ["script", "stylesheet"].includes(q.resourceType())) w.gescheitert++;
+      return r.fulfill({ response: antwort });
+    } catch {
+      // Fehlt eine Programmdatei, wirkt die App kaputt: solche Proben zählen nicht.
+      if (!w.schluss && ["script", "stylesheet"].includes(q.resourceType())) w.gescheitert++;
+      return r.abort().catch(() => {});
+    }
   });
-  await kontext.routeWebSocket(/.*/, (ws) => { const s = ws.connectToServer(); ws.onMessage((m) => { if (w.an) w.blockiert++; else s.send(m); }); });
+  await kontext.routeWebSocket(/.*/, (ws) => {
+    // Fremde Server und erst während der Probe geöffnete Verbindungen werden nur nachgestellt: kein Handschlag.
+    if (w.an || !probierbar(ws.url())) { ws.onMessage(() => { if (w.an) w.blockiert++; }); return; }
+    const s = ws.connectToServer();
+    ws.onMessage((m) => { if (w.an) w.blockiert++; else s.send(m); });
+  });
+  // Vor dem Schließen die Skripte abschalten: sonst verschickt die Seite über pagehide/visibilitychange noch Daten.
+  const zu = kontext.close.bind(kontext);
+  kontext.close = async (...a) => {
+    w.schluss = true;
+    // Fremde Rahmen laufen in eigenen Prozessen und brauchen ihre eigene Sitzung; Rahmen im selben Prozess lehnen sie ab.
+    // Eine Seite in einer Endlosschleife antwortet nicht: nach einer halben Sekunde wird trotzdem geschlossen.
+    const stumm = Promise.all(kontext.pages().flatMap((p) => [p, ...p.frames().slice(1)]).map((z) => kontext.newCDPSession(z).then((c) => c.send("Emulation.setScriptExecutionDisabled", { value: true })).catch(() => {})));
+    let zeit;
+    await Promise.race([stumm, new Promise((r) => { zeit = setTimeout(r, 500); })]).finally(() => clearTimeout(zeit));
+    return zu(...a);
+  };
   return w;
 }
 

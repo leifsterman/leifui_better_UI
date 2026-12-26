@@ -152,7 +152,7 @@ function flaechenPruefen(m, stand, melde, ok, verwerfe, alleLinien) {
 
     // Innenabstand links/rechts: nur vergleichbar, wenn ein Inhalt die Breite ausfüllt.
     const { links, rechts } = f.abstand;
-    if (f.fuellend && !f.rollt && links >= 0 && rechts >= 0 && f.kontext !== "leiste" && !(f.seite && f.kontext === "tabelle")) {
+    if (f.fuellend && !f.gemischt && !f.rollt && links >= 0 && rechts >= 0 && f.kontext !== "leiste" && !(f.seite && f.kontext === "tabelle")) {
       const v = r1((links - rechts) / 2), e = { ...basis, art: "polster-ungleich", achse: "x", selektor: f.selektor, box: f.box, versatz: v, grenze: 1 };
       const weit = Math.abs(links - rechts) > Math.max(16, Math.max(links, rechts) * 0.75);
       if (Math.abs(v) <= 1) ok(e);

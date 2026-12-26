@@ -287,6 +287,7 @@ export function ausrichtungMessen() {
     flaechen.push({
       selektor: e === document.body ? "body" : selektor(e), klasse: klasse(e), kontext: kontextVon(e), seite: e === haupt, sichtbareFlaeche: e !== haupt && hatFlaeche(e), box: rechteck(r), kasten: kastenAus(k),
       abstand: { links: r1(links), rechts: r1(rechts), oben: r1(oben), unten: r1(unten) }, polster: [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map((v) => r1(px(v))),
+      gemischt: kinder.some((x) => x.matches("input[type=radio],input[type=checkbox]")) || [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()),
       einzig: kinder.length === 1 ? selektor(kinder[0]) : null, fuellend: kr.some((b) => b.width >= (k.right - k.left) * 0.6), rollt: /auto|scroll/.test(s.overflowX),
       achse, felder, senden, aussen: { x: r1(p.left + scrollX), w: r1(p.right - p.left), neben },
       spuren: spuren.length >= 2 ? { breiten: spuren.map(r1), luecke: r1(px(s.columnGap)), start: r1(k.left + px(s.paddingLeft) + scrollX) } : null,

@@ -182,7 +182,7 @@ async function tastaturMoment(page, ergebnis) {
     const r = f.getBoundingClientRect();
     const mitte = document.elementFromPoint(r.left + r.width / 2, Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)));
     const verdeckt = mitte && !f.contains(mitte) && mitte !== f && !(f.labels && [...f.labels].includes(mitte));
-    const leisten = [...document.querySelectorAll("body *")].filter((e) => { const s = getComputedStyle(e); if (!/fixed|sticky/.test(s.position) || s.visibility === "hidden" || s.display === "none") return false; const q = e.getBoundingClientRect(); return q.height > 30 && q.bottom >= innerHeight - 2 && q.top > innerHeight * 0.4 && q.width > innerWidth * 0.5; });
+    const leisten = [...document.querySelectorAll("body *")].filter((e) => { const s = getComputedStyle(e); if (!/fixed|sticky/.test(s.position) || s.visibility === "hidden" || s.display === "none") return false; const q = e.getBoundingClientRect(); return q.height > 30 && q.bottom >= innerHeight - 2 && q.top > innerHeight * 0.4 && q.width > innerWidth * 0.5 && !e.contains(f) && Boolean(e.querySelector("a[href], button, input:not([type=hidden]), select, textarea, [role=button]")); });
     const formular = f.form;
     const abschicken = formular ? [...formular.querySelectorAll("button, input[type=submit]")].find((b) => b.type === "submit" || b.tagName === "BUTTON") : null;
     const ar = abschicken?.getBoundingClientRect();
@@ -211,7 +211,8 @@ async function fokusMoment(page, ergebnis) {
   });
   const ohne = [], geprueft = [], reihe = [];
   let vonVorn = false;
-  for (let i = 0; i < 12; i++) {
+  // Zählt geprüfte Elemente, nicht Tab-Drücke: ein Datumsfeld hat mehrere Teilfelder in einem Element.
+  for (let i = 0; i < 40 && geprueft.length < 12; i++) {
     await page.keyboard.press("Tab");
     await warte(page, 120);
     const r = await page.evaluate(() => {
@@ -221,6 +222,7 @@ async function fokusMoment(page, ergebnis) {
       // Rahmen und geschlossene Komponenten: Das Ziel darin ist von außen nicht messbar.
       // Eigene Elemente mit tabindex oder offener Wurzel haben den Fokus selbst; ohne beides liegt er in einer geschlossenen Wurzel.
       if (e.tagName === "IFRAME" || (e.tagName.includes("-") && !e.shadowRoot && !e.hasAttribute("tabindex"))) return { innen: true };
+      if (e === window.__tpFokus) return { innen: true };
       if (window.__tpBesucht.has(e)) return { schonDa: true };
       window.__tpBesucht.add(e);
       window.__tpFokus = e;
@@ -243,7 +245,8 @@ async function fokusMoment(page, ergebnis) {
     vonVorn = false;
     if (!r.sichtbar && !r.unklar) ohne.push(r);
   }
-  ergebnis.fokus = { geprueft: geprueft.length, ohneSichtbarenFokus: ohne.slice(0, 6), reihe };
+  const gesamt = await page.evaluate(() => [...document.querySelectorAll("a[href], button, input:not([type=hidden]), select, textarea, [tabindex]")].filter((e) => e.tabIndex >= 0 && !e.disabled && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden").length).catch(() => geprueft.length);
+  ergebnis.fokus = { geprueft: geprueft.length, gesamt: Math.max(gesamt, geprueft.length), ohneAnzahl: ohne.length, ohneSichtbarenFokus: ohne.slice(0, 6), reihe };
 }
 
 /**
@@ -294,35 +297,71 @@ async function fokusImBild(page) {
 async function druckMoment(page, ergebnis, { maus }) {
   const ziel = await page.evaluate((gefahr) => {
     const G = new RegExp(gefahr, "i");
+    const benennung = (k) => (k.innerText || (k.tagName === "INPUT" && k.value) || k.getAttribute("aria-label") || k.getAttribute("title") || k.querySelector("img[alt]")?.alt || k.querySelector("svg > title")?.textContent || "").trim();
     // Hauptaktion nur, was wie ein Knopf aussieht: Knopf, gefüllte Fläche oder Rahmen; reine Textlinks nicht.
     // Gefüllt ist auch ein Verlauf; Schatten macht einen Link ebenfalls zum Knopf.
     const gefuellt = (s) => (Number(s.backgroundColor.match(/[\d.]+/g)?.[3] ?? 1) > 0.3 && !/transparent/.test(s.backgroundColor)) || /gradient\(/.test(s.backgroundImage);
     const knopfartig = (e) => { if (e.matches("button, [role=button], input[type=submit]")) return true; const s = getComputedStyle(e); return gefuellt(s) || parseFloat(s.borderTopWidth) > 0 || s.boxShadow !== "none"; };
-    const k = [...document.querySelectorAll("button, [role=button], a[href], input[type=submit]")].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 40 && r.height >= 24 && r.top >= 0 && r.bottom <= innerHeight && knopfartig(e) && !G.test(e.innerText || e.value || e.getAttribute("aria-label") || ""); })
+    const zeile = (e) => Boolean(e.closest("li, tr, [role=row], [role=listitem], [role=option]")) || [...(e.parentElement?.children || [])].filter((c) => c.tagName === e.tagName && c.className === e.className).length >= 3;
+    const k = [...document.querySelectorAll("button, [role=button], a[href], input[type=submit]")].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 40 && r.height >= 24 && r.top >= 0 && r.bottom <= innerHeight && !zeile(e) && knopfartig(e) && benennung(e) && !G.test(`${benennung(e)} ${e.getAttribute("aria-label") || ""} ${e.getAttribute("title") || ""}`); })
       .map((e) => { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); return { e, gewicht: r.width * r.height * (gefuellt(s) ? 2 : 1) * (s.boxShadow !== "none" ? 1.5 : 1) }; })
       .sort((a, b) => b.gewicht - a.gewicht)[0]?.e;
     if (!k) return null;
     k.setAttribute("data-tp-druck", "1");
     const r = k.getBoundingClientRect();
-    return { name: (k.innerText || (k.tagName === "INPUT" && k.value) || k.getAttribute("aria-label") || k.getAttribute("title") || k.querySelector("img[alt]")?.alt || k.querySelector("svg > title")?.textContent || "ohne Namen").trim().replace(/\s+/g, " ").slice(0, 30), x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } };
+    return { name: benennung(k).replace(/\s+/g, " ").slice(0, 30), x: r.left + r.width / 2, y: r.top + r.height / 2, box: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } };
   }, GEFAEHRLICH.source);
   if (!ziel) return (ergebnis.druck = { vorhanden: false });
   const d = (ergebnis.druck = { vorhanden: true, knopf: ziel.name, box: ziel.box });
   const lesen = () => page.evaluate(() => window.__tpErscheinung(document.querySelector("[data-tp-druck]")));
-  const vs = page.viewportSize();
-  await page.mouse.move(vs.width - 2, vs.height - 2);
+  const vs = page.viewportSize(), knopf = page.locator("[data-tp-druck]");
+  // Läuft die Seite auf dem Handy seitlich über, liegt der Knopf außerhalb des Bildschirms: erst hinscrollen.
+  await knopf.scrollIntoViewIfNeeded({ timeout: 1500 }).catch(() => {});
+  const kasten = await knopf.boundingBox({ timeout: 1500 }).catch(() => null);
+  const x = kasten ? kasten.x + kasten.width / 2 : ziel.x, y = kasten ? kasten.y + kasten.height / 2 : ziel.y;
+  const ausschnitt = druckAusschnitt(kasten ? { x: Math.round(kasten.x), y: Math.round(kasten.y), w: Math.round(kasten.width), h: Math.round(kasten.height) } : ziel.box, vs);
+  const bild = () => (ausschnitt.width >= 1 && ausschnitt.height >= 1 ? page.screenshot({ clip: ausschnitt }) : null);
+  // Losgelassen wird außerhalb des Knopfs, sonst löst das Loslassen ihn aus.
+  const frei = await knopf.evaluate((k, [w, h]) => [[w - 2, h - 2], [2, 2], [w - 2, 2], [2, h - 2], [w / 2, 2], [2, h / 2], [w - 2, h / 2]].find(([px, py]) => !k.contains(document.elementFromPoint(px, py))) ?? null, [vs.width, vs.height], { timeout: 1500 }).catch(() => null);
+  if (!frei) return null;
+  await page.mouse.move(...frei);
   await warte(page, 250);
   d.ruhe = await lesen();
-  const vorher = await page.screenshot({ clip: druckAusschnitt(ziel.box, vs) });
-  if (maus) { await page.mouse.move(ziel.x, ziel.y); await warte(page, 350); d.drueber = await lesen(); }
-  await page.mouse.move(ziel.x, ziel.y);
-  await page.mouse.down();
-  await warte(page, 200);
-  d.gedrueckt = await lesen();
-  const nachher = await page.screenshot({ clip: druckAusschnitt(ziel.box, vs) });
-  // Maus vor dem Loslassen wegziehen: kein Klick, nichts wird ausgelöst.
-  await page.mouse.move(vs.width - 2, vs.height - 2);
-  await page.mouse.up();
+  const vorher = await bild();
+  if (maus) { await page.mouse.move(x, y); await warte(page, 350); d.drueber = await lesen(); }
+  // Reagiert die App schon beim Drücken (pointerdown), geht nichts raus: keine Anfrage, auch keine über einen
+  // Service Worker, und keine Socket-Nachricht.
+  const cdp = await page.context().newCDPSession(page).catch(() => null);
+  await cdp?.send("Network.enable").then(() => cdp.send("Network.setBypassServiceWorker", { bypass: true })).catch(() => {});
+  // Ein Fänger hält zurück, was trotzdem als Klick oder Absenden ankäme.
+  await page.evaluate(() => {
+    const w = window.WebSocket?.prototype;
+    if (w?.send) { window.__tpSenden = w.send; w.send = () => {}; }
+    const fang = (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, arten = ["click", "auxclick", "dblclick", "submit"];
+    for (const a of arten) window.addEventListener(a, fang, true);
+    window.__tpFaenger = () => { for (const a of arten) window.removeEventListener(a, fang, true); };
+  }).catch(() => {});
+  const schutz = (r) => (r.request().isNavigationRequest() ? r.fulfill({ status: 204 }) : r.abort());
+  await page.route("**/*", schutz);
+  let nachher;
+  try {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await warte(page, 200);
+    d.gedrueckt = await lesen();
+    nachher = await bild();
+    // Maus vor dem Loslassen wegziehen: kein Klick, nichts wird ausgelöst.
+    await page.mouse.move(...frei);
+    await page.mouse.up();
+    await warte(page, 150);
+  } finally {
+    await page.unroute("**/*", schutz);
+    await page.evaluate(() => {
+      if (window.__tpSenden) { window.WebSocket.prototype.send = window.__tpSenden; delete window.__tpSenden; }
+      window.__tpFaenger?.(); delete window.__tpFaenger;
+    }).catch(() => {});
+    await cdp?.detach().catch(() => {});
+  }
   return { vorher, nachher };
 }
 const druckAusschnitt = (b, vs) => { const x = Math.max(0, b.x - 24), y = Math.max(0, b.y - 24); return { x, y, width: Math.min(vs.width - x, b.w + 48), height: Math.min(vs.height - y, b.h + 48) }; };

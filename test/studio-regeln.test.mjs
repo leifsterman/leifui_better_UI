@@ -323,6 +323,10 @@ test("Studio-Proxy: absolute Adressen der App werden relativ, Programmtext und F
   ].join(""));
   const kopf = proxyAntwortKopf({ "hx-redirect": "http://localhost:8000/neu", "x-inertia-location": "http://127.0.0.1:8000/login" }, ziel);
   assert.deepEqual([kopf["hx-redirect"], kopf["x-inertia-location"]], ["/neu", "/login"]);
+  // Ohne Rechner und Port darf aus „//“ oder „/\“ keine fremde Seite werden.
+  assert.equal(proxyAntwortKopf({ location: "http://localhost:8000//evil.example/x" }, ziel).location, "/evil.example/x");
+  assert.equal(proxyAntwortKopf({ location: "http://localhost:8000/\\evil.example" }, ziel).location, "/evil.example");
+  assert.equal(appAdressenRelativ('<a href="http://localhost:8000//evil.example">x</a>', ziel), '<a href="http://localhost:8000//evil.example">x</a>');
   // Abmelden mit „Clear-Site-Data: cookies“ darf LeifUIs Sitzung nicht mitlöschen.
   const weg = proxyAntwortKopf({ "clear-site-data": '"cache", "cookies", "storage", "executionContexts"', "set-cookie": ["neu=1; Path=/"] }, ziel, "leifui_t=x; sitz=1; __Host-h=2");
   assert.equal(weg["clear-site-data"], '"cache", "storage"');

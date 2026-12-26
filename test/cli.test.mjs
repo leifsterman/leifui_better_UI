@@ -69,6 +69,8 @@ test("Fehlertexte: nicht erreichbare Seiten und fehlende Programme werden erklä
   assert.match(fehlerText(new Error("page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:9/x\nCall log:")), /^Seite nicht erreichbar: http:\/\/127\.0\.0\.1:9\/x \(ERR_CONNECTION_REFUSED\)/);
   assert.equal(fehlerText(Object.assign(new Error("spawn adb ENOENT"), { code: "ENOENT", syscall: "spawn adb", path: "adb" })), "Programm nicht gefunden: adb. Ist es installiert und im PATH?");
   assert.equal(fehlerText(new Error("Erste Zeile\nzweite")), "Erste Zeile");
+  // Schlüssel und Passwörter aus Adressen gehören nicht in Meldungen.
+  assert.doesNotMatch(fehlerText(new Error("page.goto: net::ERR_CONNECTION_REFUSED at http://leif:geheim@127.0.0.1:9/x?token=abc123&api_key=k9")), /geheim|abc123|k9/);
   const { parseArgs } = await import("node:util");
   let optionsFehler;
   try { parseArgs({ args: ["--größe", "3"], options: {} }); } catch (e) { optionsFehler = e; }
@@ -101,7 +103,7 @@ test("CLI: pruefen meldet eine nicht erreichbare Adresse einmal und prüft nicht
   await new Promise((ok) => frei.close(ok));
   try {
     const zweiter = await new Promise((ok) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
-    const r = await lauf(["pruefen", "--url", `http://127.0.0.1:${port}/,http://127.0.0.1:${zweiter}/`, "--ohne-cache"], tmp);
+    const r = await lauf(["pruefen", "--url", `http://127.0.0.1:${port}/?token=geheim123,http://127.0.0.1:${zweiter}/`, "--ohne-cache"], tmp);
     assert.equal(r.code, 1, r.stderr);
     // Je tote Adresse einmal, und man erkennt, welche es ist.
     assert.equal(r.stderr.match(/NICHT PRÜFBAR/g)?.length, 2, r.stderr);
@@ -109,10 +111,19 @@ test("CLI: pruefen meldet eine nicht erreichbare Adresse einmal und prüft nicht
     assert.match(r.stderr, new RegExp(`NICHT PRÜFBAR lokal:${zweiter} /`));
     assert.match(r.stderr, /Seite nicht erreichbar: .*ERR_CONNECTION_REFUSED/);
     assert.doesNotMatch(r.stderr, /page\.goto|^FEHLER/m);
+    assert.doesNotMatch(r.stdout + r.stderr, /geheim123/);
     assert.match(r.stdout, /Nichts geprüft/);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
+});
+
+test("CLI: --hilfe zeigt die Optionen, auf die Fehlermeldungen verweisen", async () => {
+  const cliPfad = path.resolve("src", "cli.mjs"), aus = (...a) => execFileP(process.execPath, [cliPfad, ...a], { timeout: 20000 });
+  for (const h of ["--hilfe", "--help"]) assert.match((await aus(h)).stdout, /Aufruf: leifui <befehl>/);
+  for (const h of ["--hilfe", "--help", "-h"]) assert.match((await aus("pruefen", h)).stdout, /--url <a,b> \| --ordner/);
+  assert.match((await aus("ui", "--hilfe")).stdout, /--port 4177/);
+  assert.match((await aus("vergleich", "--help")).stdout, /--wiederholungen/);
 });
 
 test("CLI: --version gibt Paketversion aus", async () => {

@@ -136,9 +136,10 @@ const zelle = (t) => String(t).replace(/\|/g, "\\|").replace(/\s+/g, " ");
 /** Bericht als Markdown. */
 export function formularMd(e, { url = "", verhalten = null } = {}) {
   const z = ["# Formulare", "", `${url} · ${e.felder} Felder, ${e.inOrdnung} ohne Befund`, ""];
-  if (!e.befunde.length) z.push(e.felder ? "Keine Auffälligkeiten." : "Auf dieser Ansicht ist kein Eingabefeld sichtbar.", "");
+  if (!e.befunde.length) z.push(e.felder ? "Keine Auffälligkeiten an den Feldern." : "Auf dieser Ansicht ist kein Eingabefeld sichtbar.", "");
   for (const b of e.befunde) z.push(`## ${FORMULAR_ARTEN[b.art].titel} (${b.schwere})`, "", "| Feld | Befund | Änderung | Selektor |", "|---|---|---|---|", ...b.stellen.map((s) => `| ${zelle(s.feld)} | ${zelle(s.text)} | \`${zelle(s.nach)}\` | \`${zelle(s.selektor)}\` |`), "");
-  z.push(`Verhalten: ${verhalten?.grund ? `nicht geprüft (${verhalten.grund})` : verhalten ? `${verhalten.formulare.length} Formular(e) ausprobiert, ${verhalten.blockiert} Anfrage(n) zurückgehalten` : "nicht geprüft"}`);
+  const probiert = verhalten && !verhalten.grund ? verhalten.formulare.length : 0;
+  z.push(`Verhalten: ${verhalten?.grund ? `nicht geprüft (${verhalten.grund})` : probiert ? `${probiert} Formular(e) ausprobiert, ${verhalten.blockiert} Anfrage(n) zurückgehalten` : "nicht geprüft (kein Formular mit <form> gefunden; Eingaben ohne <form> prüft „leifui pruefen“)"}`);
   if (e.verworfen.length) z.push("", "Bewusst nicht gemeldet:", ...e.verworfen.slice(0, 12).map((v) => `- ${v.feld}: ${v.grund}`));
   return z.join("\n");
 }

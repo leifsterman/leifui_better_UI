@@ -11,8 +11,9 @@ import { apcaPruefen } from "./apca-regeln.mjs";
 import { ausrichtungPruefen, ausrichtungsBefunde } from "./ausrichtung-regeln.mjs";
 import { formularPruefen } from "./formular-regeln.mjs";
 import { sehenBefunde } from "./sehen-regeln.mjs";
+import { verhaltenBefunde, bedientMd } from "./verhalten-regeln.mjs";
 import { fehlerquote } from "./bedienung-regeln.mjs";
-import { wichtigstesMd, klappe } from "./testpersonen-wichtigstes.mjs";
+import { wichtigstes, wichtigstesMd, klappe } from "./testpersonen-wichtigstes.mjs";
 import { mdText, texteWandeln } from "./seitentext.mjs";
 export { hexZuLab, bunteFarben };
 import { readFile } from "node:fs/promises";
@@ -209,7 +210,15 @@ export const EINSTIEG = /öffnen|starten|loslegen|los geht|ausprobieren|weiter|z
 /** Riecht nichts, öffnen Menschen in Apps zuerst das Menü (Hamburger, „Mehr“), bevor sie aufgeben (NN/g, verborgene Navigation). */
 export const MENUE = /^(menü|menu|hauptmenü|navigation|mehr|more|weitere optionen)$|menü öffnen|open menu|navigation öffnen/i;
 /** Klicks, die eine Simulation nie ausführt (Kauf, Versand, Löschen, Abmelden …). */
-export const GEFAEHRLICH = /löschen|entfernen|kaufen|bestellen|bezahlen|zahlungspflichtig|abonnieren|abmelden|senden|absenden|veröffentlichen|delete|remove|buy|pay|order|checkout|subscribe|logout|sign out|send|publish/i;
+export const GEFAEHRLICH = /löschen|entfernen|kaufen|bestellen|bezahlen|\bzahlen\b|auszahl|zahlungspflichtig|kostenpflichtig|abonnieren|abmelden|senden|absenden|abschicken|abschließen|(?<!\ban)kündig|storni|sperren|zurücksetz|überweis|abbuch|spenden|veröffentlichen|\bleeren\b|deaktivier|konto schlie(ß|ss)|aufgeben|kauf bestätig|donate|transfer|delete|remove|clear all|\breset\b|buy|pay|order|checkout|subscribe|log ?out|sign out|send|publish/i;
+// Versteckte Hinweise (Klasse, id, Linkpfad) und reine Löschzeichen: so ein Ziel klickt die Simulation nicht an.
+// „reset“ fehlt: Stil-Klassen (button-reset) und „Passwort vergessen“-Links sind harmlos.
+const GEFAEHRLICH_VERSTECKT = /\b(delete|remove|trash|destroy|unsubscribe|logout|signout|log out|sign out)\b|l(ö|oe)sch|entfernen|\bentfern\b|abmeld/i;
+export const tabu = (z) => {
+  // CSS-Module schreiben camelCase: „deleteButton“ sagt ebenfalls „delete“.
+  const hinweis = String(z.hinweis || "").replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  return GEFAEHRLICH_VERSTECKT.test(hinweis) || (/^(x|[\s×✕✖✗✘❌🗑️]+)$/iu.test(z.text || "") && !/close|schlie(ß|ss)|dismiss/i.test(`${hinweis} ${z.name || ""}`));
+};
 
 // ── Ästhetik ─────────────────────────────────────────────────────────────
 /** Buntheit nach Hasler & Süsstrunk (2003) aus RGBA-Pixeln. */
@@ -404,12 +413,12 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
   const knapp = daumen ? flaechen.filter((z) => kante(z) >= klarPx - 0.5 && kante(z) < minPx) : [];
   if (klein.length) neu(klein.length / flaechen.length > 0.25 ? "hoch" : "mittel", "zielgroesse",
     `${klein.length} von ${flaechen.length} Bedienelementen kleiner als ${Math.round(klarPx)} px${daumen ? ` (${f(runden(klarPx * MM_PRO_PX))} mm)` : ""}.`,
-    { quelle: daumen ? "parhi2006" : "wcag22", beispiele: namen(klein) });
+    { quelle: daumen ? "parhi2006" : "wcag22", beispiele: namen(klein), selektoren: wo(klein) });
   else if (knapp.length) neu("niedrig", "zielgroesse",
-    `${knapp.length} von ${flaechen.length} Bedienelementen sind groß genug, aber unter ${f(wert(persona, "zielMinMm"))} mm; geschätzt bis ${Math.round(100 * fehlerquote(Math.min(...knapp.map(kante)) * MM_PRO_PX))} % Fehltaps.`,
-    { quelle: "parhi2006", sicherheit: "wahrscheinlich", beispiele: namen(knapp), vorschlag: "Nur die häufigsten Aktionen auf etwa 56 px (9,2 mm) vergrößern." });
+    `${knapp.length} von ${flaechen.length} Bedienelementen sind mindestens ${Math.round(klarPx)} px groß, aber kleiner als die empfohlenen ${f(wert(persona, "zielMinMm"))} mm; geschätzt bis ${Math.round(100 * fehlerquote(Math.min(...knapp.map(kante)) * MM_PRO_PX))} % Fehltaps.`,
+    { quelle: "parhi2006", sicherheit: "wahrscheinlich", beispiele: namen(knapp), selektoren: wo(knapp), vorschlag: "Nur die häufigsten Aktionen auf etwa 56 px (9,2 mm) vergrößern." });
   const stumm = ziele.filter((z) => !z.text && !z.name);
-  if (stumm.length) neu("hoch", "ohne-namen", `${stumm.length} ${stumm.length === 1 ? "Bedienelement hat" : "Bedienelemente haben"} weder sichtbaren Text noch Namen.`, { beispiele: stumm.slice(0, 5).map((z) => z.selektor), boxen: stumm.map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h })) });
+  if (stumm.length) neu("hoch", "ohne-namen", `${stumm.length} ${stumm.length === 1 ? "Bedienelement hat" : "Bedienelemente haben"} weder sichtbaren Text noch Namen.`, { beispiele: stumm.slice(0, 5).map((z) => z.selektor), selektoren: stumm.slice(0, 5).map((z) => z.selektor), alleStellen: stumm.map((z) => z.selektor), boxen: stumm.map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h })) });
   const nurSymbol = ziele.filter((z) => !z.text && z.name);
   if (nurSymbol.length > 3) neu(wert(persona, "symbolSchwere") || "niedrig", "nur-symbol", `${nurSymbol.length} Bedienelemente zeigen nur ein Symbol.`, { quelle: "leung2009", beispiele: namen(nurSymbol) });
   const oben = ziele.filter((z) => z.y >= 0 && z.y + z.h / 2 < messung.vh * (wert(persona, "daumenSchwerOben") ?? 0));
@@ -423,14 +432,14 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
   const winzig = (messung.schriften || []).filter((x) => x.px < wert(persona, "schriftMinPx")).reduce((s, x) => s + x.zeichen, 0);
   if (winzig / zeichen > 0.1) neu(persona.alter >= 50 ? "hoch" : "mittel", "schrift", `${Math.round((100 * winzig) / zeichen)} % des Textes kleiner als ${wert(persona, "schriftMinPx")} px.`, { quelle: persona.werte.schriftMinPx?.quelle });
   const schwach = (messung.kontraste || []).filter((k) => k.verhaeltnis < (k.gross ? Math.min(3 * wert(persona, "kontrastMin") / 4.5, 4.5) : wert(persona, "kontrastMin")));
-  if (schwach.length) neu(schwach.length > 3 ? "hoch" : "mittel", "kontrast", `${schwach.length} Texte unter ${wert(persona, "kontrastMin")}:1 (schwächster ${f(Math.min(...schwach.map((k) => k.verhaeltnis)))}:1).`, { quelle: "wcag22", beispiele: schwach.slice(0, 5).map((k) => k.text) });
+  if (schwach.length) neu(schwach.length > 3 ? "hoch" : "mittel", "kontrast", `${schwach.length} ${schwach.length === 1 ? "Text" : "Texte"} unter ${wert(persona, "kontrastMin")}:1 (schwächster ${f(Math.min(...schwach.map((k) => k.verhaeltnis)))}:1).`, { quelle: "wcag22", beispiele: schwach.slice(0, 5).map((k) => k.text) });
   const apcaSchwach = (messung.kontraste || [])
     .filter((k) => k.textFarbe && k.grundFarbe)
     .map((k) => ({ ...k, apca: apcaPruefen({ text: k.textFarbe, grund: k.grundFarbe, schriftPx: k.schriftPx || (k.gross ? 24 : 16), gewicht: k.gewicht || 400 }) }))
     .filter((k) => k.apca && !k.apca.bestanden);
   if (apcaSchwach.length) {
     const kleinster = apcaSchwach.reduce((a, b) => (b.apca.betrag < a.apca.betrag ? b : a));
-    neu("niedrig", "apca-kontrast", `${apcaSchwach.length} Texte verfehlen den wahrnehmungsbasierten APCA-Kontrast (schwächster Lc ${kleinster.apca.betrag} statt ≥ ${kleinster.apca.mindest}, ${kleinster.apca.polaritaet}).`, {
+    neu("niedrig", "apca-kontrast", `${apcaSchwach.length} ${apcaSchwach.length === 1 ? "Text verfehlt" : "Texte verfehlen"} den wahrnehmungsbasierten APCA-Kontrast (schwächster: „${kleinster.text}“, ${kleinster.apca.polaritaet}, Lc ${kleinster.apca.betrag} statt ≥ ${kleinster.apca.mindest}).`, {
       quelle: "apca",
       sicherheit: "wahrscheinlich",
       vorschlag: `Kontrast für ${kleinster.schriftPx || 16} px erhöhen, bis APCA |Lc| ≥ ${kleinster.apca.mindest} erreicht ist (besonders im Dark Mode und bei dünner Schrift).`,
@@ -450,6 +459,8 @@ export function bewerten(messung, persona, geraet, { vorbilder = VORBILDER_GELER
   // Gestaltung über die ganze Seite: Einheitlichkeit (Knöpfe, Schatten, Farben, Schrift) und Ordnung (Kanten, Abstände, Weißraum).
   gestaltungBefunde(messung.gestaltung, messung.weissraum, neu, artikel, messung);
   for (const b of sehenBefunde({ farbmarken: messung.farbmarken })) neu(b.schwere, b.art, b.text, { quelle: b.quelle, beispiele: b.beispiele, boxen: b.boxen });
+  // Beim Bedienen beobachtet (verhalten-browser.mjs): gemessene Folgen, keine Schätzung.
+  if (messung.verhalten) for (const b of verhaltenBefunde(messung.verhalten).befunde) neu(b.schwere, b.art, `${b.text}.`, { sicht: b.sicht, vorschlag: b.vorschlag, sicherheit: b.heuristik ? "wahrscheinlich" : "sicher", beispiele: b.beispiele, selektoren: b.selektoren, boxen: b.boxen });
   if (messung.formulare) for (const b of formularPruefen(messung.formulare, { touch: daumen, verhalten: messung.formularVerhalten }).befunde) neu(b.schwere, b.art, b.text, { quelle: b.quelle, beispiele: b.beispiele, boxen: b.boxen });
   barriereBefunde(messung.axe, befunde, neu);
 
@@ -576,7 +587,7 @@ const SICHT = {
   "springt-nach-tastatur": () => "Nach dem Tippen ist die Seite verrutscht.",
   "fokus-unsichtbar": () => "(Mit Tastatur:) Ich sehe nicht, wo ich gerade bin.",
   "fokus-reihenfolge": () => "(Mit Tastatur:) Der Fokus hüpft kreuz und quer, ich verliere den Faden.",
-  "kein-druckfeedback": () => "Hat das jetzt geklappt? Der Knopf reagiert gar nicht.",
+  "kein-druckfeedback": () => "Beim Antippen tut sich am Knopf selbst nichts.",
   "druck-schattenlogik": () => "Der Knopf bewegt sich komisch beim Drücken, nicht wie ein echter Knopf.",
   "hover-schattenlogik": () => "Beim Drüberfahren passt der Schatten nicht zur Bewegung.",
   "token-farbe": () => "Das Grün hier ist irgendwie ein anderes Grün als drüben.",
@@ -690,6 +701,8 @@ const VORSCHLAG = {
 const runden = (n, st = 1) => Math.round(n * 10 ** st) / 10 ** st;
 const f = (n) => String(runden(n)).replace(".", ",");
 const namen = (liste) => liste.slice(0, 5).map((z) => z.text || z.name || z.selektor);
+/** Selektoren zu denselben Elementen wie namen(), für die Stellenangabe im Bericht. */
+const wo = (liste) => liste.slice(0, 5).map((z) => z.selektor);
 
 // ── Gestaltung: Einheitlichkeit und Ordnung über die ganze Seite ─────────
 /** Anteil freier Fläche im Bildschirmfoto: Pixel in der häufigsten Farbe (± Toleranz) = Hintergrund. */
@@ -713,6 +726,7 @@ export function fastBuendig(kanten) {
 export const GESTALTUNG = { knopfStile: 4, bunteFarben: 5, schriftgroessen: 7, schriftarten: 2, schattenStile: 3, raster: 4, weissraumMin: 0.3, unordnung: 3.4 };
 
 // ── Momente: Menü, Tastatur, Fokus, Drücken, Animation ───────────────────
+const gleicheErscheinung = (a, b) => a && b && a.tx === b.tx && a.ty === b.ty && a.schatten === b.schatten && a.bg === b.bg && a.rand === b.rand && a.filter === b.filter && a.deck === b.deck && a.farbe === b.farbe && a.linie === b.linie;
 const LAYOUT_EIGENSCHAFTEN = /^(width|height|top|left|right|bottom|inset|margin|padding|max-height|max-width|min-height|font-size|all)/;
 // ── Barrierefreiheit (axe-core) ──────────────────────────────────────────
 /** axe-Regeln, die eigene Prüfungen schon abdecken: nicht doppelt melden, wenn der eigene Befund da ist. */
@@ -721,11 +735,12 @@ const AXE_SCHWERE = { critical: "hoch", serious: "mittel", moderate: "niedrig", 
 /** Je verletzter axe-Regel ein Befund „barriere-<id>“ (● sicher: axe meldet nur Eindeutiges). */
 export function barriereBefunde(axe, befunde, neu) {
   if (!axe?.length) return;
-  const eigene = new Set(befunde.map((b) => b.art)), stumm = befunde.find((b) => b.art === "ohne-namen")?.beispiele || [];
+  const eigene = new Set(befunde.map((b) => b.art)), ohne = befunde.find((b) => b.art === "ohne-namen"), stumm = ohne?.alleStellen || ohne?.beispiele || [];
   for (const v of axe) {
     if (AXE_DOPPELT[v.id] && eigene.has(AXE_DOPPELT[v.id])) continue;
     // Feld ohne Beschriftung: nur überspringen, wenn „ohne-namen“ genau diese Stellen schon nennt.
-    if (v.id === "label" && v.stellen.length && v.anzahl === v.stellen.length && v.stellen.every((s) => stumm.includes(s.selektor))) continue;
+    // axe nennt höchstens sechs Stellen; dann reicht es, wenn alle genannten dabei sind und die Anzahl passt.
+    if ((v.id === "label" || v.id === "select-name") && v.stellen.length && v.anzahl <= stumm.length && v.stellen.every((s) => stumm.includes(s.selektor))) continue;
     neu(AXE_SCHWERE[v.wirkung] || "niedrig", `barriere-${v.id}`, `${v.hilfe} (${v.anzahl}×, axe „${v.id}“).`, {
       quelle: "axe-core", beispiele: v.stellen.map((s) => s.text || s.selektor).slice(0, 3), boxen: v.stellen.map((s) => s.box).filter(Boolean),
       sicht: "(Mit Vorlesefunktion oder Tastatur:) Hier komme ich nicht weiter.", vorschlag: `${v.beschreibung} Anleitung: ${v.link}`,
@@ -753,7 +768,7 @@ function momentBefunde(m, neu, stil) {
   if (menue?.vorhanden) {
     if (!menue.geoeffnet) neu("mittel", "menue-oeffnet-nicht", `Der Menüknopf „${menue.knopf}“ öffnet nichts Erkennbares.`, { quelle: "nielsen1994" });
     if (menue.ariaVorher == null || menue.ariaNachher == null || menue.ariaVorher === menue.ariaNachher) neu("mittel", "menue-ohne-zustand", `Der Menüknopf „${menue.knopf}“ meldet nicht, ob das Menü offen ist (aria-expanded fehlt oder ändert sich nicht); Screenreader erfahren nichts.`, { quelle: "wai-aria-apg" });
-    if (menue.geoeffnet && menue.escapeSchliesst === false) neu("niedrig", "menue-escape", "Das geöffnete Menü schließt nicht mit der Esc-Taste.", { quelle: "wai-aria-apg" });
+    if (menue.geoeffnet && menue.escapeSchliesst === false && menue.ueberlagert !== false) neu("niedrig", "menue-escape", "Das geöffnete Menü schließt nicht mit der Esc-Taste.", { quelle: "wai-aria-apg" });
     if (menue.geoeffnet && !menue.schliessenKnopf) neu("mittel", "menue-ohne-schliessen", "Im geöffneten Menü ist kein Weg zum Schließen sichtbar (kein Schließen-Knopf, Menüknopf verdeckt).", { quelle: "nielsen1994" });
     if (menue.hintergrundScrollt) neu("niedrig", "hintergrund-scrollt", "Bei geöffnetem Menü scrollt die Seite dahinter mit.", { quelle: "annahme" });
     const anim = menue.animationen || [];
@@ -774,11 +789,12 @@ function momentBefunde(m, neu, stil) {
   const fo = m.fokus;
   const sprung = fokusSpruenge(fo?.reihe);
   if (sprung.length >= 2) neu(sprung.length >= 4 ? "mittel" : "niedrig", "fokus-reihenfolge", `Mit Tab springt der Fokus ${sprung.length}-mal gegen die Lesereihenfolge (${sprung.slice(0, 2).join(", ")}).`, { quelle: "wcag-focus", beispiele: sprung.slice(0, 3) });
-  if (fo?.ohneSichtbarenFokus?.length) neu(fo.ohneSichtbarenFokus.length >= 3 ? "hoch" : "mittel", "fokus-unsichtbar", `${fo.ohneSichtbarenFokus.length} von ${fo.geprueft} Elementen zeigen mit der Tab-Taste keinen sichtbaren Fokus.`, { quelle: "wcag22", beispiele: fo.ohneSichtbarenFokus.map((x) => x.name), boxen: fo.ohneSichtbarenFokus.map((x) => x.box) });
+  const ohneFokus = fo ? fo.ohneAnzahl ?? fo.ohneSichtbarenFokus?.length ?? 0 : 0;
+  if (ohneFokus) neu(ohneFokus >= 3 ? "hoch" : "mittel", "fokus-unsichtbar", `${ohneFokus} von ${fo.geprueft} geprüften Elementen zeigen mit der Tab-Taste keinen sichtbaren Fokus.`, { quelle: "wcag22", beispiele: fo.ohneSichtbarenFokus.map((x) => x.name), boxen: fo.ohneSichtbarenFokus.map((x) => x.box) });
   const dr = m.druck;
   if (dr?.vorhanden && dr.ruhe && dr.gedrueckt) {
-    const gleich = (a, b) => a && b && a.tx === b.tx && a.ty === b.ty && a.schatten === b.schatten && a.bg === b.bg && a.rand === b.rand && a.filter === b.filter && a.deck === b.deck && a.farbe === b.farbe && a.linie === b.linie;
-    if (gleich(dr.ruhe, dr.gedrueckt)) neu("niedrig", "kein-druckfeedback", `Die Hauptaktion „${dr.knopf}“ ändert sich beim Drücken nicht sichtbar; man weiß nicht, ob der Druck angekommen ist.`, { quelle: "nielsen1994", boxen: [dr.box] });
+    const gleich = gleicheErscheinung;
+    if (gleich(dr.ruhe, dr.gedrueckt)) neu("niedrig", "kein-druckfeedback", `Die Hauptaktion „${dr.knopf}“ sieht gedrückt genauso aus wie in Ruhe (kein Gedrückt-Zustand).`, { quelle: "nielsen1994", boxen: [dr.box] });
     if (stil === "neo-brutalismus" && (dr.ruhe.sx || dr.ruhe.sy) && dr.ruhe.blur <= 1) {
       // Gedrückt sinkt der Knopf in seinen Schatten: Verschiebung = Abnahme des Versatzes.
       const sinkX = dr.gedrueckt.tx - dr.ruhe.tx, sinkY = dr.gedrueckt.ty - dr.ruhe.ty;
@@ -913,9 +929,9 @@ export function seitenVergleich(laeufe) {
 
 // ── Fünf Bereiche mit Ampel statt einer Gesamtnote ───────────────────────
 export const BEREICHE = {
-  wahrnehmen: ["ladezeit", "keine-handyansicht", "ueberlauf", "ueberdeckung", "schrift", "kontrast", "farbe-allein", "farblos", "zu-bunt", "leer", "unruhe"],
-  verstehen: ["lesbarkeit", "lesbarkeit-flesch", "fachwoerter", "abkuerzungen", "ohne-namen", "nur-symbol", "geduld", "zu-viele-hervorhebungen", "keine-hauptaktion", "hauptaktion-untergeht", "nur-platzhalter"],
-  bedienen: ["zielgroesse", "daumenzone", "auswahl", "feld-tastatur", "feld-autofill", "haekchen-ohne-label"],
+  wahrnehmen: ["ladezeit", "keine-handyansicht", "ueberlauf", "ueberdeckung", "schrift", "kontrast", "farbe-allein", "farblos", "zu-bunt", "leer", "unruhe", "verhalten-verdeckt", "verhalten-erfolg-ungesehen", "verhalten-erfolg-fehlt", "verhalten-erfolg-stumm", "verhalten-nur-farbe"],
+  verstehen: ["verhalten-namenlos", "verhalten-vage-meldung", "verhalten-platzhalter-plural", "verhalten-technische-meldung", "verhalten-filter-leer", "verhalten-leer-absenden", "verhalten-nur-dialog", "verhalten-suche-leer", "verhalten-liste-leer", "verhalten-gruppe-ohne-namen", "verhalten-anrede-gemischt", "lesbarkeit", "lesbarkeit-flesch", "fachwoerter", "abkuerzungen", "ohne-namen", "nur-symbol", "geduld", "zu-viele-hervorhebungen", "keine-hauptaktion", "hauptaktion-untergeht", "nur-platzhalter"],
+  bedienen: ["verhalten-tastatur", "verhalten-alles-loeschen", "verhalten-enter", "verhalten-ungueltige-mail", "verhalten-vergangenes-datum", "verhalten-ungueltige-menge", "verhalten-doppelklick", "verhalten-eingabe-verloren", "verhalten-einzel-loeschen", "verhalten-abgeschnitten", "verhalten-schalter-versteckt", "zielgroesse", "daumenzone", "auswahl", "feld-tastatur", "feld-autofill", "haekchen-ohne-label"],
   finden: ["aufgabe-verloren", "aufgabe-umweg", "aufgabe-langsam"],
   gewohnheit: ["gewohnheit-navigation", "gewohnheit-konto-zuerst", "gewohnheit-hilfe", "gewohnheit-suche", "versteckte-navigation"],
   momente: ["fokus-reihenfolge", "menue-oeffnet-nicht", "menue-ohne-zustand", "menue-escape", "menue-ohne-schliessen", "hintergrund-scrollt", "animation-langsam", "animation-layout", "bewegung-trotz-reduziert", "eingabe-verdeckt", "leiste-ueber-tastatur", "abschicken-versteckt", "springt-nach-tastatur", "fokus-unsichtbar", "kein-druckfeedback", "druck-schattenlogik", "hover-schattenlogik", "fehler-zu-frueh", "fehler-ungesehen", "eingabe-verloren"],
@@ -1040,7 +1056,14 @@ const QUELLEN_KURZ = "Lesen: Brysbaert 2019, Weinreich u. a. 2008, PIAAC 2023 ·
  * oeffentlich: ohne lokale Adressen, mit Methodenhinweis und Quellen, zum Weitergeben.
  * vergleich: Ergebnis von vergleichen() gegen eine frühere Fassung.
  */
-export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleich = null, vergleichName = "", regeln = null, rangliste = null, baseline = null, nurNeu = false, profil = null } = {}) {
+/** Ein Beispiel im Bericht: gekürzt ohne halbe HTML-Zeichen; schon Zitiertes nicht noch einmal zitieren. */
+const beispiel = (x) => {
+  let t = String(x);
+  if (t.length > 60) t = `${t.slice(0, 59).replace(/&[#\w]{0,8}$/, "")}…`;
+  return t.startsWith("„") ? t : `„${t}“`;
+};
+
+export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleich = null, vergleichName = "", regeln = null, rangliste = null, baseline = null, nurNeu = false, profil = null, bedient = null } = {}) {
   // Seitentexte, Selektoren und KI-Antworten sind fremde Daten: vor dem Einsetzen entschärfen.
   const sauber = (x) => texteWandeln(x, mdText, ["art", "bilder", "stand"]);
   [laeufe, vergleich, vergleichName, regeln, rangliste, profil] = [laeufe, vergleich, vergleichName, regeln, rangliste, profil].map(sauber);
@@ -1060,6 +1083,11 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
   }
   if (vergleich) zeilen.push("");
   zeilen.push(...wichtigstesMd(laeufe, { personas, url, bilder: !oeffentlich, nurNeu }));
+  // Was oben schon erklärt ist, steht unten nur noch als Zeile (kein dreifacher Bericht je Testperson).
+  const oben = wichtigstes(laeufe, { nurNeu, anzahl: 5 });
+  const erklaert = new Set([...oben.top, ...oben.weitere.slice(0, 6), ...oben.geschmack].map((g) => g.befund.text));
+  const korrGezeigt = new Set();
+  if (bedient?.length) zeilen.push(...bedientMd(bedient));
   const kopf = zeilen.splice(0);
   zeilen.push("Ampel je Bereich: Wahrnehmen · Verstehen · Bedienen · Finden · Gewohnheit · Momente · Gestaltung (🟢 gut, 🟡 prüfen, 🔴 Problem, ⚪ nicht geprüft). Punkte gibt es nur im Vergleich zweier Fassungen.", "", "Sicherheit je Befund: ● sicher (gemessen, eindeutig) · ◐ wahrscheinlich (Grenze ist eine Annahme) · ○ Hinweis (Modell oder Geschmack). Nummern in eckigen Klammern sind im markierten Bild eingezeichnet.", "",
     "| Seite | Typ | Persona | Gerät | W | V | B | F | G | Mo | Ge | Orientierung | Lesbarkeit (Wien/Flesch) | Farbigkeit / Komplexität |", "|---|---|---|---|---|---|---|---|---|---|---|---:|---|---|");
@@ -1078,7 +1106,8 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
     for (const r of minimal) zeilen.push(`| ${STAND_ZEICHEN[r.stand]} | ${r.kriterium} | ${r.text} |`);
   }
   // Im Vergleich zu guten Apps (Vorbilder, leifui-vorbilder.mjs): nur deutliche Abweichungen.
-  const normen = VORBILDER_GELERNT?.seiten ? laeufe.flatMap((l) => normVergleich(l, VORBILDER_GELERNT).map((v) => ({ ...v, wo: `${l.geraet} · ${url(l.url)}` }))) : [];
+  // Mehrere Testpersonen am selben Gerät messen dasselbe: jede Zeile nur einmal.
+  const normen = VORBILDER_GELERNT?.seiten ? [...new Map(laeufe.flatMap((l) => normVergleich(l, VORBILDER_GELERNT).map((v) => ({ ...v, wo: `${l.geraet} · ${url(l.url)}` }))).map((v) => [`${v.wo}|${v.name}|${v.ist}`, v])).values()] : [];
   if (normen.length) {
     zeilen.push("", "## Im Vergleich zu guten Apps", "", `Median aus ${VORBILDER_GELERNT.seiten} Vorbildern (${(VORBILDER_GELERNT.namen || []).slice(0, 4).join(", ")} …). Nur deutliche Abweichungen; kein Urteil, ein Anhaltspunkt.`, "", "| Wo | Kennwert | hier | gute Apps |", "|---|---|---:|---:|");
     for (const v of normen) zeilen.push(`| ${v.wo} | ${v.name} | ${v.ist} | ${v.gute} |`);
@@ -1105,8 +1134,9 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
       const teile = [];
       if (mo.menue) teile.push(mo.menue.vorhanden ? `Menü „${mo.menue.knopf}“ ${mo.menue.geoeffnet ? "öffnet" : "öffnet nicht"}${mo.menue.animationen?.length ? ` (${Math.max(0, ...mo.menue.animationen.map((a) => a.dauer + a.verzoegerung))} ms)` : ""}${mo.menue.escapeSchliesst ? ", Esc schließt" : ""}` : "kein Menü");
       if (mo.tastatur) teile.push(mo.tastatur.vorhanden ? `Tastatur: Feld „${mo.tastatur.feld}“ ${mo.tastatur.sichtbar && !mo.tastatur.verdecktVon ? "bleibt sichtbar" : "verdeckt"}` : "kein Eingabefeld");
-      if (mo.fokus) teile.push(`Fokus sichtbar bei ${mo.fokus.geprueft - mo.fokus.ohneSichtbarenFokus.length} von ${mo.fokus.geprueft}`);
-      if (mo.druck?.vorhanden) teile.push(`„${mo.druck.knopf}“ gedrückt: ${JSON.stringify(mo.druck.ruhe) === JSON.stringify(mo.druck.gedrueckt) ? "keine Rückmeldung" : "Rückmeldung"}`);
+      if (mo.fokus) teile.push(`Fokus sichtbar bei ${mo.fokus.geprueft - (mo.fokus.ohneAnzahl ?? mo.fokus.ohneSichtbarenFokus.length)} von ${mo.fokus.geprueft} geprüften Elementen${mo.fokus.gesamt > mo.fokus.geprueft ? ` (${mo.fokus.gesamt} fokussierbar)` : ""}`);
+      // Ohne beide Messungen keine Aussage.
+      if (mo.druck?.vorhanden && mo.druck.ruhe && mo.druck.gedrueckt) teile.push(`„${mo.druck.knopf}“ gedrückt: ${gleicheErscheinung(mo.druck.ruhe, mo.druck.gedrueckt) ? "kein sichtbarer Gedrückt-Zustand" : "Gedrückt-Zustand sichtbar"}`);
       if (teile.length) zeilen.push(`**Momente:** ${teile.join(" · ")}`, "");
       const mb = Object.entries(l.bilder?.momente || {});
       if (mb.length) zeilen.push(mb.map(([n, datei]) => `![${n}](${datei})`).join(" "), "");
@@ -1118,7 +1148,10 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
     const ausgeblendet = nurNeu ? l.ergebnis.befunde.filter((b) => b.baseline === "bekannt").length : 0;
     for (const b of l.ergebnis.befunde) {
       if (nurNeu && b.baseline === "bekannt") continue;
-      zeilen.push(`- ${b.baseline === "neu" ? "🆕 " : b.baseline === "schlimmer" ? "⬆ " : ""}${l.bilder?.markiert && b.stellen?.length ? `[${b._nr}] ` : ""}${SICHERHEIT_ZEICHEN[b.sicherheit || sicherheitVonArt(b.art)]} **${b.schwere}**${POLITUR.includes(b.art) ? " _(Politur)_" : ""} ${b.text}${b.quelle ? ` _(${b.quelle})_` : ""}${b.beispiele?.length ? ` – z. B. ${b.beispiele.map((x) => `„${String(x).slice(0, 30)}“`).join(", ")}` : ""}`);
+      zeilen.push(`- ${b.baseline === "neu" ? "🆕 " : b.baseline === "schlimmer" ? "⬆ " : ""}${l.bilder?.markiert && b.stellen?.length ? `[${b._nr}] ` : ""}${SICHERHEIT_ZEICHEN[b.sicherheit || sicherheitVonArt(b.art)]} **${b.schwere}**${POLITUR.includes(b.art) ? " _(Politur)_" : ""} ${b.text}${b.quelle ? ` _(${b.quelle})_` : ""}${b.beispiele?.length ? ` – z. B. ${b.beispiele.map(beispiel).join(", ")}` : ""}`);
+      const schon = erklaert.has(b.text);
+      erklaert.add(b.text);
+      if (schon) continue;
       if (b.sicht) zeilen.push(`  - 💬 „${b.sicht}“`);
       if (b.vorschlag) zeilen.push(`  - ✅ ${b.vorschlag}`);
     }
@@ -1126,6 +1159,9 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
     if (l.korrekturen?.length) {
       zeilen.push("", "**Konkrete Änderungen:**");
       for (const k of l.korrekturen.slice(0, 6)) {
+        const gleich = `${l.url}|${k.titel}|${JSON.stringify(k.aenderungen.slice(0, 5))}`;
+        if (korrGezeigt.has(gleich)) { zeilen.push(`- ${k.titel}: wie oben`); continue; }
+        korrGezeigt.add(gleich);
         zeilen.push(`- ${k.titel}`);
         for (const a of k.aenderungen.slice(0, 5)) zeilen.push(`  - ${a.wo}: ${a.von} → **${a.nach}**`);
         if (k.aenderungen.length > 5) zeilen.push(`  - … und ${k.aenderungen.length - 5} weitere`);

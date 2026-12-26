@@ -158,6 +158,35 @@ that verifiably work without shifting anything else. In Studio: button "Hilfslin
 ids and numbers stay in `.leifui/lernen/ausrichtung.json`. Opt out with `--ohne-lernen` or
 `"schalter": { "lernen": false }`. Thresholds are LeifUI heuristics, not a standard.
 
+## Operating the app
+
+On local pages `leifui pruefen` does not only look, it tries the app, each probe in a fresh throwaway browser
+context: "delete all" or deleting one entry without confirmation or undo, empty input, missing fields reported only by a
+browser dialog, Enter, invalid e-mail, a phone number answered with a technical code, past booking date, negative
+quantity, double tap (also when only a booking number counts up), saving without visible or announced feedback, errors
+shown only by color, empty search, filter or list without a hint (also after ticking off the last item), and input lost
+on tab switches. Forms that only open behind "+" or
+"New" are opened first, the panels behind tabs are read too, and side panels are opened (cut-off close button, empty
+cart without a hint). It also reports clickable things a keyboard cannot
+reach, switches hidden with `display:none`, unnamed symbol buttons and radio groups, buttons hidden under fixed
+bars or cut off at an edge, mixed German "du" and "Sie", and error codes, `NaN` or `undefined` shown to the user.
+
+The page loads as usual (each probe loads it again, so whatever it sends to its own server while loading is sent each
+time), except that writes and WebSocket connections to other hosts, including `.local` devices on your network, are
+already held back while it loads. While a probe runs, only what the page had loaded and its own program
+files go through (real files, no `/api/` paths, at most a version stamp in the address); everything else, `GET` calls
+included, is held back like a slow server and never reaches it. Full page loads are answered with "no content",
+redirects to other hosts are not followed, new WebSocket connections are only simulated, and scripts are switched off
+before a probe's browser context closes.
+
+Payment, order, sign-out, subscription, cancellation, money transfer and publish buttons and anything with a price are
+left alone, and payment methods, payment or subscription options are not selected (consent boxes are). Save and send
+buttons are tapped, and so are delete buttons, including "delete all" and "delete account" (not "delete all" for money,
+orders or subscriptions), because checking for a confirmation is the point; nothing they trigger reaches the server. A
+button is only tapped while it is still the one that was checked, and pages that redirect to a foreign host are not
+operated. What could not be judged is listed as "not checked", never as fine. `befunde.json` next to the report lists
+every finding once, with selectors and concrete values, for coding agents. Skip the probes with `--ohne-bedienen`.
+
 ## Forms
 
 `leifui formular` checks mobile keyboard, autofill, placeholder-only labels and checkbox labels, each with the exact

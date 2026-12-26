@@ -1,8 +1,8 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { seiteMessen, bannerSchliessen } from "../src/testpersonen-browser.mjs";
+import { seiteMessen, bannerSchliessen, gestaltungMessen, aufgabeSimulieren } from "../src/testpersonen-browser.mjs";
 import { momenteMessen } from "../src/testpersonen-momente.mjs";
-import { fokusSpruenge } from "../src/testpersonen-regeln.mjs";
+import { fokusSpruenge, personasLaden } from "../src/testpersonen-regeln.mjs";
 import { botMarke } from "../src/seite-regeln.mjs";
 import { chromium, skip } from "./helfer/browser.mjs";
 
@@ -62,6 +62,119 @@ test("Tab-Prüfung: Neubeginn oben ist kein Sprung; Unterstrich, Nachbar-Ring un
   assert.equal(momente.fokus.geprueft, 4);
   assert.deepEqual(momente.fokus.ohneSichtbarenFokus.map((o) => o.name), ["Ohne"]);
   assert.deepEqual(fokusSpruenge(momente.fokus.reihe), []);
+});
+
+test("Blickziele: Beschriftungen mit Feld und klickbare Flächen sind etwas zum Tippen", { skip, timeout: 60000 }, async () => {
+  const s = await seite(`<label style="display:block"><input type="checkbox"> Newsletter abonnieren</label><div style="cursor:pointer;padding:12px">Projekt öffnen</div><p>Nur Text</p>`);
+  const boxen = (await s.p.evaluate(gestaltungMessen)).boxen;
+  await s.schliessen();
+  const von = (t) => boxen.filter((b) => b.text.startsWith(t)).map((b) => b.interaktiv);
+  assert.ok(von("Newsletter").length && von("Newsletter").every(Boolean), JSON.stringify(boxen));
+  assert.deepEqual(von("Projekt"), [true]);
+  assert.deepEqual(von("Nur Text"), [false]);
+});
+
+test("Drücken prüft die Hauptaktion, nicht eine Listenzeile; eine reine Statusleiste stört die Tastatur nicht", { skip, timeout: 90000 }, async () => {
+  const zeilen = ["Apfel", "Birne", "Kirsche", "Mango"].map((t) => `<li><button style="display:block;width:100%;height:60px;border:1px solid">${t}</button></li>`).join("");
+  const koerper = html(`<ul style="padding:0;list-style:none">${zeilen}</ul><input aria-label="Titel"><button style="background:#06c;color:#fff;border:0;padding:12px 24px">Speichern</button><div style="position:fixed;bottom:0;left:0;right:0;height:48px;background:#eee">Verbunden</div>`);
+  const k = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const seiteOeffnen = async () => { const p = await k.newPage(); await p.setContent(koerper); return p; };
+  const { momente } = await momenteMessen(await seiteOeffnen(), { seiteOeffnen, handy: true });
+  await k.close();
+  assert.equal(momente.druck.knopf, "Speichern");
+  assert.equal(momente.tastatur?.leisteUeberTastatur, 0, JSON.stringify(momente.tastatur ?? momente.tastaturFehler));
+});
+
+test("Tab-Prüfung: Datumsfeld mit Teilfeldern beendet sie nicht, und gezählt werden alle ohne Fokus", { skip, timeout: 90000 }, async () => {
+  const koerper = html(`<style>a{outline:none;display:inline-block;padding:14px}</style><p><label>Termin <input type="date"></label></p>${"<p><a href='#x'>Weiter</a></p>".repeat(8)}`);
+  const k = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const seiteOeffnen = async () => { const p = await k.newPage(); await p.setContent(koerper); return p; };
+  const { momente } = await momenteMessen(await seiteOeffnen(), { seiteOeffnen });
+  await k.close();
+  assert.equal(momente.fokus.geprueft, 9);
+  assert.equal(momente.fokus.ohneAnzahl, 8);
+  assert.equal(momente.fokus.gesamt, 9);
+});
+
+test("Druck: auch wenn die Seite auf dem Handy seitlich überläuft, wird gemessen", { skip, timeout: 60000 }, async () => {
+  const koerper = html(`<meta name="viewport" content="width=device-width, initial-scale=1"><div style="width:560px;height:20px;background:#eee"></div><div style="height:900px"></div><button style="background:#111;color:#fff;border:0;padding:16px 40px">Speichern</button>`);
+  const k = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const seiteOeffnen = async () => { const p = await k.newPage(); await p.setContent(koerper); return p; };
+  const { momente } = await momenteMessen(await seiteOeffnen(), { seiteOeffnen, handy: true, maus: false });
+  await k.close();
+  assert.equal(momente.druckFehler, undefined);
+  assert.ok(momente.druck.gedrueckt, JSON.stringify(momente.druck));
+});
+
+test("Druck: ein namenloser Farbtupfer gilt nicht als Hauptaktion", { skip, timeout: 60000 }, async () => {
+  const koerper = html(`<button style="background:#d8b98f;width:56px;height:56px;border:0"></button><div style="height:2000px"></div><button>In den Warenkorb</button>`);
+  const k = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const seiteOeffnen = async () => { const p = await k.newPage(); await p.setContent(koerper); return p; };
+  const { momente } = await momenteMessen(await seiteOeffnen(), { seiteOeffnen });
+  await k.close();
+  assert.notEqual(momente.druck?.knopf, "ohne Namen", JSON.stringify(momente.druck));
+});
+
+test("Druck: beim Drücken geht nichts an den Server, und gefährliche Knöpfe bleiben unberührt", { skip, timeout: 60000 }, async () => {
+  const koerper = html(`<button style="background:#b00;color:#fff;border:0;padding:24px 90px">Abo kündigen</button><p>Text</p>
+    <button style="background:#111;color:#fff;border:0;padding:12px 24px" onmousedown="fetch('http://beispiel.invalid/speichern',{method:'POST'})">Merken</button>`);
+  const k = await browser.newContext({ viewport: { width: 390, height: 844 } }), posts = [];
+  await k.route("http://beispiel.invalid/**", (r) => { posts.push(r.request().method()); return r.fulfill({ status: 200 }); });
+  const seiteOeffnen = async () => { const p = await k.newPage(); await p.setContent(koerper); return p; };
+  const { momente } = await momenteMessen(await seiteOeffnen(), { seiteOeffnen });
+  await k.close();
+  assert.equal(momente.druck.knopf, "Merken", JSON.stringify(momente.druck));
+  assert.deepEqual(posts, []);
+});
+
+test("Druck: auch GET und Socket-Nachrichten bleiben drin, Löschsymbole unberührt", { skip, timeout: 60000 }, async () => {
+  const koerper = html(`<script>window.WebSocket=class{send(){console.log('SOCKET-GESENDET')}}</script>
+    <button title="Alles löschen" style="background:#b00;border:0;width:300px;height:80px"><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="#fff"/></svg></button><p>Text</p>
+    <button style="background:#111;color:#fff;border:0;padding:12px 24px" onpointerdown="fetch('http://beispiel.invalid/zaehl?aktion=buzz');new WebSocket('ws://beispiel.invalid').send('buzz')">Buzzer</button>`);
+  const k = await browser.newContext({ viewport: { width: 390, height: 844 } }), gets = [], sockel = [];
+  await k.route("http://beispiel.invalid/**", (r) => { gets.push(r.request().url()); return r.fulfill({ status: 200 }); });
+  k.on("console", (m) => { if (m.text() === "SOCKET-GESENDET") sockel.push(1); });
+  const seiteOeffnen = async () => { const p = await k.newPage(); await p.setContent(koerper); return p; };
+  const { momente } = await momenteMessen(await seiteOeffnen(), { seiteOeffnen });
+  await k.close();
+  assert.equal(momente.druck.knopf, "Buzzer", JSON.stringify(momente.druck));
+  assert.deepEqual(gets, []);
+  assert.deepEqual(sockel, []);
+});
+
+test("Druck: ein bildschirmbreiter Knopf wird gedrückt, aber nie geklickt", { skip, timeout: 60000 }, async () => {
+  const koerper = html(`<p>Text</p><button style="position:fixed;left:0;right:0;bottom:0;height:56px;background:#111;color:#fff;border:0" onclick="console.log('GEKLICKT')">Weiter</button>`);
+  const k = await browser.newContext({ viewport: { width: 390, height: 844 } }), klicks = [];
+  k.on("console", (m) => { if (m.text() === "GEKLICKT") klicks.push(1); });
+  const seiteOeffnen = async () => { const p = await k.newPage(); await p.setContent(koerper); return p; };
+  const { momente } = await momenteMessen(await seiteOeffnen(), { seiteOeffnen });
+  await k.close();
+  assert.equal(momente.druck.knopf, "Weiter", JSON.stringify(momente.druck));
+  assert.ok(momente.druck.gedrueckt, JSON.stringify(momente.druck));
+  assert.deepEqual(klicks, []);
+});
+
+test("Aufgabe: ein Löschknopf wird nicht geklickt, auch wenn nur seine Klasse passt", { skip, timeout: 60000 }, async () => {
+  const k = await browser.newContext({ viewport: { width: 390, height: 844 } }), p = await k.newPage();
+  const geklickt = [];
+  p.on("console", (m) => { if (m.text().startsWith("KLICK")) geklickt.push(m.text()); });
+  await k.route("http://aufgabe.localhost/**", (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: html(`<ul><li>Zahnarzt <button type="button" class="btn termin-delete" onclick="console.log('KLICK-WEG')">×</button></li></ul><a href="#neu">Kalender</a>`) }));
+  const { personas } = await personasLaden();
+  const r = await aufgabeSimulieren(p, "http://aufgabe.localhost/", "termin eintragen", personas[0], { eingabe: "daumen" });
+  await k.close();
+  assert.deepEqual(geklickt, [], JSON.stringify(r.schritte));
+});
+
+test("Aufgabe: „verbindlich buchen“ und Buchen-Links ohne echtes Ziel werden nicht geklickt", { skip, timeout: 60000 }, async () => {
+  const { personas } = await personasLaden();
+  for (const knopf of [`<button type="button" onclick="console.log('KLICK')">Termin verbindlich buchen</button>`, `<a href="#" onclick="console.log('KLICK');return false">Termin jetzt buchen</a>`]) {
+    const k = await browser.newContext({ viewport: { width: 390, height: 844 } }), p = await k.newPage(), geklickt = [];
+    p.on("console", (m) => { if (m.text() === "KLICK") geklickt.push(1); });
+    await k.route("http://aufgabe.localhost/**", (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: html(knopf) }));
+    await aufgabeSimulieren(p, "http://aufgabe.localhost/", "termin eintragen", personas[0], { eingabe: "daumen" });
+    await k.close();
+    assert.deepEqual(geklickt, [], knopf);
+  }
 });
 
 test("Bot-Schutz: Abfrage-Seite wird erkannt, normale Seite nicht", { skip, timeout: 60000 }, async () => {
