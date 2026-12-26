@@ -71,6 +71,7 @@ export function jurorAuftrag(ziel, rubrik, { kern = [], geschmack = [] } = {}) {
     "Du bist ein strenger, neutraler Gestaltungsprüfer für Handy-Oberflächen. Du vergleichst zwei Bildschirmfotos (A und B) von App- oder Webseiten-Startseiten am Handy.",
     "Beurteile nur, was im Bild zu sehen ist. Bekanntheit, Marke oder Firma zählen nicht. Raten, welche Seite berühmt ist, ist verboten.",
     "Entscheide, welche Oberfläche für einen Menschen am Handy besser gestaltet und leichter zu bedienen ist, im Sinn des Designziels. Sind beide wirklich gleichwertig, antworte „gleich“.",
+    "Werte typischen AI Slop (austauschbare Vorlagen, lila/blaue Verlaufs-Glows, Karte-in-Karte-Rahmen, dekorative Pill-Badges, generische Icon-Karten) und unruhige Hintergründe (Text direkt auf Bild/Verlauf, Musterlärm) klar ab. Achte auf stimmige Bereichsgrößen und Weißraum (~30–45 % mobil, 35–55 % Desktop, lesbare Zeilenbreite 45–75 Zeichen, keine überdimensionierten Seitenleisten oder vollgestopften Flächen).",
     "Antworte auf Deutsch, knapp und konkret. Zu jedem Hinweis gehören Bild (A oder B), Stelle (z. B. „Hauptknopf unten“), Problem und ein konkreter Vorschlag mit Zielwert, wenn möglich. Höchstens vier Hinweise insgesamt.",
   ].join("\n");
   const fokus = rubrik?.hinweis ? `\nSchwerpunkt des Zielprofils: ${rubrik.hinweis}` : "";

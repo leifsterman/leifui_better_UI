@@ -6,7 +6,7 @@
 //  • Bewertung: Befund mit Schwere, Ich-Sicht der Persona und Verbesserungsvorschlag
 // Quellenkürzel stehen in personas.json unter „quellen“. Werte mit quelle „annahme“
 // sind begründete Startwerte zum Kalibrieren mit echten Tests, keine Messwerte.
-import { hexZuLab, bunteFarben, sicherheitVonArt, SICHERHEIT_ZEICHEN, stilErkennen, schattenLogik, tokenAbgleich, TOKEN_ARTEN } from "./testpersonen-design.mjs";
+import { hexZuLab, bunteFarben, sicherheitVonArt, SICHERHEIT_ZEICHEN, stilErkennen, schattenLogik, tokenAbgleich, TOKEN_ARTEN, weissraumKorridor } from "./testpersonen-design.mjs";
 import { apcaPruefen } from "./apca-regeln.mjs";
 import { ausrichtungPruefen, ausrichtungsBefunde } from "./ausrichtung-regeln.mjs";
 import { formularPruefen } from "./formular-regeln.mjs";
@@ -15,7 +15,7 @@ import { verhaltenBefunde, bedientMd } from "./verhalten-regeln.mjs";
 import { fehlerquote } from "./bedienung-regeln.mjs";
 import { wichtigstes, wichtigstesMd, klappe } from "./testpersonen-wichtigstes.mjs";
 import { mdText, texteWandeln } from "./seitentext.mjs";
-export { hexZuLab, bunteFarben };
+export { hexZuLab, bunteFarben, weissraumKorridor };
 import { readFile } from "node:fs/promises";
 import { vorbildAbgleich, normVergleich } from "./leifui-vorbilder-regeln.mjs";
 import GELERNT from "../daten/vorbilder-gelernt.json" with { type: "json" };
@@ -560,6 +560,16 @@ const SICHT = {
   abstaende: () => "Die Abstände sind mal groß, mal klein – kein Rhythmus.",
   "zu-eng": () => "Die Knöpfe kleben aneinander, ich erwische den falschen.",
   "wenig-weissraum": () => "Alles ist vollgestopft, ich finde keinen Ruhepunkt.",
+  zeilenlaenge: () => "Die Zeilen sind so lang, beim Zurückspringen verliere ich die Zeile.",
+  "seitenleiste-breit": () => "Die Seitenleiste nimmt zu viel Platz weg, der Inhalt wird schmal.",
+  "dialog-zu-breit": () => "Der Dialog zieht sich über den ganzen Bildschirm und wirkt unübersichtlich.",
+  "kopf-zu-hoch": () => "Oben hängt ein riesiger Balken, für den eigentlichen Inhalt bleibt kaum Platz.",
+  "karte-in-karte": () => "Überall Kästen in Kästen, ich erkenne kaum noch, was wichtig ist.",
+  "abstand-naehe": () => "Die Gruppen kleben enger aneinander als ihr eigener Inhalt – alles fließt zusammen.",
+  "text-auf-hintergrundbild": () => "Der Text liegt direkt auf dem Bild oder Verlauf und ist schwer zu lesen.",
+  "hintergrund-komplex": () => "Der Hintergrund ist unruhig und lenkt mich vom Inhalt ab.",
+  "uebergang-all": () => "Viele Übergänge laufen träge mit „all“ statt gezielt und flüssig.",
+  "ai-slop-muster": () => "Die Seite wirkt wie eine austauschbare Vorlage statt wie ein eigenes Produkt.",
   "deko-animation": () => "Da bewegt sich dauernd etwas, das lenkt mich ab.",
   "hauptaktion-untergeht": () => "Mein Blick bleibt an Bildern und Deko hängen, wo soll ich denn draufdrücken?",
   unausgewogen: () => "Irgendwie kippt die Seite zu einer Seite weg.",
@@ -651,6 +661,16 @@ const VORSCHLAG = {
   abstaende: "Abstände nur aus einem Raster (Vielfache von 4 oder 8 px) nehmen.",
   "zu-eng": "Zwischen Bedienelementen mindestens 8 px Abstand lassen (am Handy mehr).",
   "wenig-weissraum": "Mehr freie Fläche um Gruppen und Ränder; weniger gleichzeitig zeigen.",
+  zeilenlaenge: "Fließtext auf 45–75 Zeichen Breite begrenzen (z. B. max-width: 65ch).",
+  "seitenleiste-breit": "Seitenleiste am Desktop auf 240–280 px (höchstens 28 % der Fensterbreite) begrenzen.",
+  "dialog-zu-breit": "Dialogbreite am Desktop auf 400–640 px (höchstens 800 px für Tabellen/Mehrschritt) begrenzen.",
+  "kopf-zu-hoch": "Feste Kopfzeile auf höchstens 16 % der Höhe (bei flachen Fenstern < 500 px höchstens 20 %) straffen.",
+  "karte-in-karte": "Verschachtelte Karten auflösen: innere Gruppen über Weißraum, Trennlinie oder Tonstufe absetzen.",
+  "abstand-naehe": "Gestaltgesetz der Nähe: Außenabstand zwischen Gruppen größer als den Innenabstand in der Karte setzen (4-/8-px-Raster).",
+  "text-auf-hintergrundbild": "Zwischen Bild/Verlauf und Text eine deckende Fläche oder eine Abdunklung (Scrim) mit mindestens 4,5:1 Kontrast legen.",
+  "hintergrund-komplex": "Hintergrund beruhigen: Muster, Texturen oder kräftige Verläufe abschwächen oder unter ruhige Flächen legen.",
+  "uebergang-all": "transition: all durch gezielte Eigenschaften (transform, opacity) mit festen Token-Dauern ersetzen.",
+  "ai-slop-muster": "Austauschbare Vorlagen-Muster abbauen: eigene Farb-/Typografie-Haltung, keine lila/blauen Verlaufs-Glows, Karte-in-Karte-Rahmen oder dekorativen Pill-Badges.",
   "hauptaktion-untergeht": "Die Hauptaktion muss das auffälligste Element sein: mehr Kontrast und Größe für sie, Bilder und Deko zurücknehmen (siehe Blickverlauf).",
   unausgewogen: "Gewicht verteilen: große oder dunkle Flächen nicht alle auf eine Seite legen, oder bewusst mittig ausrichten.",
   "viele-fluchtlinien": "Inhalte an wenigen gemeinsamen Spaltenkanten ausrichten (z. B. 1 Spalte am Handy, 12er-Raster am PC).",
@@ -723,7 +743,12 @@ export function fastBuendig(kanten) {
   return paare;
 }
 /** Grenzen der Gestaltungsprüfung (Annahmen aus gängigen Designsystemen, zu kalibrieren). */
-export const GESTALTUNG = { knopfStile: 4, bunteFarben: 5, schriftgroessen: 7, schriftarten: 2, schattenStile: 3, raster: 4, weissraumMin: 0.3, unordnung: 3.4 };
+export const GESTALTUNG = {
+  knopfStile: 4, bunteFarben: 5, schriftgroessen: 7, schriftarten: 2, schattenStile: 3, raster: 4,
+  weissraumMin: 0.3, weissraumMinHandy: 0.28, weissraumMinDesktop: 0.35, unordnung: 3.4,
+  hintergrundEntropie: 1.8, zeilenlaengeMax: 80, seitenleisteAnteilMax: 28, seitenleistePxMax: 360,
+  dialogPxMax: 800, kopfAnteilMax: 16, kopfAnteilMaxNiedrig: 20, uebergangAllMax: 5, pillenMax: 4,
+};
 
 // ── Momente: Menü, Tastatur, Fokus, Drücken, Animation ───────────────────
 const gleicheErscheinung = (a, b) => a && b && a.tx === b.tx && a.ty === b.ty && a.schatten === b.schatten && a.bg === b.bg && a.rand === b.rand && a.filter === b.filter && a.deck === b.deck && a.farbe === b.farbe && a.linie === b.linie;
@@ -854,6 +879,7 @@ function designBefunde(messung, neu, artikel) {
     const grenze = messung.vw && messung.vw < 600 ? 6 : 10;
     if (d.layout && d.layout.elemente >= 8 && d.layout.fluchtlinien > grenze) neu(d.layout.fluchtlinien > grenze * 2 ? "mittel" : "niedrig", "viele-fluchtlinien", `${d.layout.fluchtlinien} verschiedene linke Kanten auf dem ersten Bildschirm; ein Raster mit wenigen Spalten wirkt ordentlicher.`, { quelle: "miniukovich2015" });
     if (d.unordnung != null && d.unordnung > GESTALTUNG.unordnung) neu(d.unordnung > GESTALTUNG.unordnung + 0.6 ? "mittel" : "niedrig", "unordnung", `Visuelle Unordnung ${d.unordnung} (Subband-Entropie; ruhige Seiten liegen deutlich darunter).`, { quelle: "rosenholtz2007" });
+    if (d.hintergrundEntropie != null && d.hintergrundEntropie > GESTALTUNG.hintergrundEntropie) neu(d.hintergrundEntropie > GESTALTUNG.hintergrundEntropie + 0.8 ? "mittel" : "niedrig", "hintergrund-komplex", `Unruhiger Hintergrund (maskierte Subband-Entropie ${d.hintergrundEntropie}; ruhige Flächen liegen unter ${GESTALTUNG.hintergrundEntropie}).`, { quelle: "rosenholtz2007" });
   }
 }
 
@@ -884,7 +910,49 @@ function gestaltungBefunde(g, weissraum, neu, artikel, messung = {}) {
   const neben = ab.filter((v) => v % GESTALTUNG.raster !== 0).length;
   if (ab.length >= 20 && neben / ab.length > 0.35 && !mitTokens("abstand")) neu("niedrig", "abstaende", `${Math.round((100 * neben) / ab.length)} % der Abstände liegen nicht im ${GESTALTUNG.raster}-px-Raster (${new Set(ab).size} verschiedene Werte).`, { quelle: "annahme" });
   if (g.eng >= 3) neu(g.eng >= 8 ? "mittel" : "niedrig", "zu-eng", `${g.eng}-mal liegen Bedienelemente weniger als 8 px auseinander.`, { quelle: "wcag22" });
-  if (weissraum != null && weissraum < GESTALTUNG.weissraumMin && !artikel) neu("mittel", "wenig-weissraum", `Nur ${Math.round(weissraum * 100)} % des ersten Bildschirms sind freie Fläche.`, { quelle: "chaparro2004" });
+  const korridor = messung.vw ? weissraumKorridor(messung.vw) : { min: GESTALTUNG.weissraumMin, idealMin: 0.3, idealMax: 0.45, geraet: "Bildschirm" };
+  if (weissraum != null && weissraum < korridor.min && !artikel) neu("mittel", "wenig-weissraum", `Nur ${Math.round(weissraum * 100)} % des ersten Bildschirms sind freie Fläche (Ziel ${Math.round(korridor.idealMin * 100)}–${Math.round(korridor.idealMax * 100)} % am ${korridor.geraet}).`, { quelle: "chaparro2004" });
+  // Zeilenlänge, Bereichsgrößen, Karte-in-Karte, Nähe, Hintergrund und AI-Slop-Signale.
+  const lange = (g.zeilenlaengen || []).filter((z) => z.zeichen > GESTALTUNG.zeilenlaengeMax);
+  if (lange.length) {
+    const maxZ = Math.max(...lange.map((z) => z.zeichen));
+    neu(lange.length >= 3 || maxZ > 100 ? "mittel" : "niedrig", "zeilenlaenge", `${lange.length} Textblock/-blöcke mit über ${GESTALTUNG.zeilenlaengeMax} Zeichen je Zeile (bis ~${maxZ} Zeichen; Soll 45–75).`, { quelle: "bringhurst2004", beispiele: lange.slice(0, 4).map((z) => `${z.selektor} (~${z.zeichen} Z.)`), boxen: lange.map((z) => z.box).filter(Boolean).slice(0, 6) });
+  }
+  const br = g.bereiche;
+  if (br) {
+    if ((messung.vw || 0) >= 1024 && br.seitenleiste && (br.seitenleiste.anteil > GESTALTUNG.seitenleisteAnteilMax || br.seitenleiste.breite > GESTALTUNG.seitenleistePxMax)) {
+      neu("mittel", "seitenleiste-breit", `Seitenleiste ist ${br.seitenleiste.breite} px breit (${br.seitenleiste.anteil} % der Fensterbreite; Soll 240–280 px, ≤ ${GESTALTUNG.seitenleisteAnteilMax} %).`, { quelle: "material3-layout", beispiele: [br.seitenleiste.selektor], boxen: br.seitenleiste.box ? [br.seitenleiste.box] : [] });
+    }
+    if ((messung.vw || 0) >= 1024) {
+      const breiteD = (br.dialoge || []).filter((d) => d.breite > GESTALTUNG.dialogPxMax);
+      if (breiteD.length) neu("mittel", "dialog-zu-breit", `${breiteD.length} Dialog(e) breiter als ${GESTALTUNG.dialogPxMax} px (z. B. ${breiteD[0].breite} px; Soll 400–640 px).`, { quelle: "material3-layout", beispiele: breiteD.slice(0, 4).map((d) => `${d.selektor} (${d.breite} px)`), boxen: breiteD.map((d) => d.box).filter(Boolean).slice(0, 6) });
+    }
+    if (br.kopfFest) {
+      const grenzeKopf = (messung.vh || 800) < 500 ? GESTALTUNG.kopfAnteilMaxNiedrig : GESTALTUNG.kopfAnteilMax;
+      if (br.kopfFest.anteil > grenzeKopf) neu("mittel", "kopf-zu-hoch", `Feste Kopfzeile belegt ${br.kopfFest.anteil} % der Bildschirmhöhe (${br.kopfFest.hoehe} px; Soll ≤ ${grenzeKopf} %).`, { quelle: "apple-hig-materials", beispiele: [br.kopfFest.selektor], boxen: br.kopfFest.box ? [br.kopfFest.box] : [] });
+    }
+  }
+  if ((g.kartenVerschachtelt || []).length >= 1) {
+    neu(g.kartenVerschachtelt.length >= 3 ? "mittel" : "niedrig", "karte-in-karte", `${g.kartenVerschachtelt.length}-mal liegt eine Karte in einer Karte (Rahmen/Fläche/Schatten verschachtelt).`, { quelle: "apple-hig-materials", beispiele: g.kartenVerschachtelt.slice(0, 4).map((k) => `${k.kind} in ${k.eltern}`), boxen: g.kartenVerschachtelt.map((k) => k.box).filter(Boolean).slice(0, 6) });
+  }
+  if ((g.abstandNaehe || []).length >= 2) {
+    neu("niedrig", "abstand-naehe", `${g.abstandNaehe.length}-mal ist der Außenabstand zwischen Gruppen kleiner als der Innenabstand der Karte.`, { quelle: "wertheimer1923", beispiele: g.abstandNaehe.slice(0, 4).map((a) => `${a.selektor} (${a.aussen}/${a.innen} px)`), boxen: g.abstandNaehe.map((a) => a.box).filter(Boolean).slice(0, 6) });
+  }
+  const tab = g.hintergrund?.textAufBild || [];
+  if (tab.length >= 1) {
+    neu("mittel", "text-auf-hintergrundbild", `${tab.length} Textstelle(n) liegen direkt auf einem Bild oder Verlauf ohne deckende Fläche dazwischen.`, { quelle: "wcag22", beispiele: tab.slice(0, 4).map((t) => `„${t.text}“ (${t.art})`), boxen: tab.map((t) => t.box).filter(Boolean).slice(0, 6) });
+  }
+  const slop = g.slopSignale;
+  if (slop) {
+    if (slop.uebergangAll > GESTALTUNG.uebergangAllMax) neu("niedrig", "uebergang-all", `${slop.uebergangAll} Elemente nutzen „transition: all“ statt gezielter Eigenschaften (transform, opacity).`, { quelle: "webdev-animation", beispiele: (slop.uebergangAllBeispiele || []).slice(0, 4) });
+    const aktiveSignale = [
+      slop.dekoVerlauf > 0 ? `${slop.dekoVerlauf} großer lila/blauer Verlauf` : "",
+      slop.pillen > GESTALTUNG.pillenMax ? `${slop.pillen} dekorative Pill-Badges` : "",
+      (g.kartenVerschachtelt?.length || 0) >= 2 ? `${g.kartenVerschachtelt.length} Karte-in-Karte` : "",
+      slop.uebergangAll > GESTALTUNG.uebergangAllMax ? `${slop.uebergangAll}× transition: all` : "",
+    ].filter(Boolean);
+    if (aktiveSignale.length >= 2) neu("niedrig", "ai-slop-muster", `Mehrere typische AI-Slop-Muster gleichzeitig erkannt (${aktiveSignale.join(", ")}).`, { quelle: "annahme", beispiele: aktiveSignale });
+  }
   // Stil und Schattenlogik (bei Neo-Brutalismus strenger: Versatz-Stufen, Schattenfarbe, Randstärken).
   for (const b of schattenLogik(g, stilErkennen(g))) neu(b.schwere, b.art, b.text, { quelle: b.art === "hoehen-logik" ? "material-elevation" : "annahme", beispiele: b.beispiele, boxen: b.boxen });
   if (g.endlos >= 2) neu("niedrig", "deko-animation", `${g.endlos} Animationen laufen endlos; helfen sie der Person, oder sind sie Deko?`, { quelle: "appbreakdown" });
@@ -929,13 +997,13 @@ export function seitenVergleich(laeufe) {
 
 // ── Fünf Bereiche mit Ampel statt einer Gesamtnote ───────────────────────
 export const BEREICHE = {
-  wahrnehmen: ["ladezeit", "keine-handyansicht", "ueberlauf", "ueberdeckung", "schrift", "kontrast", "farbe-allein", "farblos", "zu-bunt", "leer", "unruhe", "verhalten-verdeckt", "verhalten-erfolg-ungesehen", "verhalten-erfolg-fehlt", "verhalten-erfolg-stumm", "verhalten-nur-farbe"],
+  wahrnehmen: ["ladezeit", "keine-handyansicht", "ueberlauf", "ueberdeckung", "schrift", "kontrast", "farbe-allein", "farblos", "zu-bunt", "leer", "unruhe", "zeilenlaenge", "kopf-zu-hoch", "text-auf-hintergrundbild", "verhalten-verdeckt", "verhalten-erfolg-ungesehen", "verhalten-erfolg-fehlt", "verhalten-erfolg-stumm", "verhalten-nur-farbe"],
   verstehen: ["verhalten-namenlos", "verhalten-vage-meldung", "verhalten-platzhalter-plural", "verhalten-technische-meldung", "verhalten-filter-leer", "verhalten-leer-absenden", "verhalten-nur-dialog", "verhalten-suche-leer", "verhalten-liste-leer", "verhalten-gruppe-ohne-namen", "verhalten-anrede-gemischt", "lesbarkeit", "lesbarkeit-flesch", "fachwoerter", "abkuerzungen", "ohne-namen", "nur-symbol", "geduld", "zu-viele-hervorhebungen", "keine-hauptaktion", "hauptaktion-untergeht", "nur-platzhalter"],
   bedienen: ["verhalten-tastatur", "verhalten-alles-loeschen", "verhalten-enter", "verhalten-ungueltige-mail", "verhalten-vergangenes-datum", "verhalten-ungueltige-menge", "verhalten-doppelklick", "verhalten-eingabe-verloren", "verhalten-einzel-loeschen", "verhalten-abgeschnitten", "verhalten-schalter-versteckt", "zielgroesse", "daumenzone", "auswahl", "feld-tastatur", "feld-autofill", "haekchen-ohne-label"],
   finden: ["aufgabe-verloren", "aufgabe-umweg", "aufgabe-langsam"],
   gewohnheit: ["gewohnheit-navigation", "gewohnheit-konto-zuerst", "gewohnheit-hilfe", "gewohnheit-suche", "versteckte-navigation"],
-  momente: ["fokus-reihenfolge", "menue-oeffnet-nicht", "menue-ohne-zustand", "menue-escape", "menue-ohne-schliessen", "hintergrund-scrollt", "animation-langsam", "animation-layout", "bewegung-trotz-reduziert", "eingabe-verdeckt", "leiste-ueber-tastatur", "abschicken-versteckt", "springt-nach-tastatur", "fokus-unsichtbar", "kein-druckfeedback", "druck-schattenlogik", "hover-schattenlogik", "fehler-zu-frueh", "fehler-ungesehen", "eingabe-verloren"],
-  gestaltung: ["token-farbe", "token-radius", "token-schrift", "token-abstand", "token-schatten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "schatten-richtung", "schatten-uneinheitlich", "ausrichtung", "symbol-mitte", "text-mitte", "reihe-mitte", "abstand-ungleich", "groesse-fast-gleich", "polster-ungleich", "achse-verfehlt", "feldkante-versetzt", "block-mitte", "text-zentriert-lang", "zu-viele-farben", "schriftgroessen", "schriftarten", "abstaende", "zu-eng", "wenig-weissraum", "deko-animation", "unausgewogen", "viele-fluchtlinien", "unordnung", "schatten-stilbruch", "hoehen-logik", "schatten-laenge", "schatten-farbe", "rand-staerke"],
+  momente: ["fokus-reihenfolge", "menue-oeffnet-nicht", "menue-ohne-zustand", "menue-escape", "menue-ohne-schliessen", "hintergrund-scrollt", "animation-langsam", "animation-layout", "bewegung-trotz-reduziert", "eingabe-verdeckt", "leiste-ueber-tastatur", "abschicken-versteckt", "springt-nach-tastatur", "fokus-unsichtbar", "kein-druckfeedback", "druck-schattenlogik", "hover-schattenlogik", "fehler-zu-frueh", "fehler-ungesehen", "eingabe-verloren", "uebergang-all"],
+  gestaltung: ["token-farbe", "token-radius", "token-schrift", "token-abstand", "token-schatten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "schatten-richtung", "schatten-uneinheitlich", "ausrichtung", "symbol-mitte", "text-mitte", "reihe-mitte", "abstand-ungleich", "groesse-fast-gleich", "polster-ungleich", "achse-verfehlt", "feldkante-versetzt", "block-mitte", "text-zentriert-lang", "zu-viele-farben", "schriftgroessen", "schriftarten", "abstaende", "zu-eng", "wenig-weissraum", "deko-animation", "unausgewogen", "viele-fluchtlinien", "unordnung", "schatten-stilbruch", "hoehen-logik", "schatten-laenge", "schatten-farbe", "rand-staerke", "seitenleiste-breit", "dialog-zu-breit", "karte-in-karte", "abstand-naehe", "hintergrund-komplex", "ai-slop-muster"],
 };
 export const bereichVonArt = (art) => (String(art).startsWith("barriere-") ? "bedienen" : Object.keys(BEREICHE).find((b) => BEREICHE[b].includes(art)) || "wahrnehmen");
 export const AMPEL_ZEICHEN = { gruen: "🟢", gelb: "🟡", rot: "🔴", offen: "⚪" };
@@ -984,7 +1052,7 @@ export function suchSchritt(ziele, woerter, { vh = 800, ueberfliegen = UEBERFLIE
 
 // ── Nutzen vor Politur (App Breakdown, Regel 1) ──────────────────────────
 /** Reine Geschmacksbefunde: wichtig erst, wenn die Kernaufgabe klappt. */
-export const POLITUR = ["farblos", "zu-bunt", "leer", "unruhe", "schatten-uneinheitlich", "ausrichtung", "symbol-mitte", "text-mitte", "reihe-mitte", "abstand-ungleich", "groesse-fast-gleich", "polster-ungleich", "achse-verfehlt", "feldkante-versetzt", "block-mitte", "text-zentriert-lang", "schriftgroessen", "schriftarten", "abstaende", "deko-animation", "unausgewogen", "viele-fluchtlinien"];
+export const POLITUR = ["farblos", "zu-bunt", "leer", "unruhe", "schatten-uneinheitlich", "ausrichtung", "symbol-mitte", "text-mitte", "reihe-mitte", "abstand-ungleich", "groesse-fast-gleich", "polster-ungleich", "achse-verfehlt", "feldkante-versetzt", "block-mitte", "text-zentriert-lang", "schriftgroessen", "schriftarten", "abstaende", "deko-animation", "unausgewogen", "viele-fluchtlinien", "abstand-naehe", "hintergrund-komplex", "ai-slop-muster"];
 /** Wie stark ein Bereich für die Reihenfolge der Vorschläge zählt: Finden vor Bedienen/Verstehen vor Schönheit. */
 export const BEREICH_GEWICHT = { finden: 3, bedienen: 2, verstehen: 2, gewohnheit: 1.5, gestaltung: 1, wahrnehmen: 1 };
 /** Wirkung eines Befunds für die Rangfolge der Vorschläge. */
@@ -1120,7 +1188,7 @@ export function berichtMd(laeufe, { personas = [], oeffentlich = false, vergleic
     if (kern) zeilen.push(`**Kernaufgabe „${kern.aufgabe}“:** ${kern.ergebnis.startsWith("gefunden") ? "✅" : "❌"} ${kern.ergebnis}, ≈ ${f(kern.zeit)} s`, "");
     const d = l.design;
     if (d) {
-      const m = [d.unordnung != null ? `Unordnung ${f(d.unordnung)}` : "", d.layout ? `Balance ${f(d.layout.balance)}` : "", d.layout ? `Symmetrie ${f(d.layout.symmetrie)}` : "", d.layout ? `Fluchtlinien ${d.layout.fluchtlinien}` : "", l.weissraum != null ? `Weißraum ${Math.round(l.weissraum * 100)} %` : ""].filter(Boolean);
+      const m = [d.unordnung != null ? `Unordnung ${f(d.unordnung)}` : "", d.hintergrundEntropie != null ? `Hintergrund-Unruhe ${f(d.hintergrundEntropie)}` : "", d.layout ? `Balance ${f(d.layout.balance)}` : "", d.layout ? `Symmetrie ${f(d.layout.symmetrie)}` : "", d.layout ? `Fluchtlinien ${d.layout.fluchtlinien}` : "", l.weissraum != null ? `Weißraum ${Math.round(l.weissraum * 100)} %` : ""].filter(Boolean);
       if (m.length) zeilen.push(`**Messwerte:** ${m.join(" · ")}`, "");
       if (d.tokens) {
         const tr = Object.entries(d.tokens.treue || {}).map(([a, v]) => `${TOKEN_ARTEN[a]} ${Math.round(v * 100)} %`);
@@ -1305,7 +1373,7 @@ export function kiAuftrag(lauf, persona) {
     "", "Text, den du auf der Seite siehst (gekürzt):", "\"\"\"", (lauf.textAuszug || "").slice(0, 2500), "\"\"\"",
     "", "Eine Messung hat diese Stellen gefunden. Prüfe aus deiner Sicht, ob sie dich wirklich stören, und ergänze, was die Messung nicht sehen kann:", stellen || "- keine",
     "", `Deine Aufgaben waren: ${(lauf.aufgaben || []).map((a) => `„${a.aufgabe}“ (${a.ergebnis})`).join(", ") || "keine"}.`,
-    "", "Für das Feld „kritik“ wechselst du die Rolle: Du bist jetzt eine erfahrene UI-Designerin und prüfst das Bild auf Layout, visuelle Hierarchie (eine Hauptaktion, klare Reihenfolge), Farbe, Typografie, Einheitlichkeit, Bedienbarkeit und Verständlichkeit. Nützlich vor hübsch: zuerst, was Menschen am Ziel hindert. Jeder Punkt braucht eine Stelle im Bild (Prozentangaben) und einen konkreten Vorschlag. Nur, was im Bild zu sehen ist; ohne Bild bleibt „kritik“ leer.",
+    "", "Für das Feld „kritik“ wechselst du die Rolle: Du bist jetzt eine erfahrene UI-Designerin und prüfst das Bild auf Layout, visuelle Hierarchie (eine Hauptaktion, klare Reihenfolge), Farbe, Typografie, Einheitlichkeit, Bedienbarkeit und Verständlichkeit. Achte auch auf AI Slop (austauschbare Vorlagen, lila/blaue Verlaufs-Glows, Karte-in-Karte, Pill-Spam), Bereichsgrößen (Zeilenlänge 45–75 Zeichen, Seitenleiste/Dialoge am PC, Handy-Platzbudget), Weißraum (30–45 % mobil, 35–55 % PC) und Hintergrund-Komplexität (Ruheschicht, kein Text roh auf Bild/Verlauf). Nützlich vor hübsch: zuerst, was Menschen am Ziel hindert. Jeder Punkt braucht eine Stelle im Bild (Prozentangaben) und einen konkreten Vorschlag. Nur, was im Bild zu sehen ist; ohne Bild bleibt „kritik“ leer.",
     lauf.design ? `Messwerte zur Orientierung: Blickverlauf (Modell) ${(lauf.design.blick || []).map((p) => `„${p.text}“`).join(" → ")}; Unordnung ${lauf.design.unordnung}; Balance ${lauf.design.layout?.balance}.` : "",
     lauf.korrekturen?.length ? `Ein Linter schlägt bereits vor: ${lauf.korrekturen.map((k) => k.titel).join("; ")}. Wiederhole das nicht, ergänze, was er nicht sehen kann.` : "",
     "Antworte nur mit dem verlangten JSON.",

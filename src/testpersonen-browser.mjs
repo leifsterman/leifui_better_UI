@@ -3,7 +3,7 @@
 // (testpersonen-api.mjs, z. B. tests/ui/testpersonen.spec.mjs) gemeinsam genutzt.
 // Reine Bewertungslogik steht in testpersonen-regeln.mjs.
 import { reineckeMerkmale, reineckeModell, REINECKE_BREITE, REINECKE_HOEHE, duft, zeigezeit, suchSchritt, UEBERFLIEGEN_S, GEFAEHRLICH, tabu, EINSTIEG, MENUE, BANNER_ABLEHNEN, wert, weissraumAnteil } from "./testpersonen-regeln.mjs";
-import { aufmerksamkeitsKarte, blickverlauf, blickZiele, subbandEntropie, layoutMetriken, korrekturen, stellenFuer, stilErkennen, tokenArt, tokenAbgleich, TOKEN_ARTEN } from "./testpersonen-design.mjs";
+import { aufmerksamkeitsKarte, blickverlauf, blickZiele, subbandEntropie, hintergrundEntropie, layoutMetriken, korrekturen, stellenFuer, stilErkennen, tokenArt, tokenAbgleich, TOKEN_ARTEN } from "./testpersonen-design.mjs";
 import { ausrichtungMessen } from "./ausrichtung-messen.mjs";
 import { istKlar } from "./testpersonen-wichtigstes.mjs";
 // Die Token-Zuordnung läuft auch im Browser; dafür als Quelltext übergeben.
@@ -333,7 +333,103 @@ export function gestaltungMessen() {
   // Elemente des ersten Bildschirms für Blickverlauf und Layoutmaße: Bedienelemente, Bilder und Textträger.
   const boxen = alle.filter((e) => { const r = e.getBoundingClientRect(); return r.top < vh && r.bottom > 0 && r.width * r.height < vw * vh * 0.9 && (e.matches("a[href], button, [role=button], input:not([type=hidden]), select, textarea, img, svg, video, picture, canvas, h1, h2, h3") || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || (r.width * r.height < vw * vh * 0.3 && getComputedStyle(e).backgroundImage.startsWith("url("))); }).slice(0, 400)
     .map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), text: (e.innerText || e.getAttribute("aria-label") || e.getAttribute("alt") || e.getAttribute("placeholder") || e.labels?.[0]?.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40), interaktiv: e.matches("a[href], button, [role=button], input:not([type=hidden]), select, textarea, summary") || Boolean(e.closest("a[href], button, [role=button], summary")) || Boolean(e.closest("label")?.control) || getComputedStyle(e).cursor === "pointer", bild: e.matches("img, svg, video, picture, canvas") || getComputedStyle(e).backgroundImage.startsWith("url(") }; });
-  return { knoepfe, schatten: schatten.slice(0, 200), raender, glas, kanten, kantenElemente, engPaare, boxen, farben: [...farben].map(([farbe, flaeche]) => ({ farbe, flaeche: Math.round(flaeche) })), schriftgroessen: [...groessen].sort((x, y) => x - y), schriftarten: [...arten], abstaende, eng, endlos, flaeche: vw * vh };
+  // Zeilenlängen mehrzeiliger Textblöcke (Soll 45–75 Zeichen, Warnung > 80).
+  const zeilenlaengen = [];
+  for (const e of alle) {
+    if (zeilenlaengen.length >= 10 || !e.matches("p, li, dd, blockquote, article > div")) continue;
+    const text = (e.innerText || "").replace(/\s+/g, " ").trim();
+    if (text.length < 90) continue;
+    const s = getComputedStyle(e), fs = parseFloat(s.fontSize) || 16, r = e.getBoundingClientRect();
+    if (r.height <= fs * 1.8) continue;
+    const zeilen = Math.max(2, Math.round(r.height / (parseFloat(s.lineHeight) || fs * 1.4)));
+    const zeichen = Math.min(Math.round(r.width / (fs * 0.52)), Math.round(text.length / zeilen));
+    if (zeichen > 80) zeilenlaengen.push({ selektor: sel(e), text: text.slice(0, 35), zeichen, breite: Math.round(r.width), box: box(e) });
+  }
+
+  // Bereichsgrößen: Seitenleiste, Dialoge, feste Kopfzeile.
+  const seitenleisteEl = alle.find((e) => e.matches("aside, nav, [role=navigation], [role=complementary]") && (() => { const r = e.getBoundingClientRect(); return r.height >= vh * 0.45 && r.width >= 100 && r.width < vw * 0.9 && (r.left <= 16 || r.right >= vw - 16); })());
+  const seitenleiste = seitenleisteEl ? (() => { const r = seitenleisteEl.getBoundingClientRect(); return { selektor: sel(seitenleisteEl), breite: Math.round(r.width), anteil: Math.round((r.width / vw) * 100), box: box(seitenleisteEl) }; })() : null;
+  const dialoge = alle.filter((e) => e.matches("dialog[open], [role=dialog], [aria-modal=true]") && e.getBoundingClientRect().width > 100).slice(0, 4).map((e) => { const r = e.getBoundingClientRect(); return { selektor: sel(e), breite: Math.round(r.width), anteil: Math.round((r.width / vw) * 100), box: box(e) }; });
+  const kopfEl = alle.find((e) => e.matches("header, [role=banner], nav") && (() => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return /fixed|sticky/.test(s.position) && r.top <= 4 && r.width >= vw * 0.7 && r.height > 20 && r.height < vh * 0.5; })());
+  const kopfFest = kopfEl ? (() => { const r = kopfEl.getBoundingClientRect(); return { selektor: sel(kopfEl), hoehe: Math.round(r.height), anteil: Math.round((r.height / vh) * 100), box: box(kopfEl) }; })() : null;
+  const bereiche = { seitenleiste, dialoge, kopfFest };
+
+  // Karte-in-Karte (Container mit Rahmen, Schatten oder abgesetzter gerundeter Fläche).
+  const kartenEl = alle.filter((e) => {
+    if (e.matches("html,body,main,header,footer,nav,ul,ol,table,thead,tbody,tr,button,a,input,select,textarea")) return false;
+    const r = e.getBoundingClientRect();
+    if (r.width < 100 || r.height < 48 || r.width * r.height >= vw * vh * 0.85) return false;
+    const s = getComputedStyle(e);
+    if (Math.min(parseFloat(s.paddingTop) || 0, parseFloat(s.paddingLeft) || 0) < 8) return false;
+    const hatRahmen = ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"].some((p) => parseFloat(s[p]) >= 1 && (rgb(s[p.replace("Width", "Color")])?.a ?? 0) > 0.1);
+    const hatSchatten = s.boxShadow && s.boxShadow !== "none";
+    const bg = rgb(s.backgroundColor), elternBg = rgb(getComputedStyle(e.parentElement || document.body).backgroundColor);
+    const hatFlaeche = bg && bg.a > 0.7 && parseFloat(s.borderTopLeftRadius) >= 4 && (!elternBg || elternBg.a < 0.1 || hex(bg) !== hex(elternBg));
+    return hatRahmen || hatSchatten || hatFlaeche;
+  });
+  const kartenMenge = new Set(kartenEl);
+  const kartenVerschachtelt = [];
+  for (const e of kartenEl) {
+    if (kartenVerschachtelt.length >= 8) break;
+    let p = e.parentElement;
+    while (p) { if (kartenMenge.has(p)) { kartenVerschachtelt.push({ kind: sel(e), eltern: sel(p), box: box(e) }); break; } p = p.parentElement; }
+  }
+
+  // Nähe (Proximity): Außenabstand zwischen Geschwisterkarten vs. Innenabstand.
+  const nachEltern = new Map();
+  for (const e of kartenEl) { const p = e.parentElement; if (!p) continue; if (!nachEltern.has(p)) nachEltern.set(p, []); nachEltern.get(p).push(e); }
+  const abstandNaehe = [];
+  for (const geschwister of nachEltern.values()) {
+    if (geschwister.length < 2 || abstandNaehe.length >= 6) continue;
+    const sortiert = geschwister.toSorted((a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return Math.abs(ra.top - rb.top) < 12 ? ra.left - rb.left : ra.top - rb.top; });
+    for (let i = 0; i < sortiert.length - 1 && abstandNaehe.length < 6; i++) {
+      const a = sortiert[i], b = sortiert[i + 1], ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), sa = getComputedStyle(a);
+      const nebeneinander = Math.abs(ra.top - rb.top) < Math.min(ra.height, rb.height) * 0.5 && rb.left >= ra.right - 2;
+      const innen = nebeneinander ? Math.min(parseFloat(sa.paddingLeft) || 0, parseFloat(sa.paddingRight) || 0) : Math.min(parseFloat(sa.paddingTop) || 0, parseFloat(sa.paddingBottom) || 0);
+      const aussen = nebeneinander ? rb.left - ra.right : rb.top - ra.bottom;
+      if (innen >= 12 && aussen >= 0 && aussen < innen * 0.65) abstandNaehe.push({ selektor: sel(a), innen: Math.round(innen), aussen: Math.round(aussen), box: box(a) });
+    }
+  }
+
+  // AI-Slop-Signale: transition: all, große lila/blaue Verläufe, nicht-interaktive Pill-Badges.
+  const allUebergaenge = alle.filter((e) => { const s = getComputedStyle(e); return /\ball\b/.test(s.transitionProperty) && parseFloat(s.transitionDuration) > 0; });
+  let dekoVerlauf = 0;
+  for (const e of alle) {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    if (r.width * r.height <= vw * vh * 0.12 || !/gradient\(/i.test(s.backgroundImage || "")) continue;
+    const farbenImVerlauf = [...(s.backgroundImage.match(/(?:rgba?|oklch|hsla?)\([^)]*\)|#[0-9a-f]{3,8}/gi) || [])].map(rgb).filter(Boolean);
+    const lila = farbenImVerlauf.some((c) => c.r > 90 && c.b > 150 && c.g < c.b * 0.75);
+    const blau = farbenImVerlauf.some((c) => c.b > 140 && c.b > c.r * 1.15);
+    const anzahlVerlaeufe = (s.backgroundImage.match(/gradient\(/gi) || []).length;
+    if ((lila && blau) || anzahlVerlaeufe >= 3) dekoVerlauf++;
+  }
+  const pillen = alle.filter((e) => {
+    if (e.matches("a, button, input, select, textarea, [role=button], [role=tab]")) return false;
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e), t = (e.innerText || "").trim();
+    const bg = rgb(s.backgroundColor), hatOptik = (bg && bg.a > 0.15) || parseFloat(s.borderTopWidth) > 0;
+    return hatOptik && r.top < vh && r.height >= 14 && r.height <= 32 && r.width <= 220 && parseFloat(s.borderTopLeftRadius) >= r.height / 2 - 1 && t.length >= 2 && t.length <= 28;
+  }).length;
+  const slopSignale = { uebergangAll: allUebergaenge.length, uebergangAllBeispiele: allUebergaenge.slice(0, 5).map(sel), dekoVerlauf, pillen };
+
+  // Text direkt auf Bild oder Verlauf ohne deckende Fläche dazwischen.
+  const textAufBild = [];
+  for (const e of alle) {
+    if (textAufBild.length >= 8) break;
+    const hatText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length >= 2);
+    if (!hatText) continue;
+    for (let p = e; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.backgroundImage && s.backgroundImage !== "none") {
+        textAufBild.push({ text: (e.innerText || "").trim().replace(/\s+/g, " ").slice(0, 32), selektor: sel(e), art: /gradient/i.test(s.backgroundImage) ? "verlauf" : "bild", box: box(e) });
+        break;
+      }
+      const bg = rgb(s.backgroundColor);
+      if (bg && bg.a >= 0.85) break;
+    }
+  }
+  const hintergrund = { textAufBild };
+
+  return { knoepfe, schatten: schatten.slice(0, 200), raender, glas, kanten, kantenElemente, engPaare, boxen, farben: [...farben].map(([farbe, flaeche]) => ({ farbe, flaeche: Math.round(flaeche) })), schriftgroessen: [...groessen].sort((x, y) => x - y), schriftarten: [...arten], abstaende, eng, endlos, flaeche: vw * vh, zeilenlaengen, bereiche, kartenVerschachtelt, abstandNaehe, slopSignale, hintergrund };
 }
 
 /**
@@ -463,7 +559,7 @@ export async function designErfassen(page, ansichtPng = null, { tokens = null } 
   const vw = page.viewportSize()?.width || await page.evaluate(() => innerWidth), vh = page.viewportSize()?.height || await page.evaluate(() => innerHeight);
   const karte = aufmerksamkeitsKarte(klein.px, klein.breite, klein.hoehe);
   const boxen = gestaltung?.boxen || [];
-  const design = { unordnung: subbandEntropie(klein.px, klein.breite, klein.hoehe), layout: layoutMetriken(boxen, vw, vh), blick: blickZiele(blickverlauf(karte, 12), boxen, vw, vh, 5), stil: stilErkennen(gestaltung) };
+  const design = { unordnung: subbandEntropie(klein.px, klein.breite, klein.hoehe), hintergrundEntropie: hintergrundEntropie(klein.px, klein.breite, klein.hoehe, boxen, vw, vh), layout: layoutMetriken(boxen, vw, vh), blick: blickZiele(blickverlauf(karte, 12), boxen, vw, vh, 5), stil: stilErkennen(gestaltung) };
   if (tok?.tokens.length) { const ab = tokenAbgleich(tok.tokens, tok.nutzung, { erraten: !tokens }); design.tokens = { anzahl: tok.tokens.length, arten: Object.fromEntries(Object.keys(TOKEN_ARTEN).map((a) => [a, tok.tokens.filter((x) => x.art === a).length])), treue: ab.treue, quelle: tokens ? "datei" : "seite" }; }
   if (gestaltung) delete gestaltung.boxen;
   const hoeheSeite = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => vh);

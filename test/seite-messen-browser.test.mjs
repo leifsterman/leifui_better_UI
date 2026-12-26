@@ -261,3 +261,46 @@ test("Fokus: durchsichtige Umrandung, eigene Elemente und weiches Scrollen; Verl
   assert.deepEqual(momente.fokus.ohneSichtbarenFokus.map((o) => o.name), ["Jetzt starten", "Mehr", "Klar", "Eigen", "Unten"]);
   assert.equal(momente.druck.knopf, "Jetzt starten");
 });
+
+test("gestaltungMessen erkennt Zeilenlänge, Karte-in-Karte, Bereichsgrößen, Nähe, Slop und Text auf Verlauf", { skip, timeout: 60000 }, async () => {
+  const k = await browser.newContext({ viewport: { width: 1280, height: 800 } }), p = await k.newPage();
+  const langerAbsatz = "Dies ist ein bewusst sehr langer Absatz mit vielen Wörtern, damit er über mehr als zwei Zeilen auf einem breiten Desktop-Bildschirm läuft und deutlich über achtzig Zeichen pro Zeile erreicht. ".repeat(2);
+  await p.setContent(html(`
+    <header style="position:fixed;top:0;left:0;right:0;height:160px;background:#fff;z-index:2">Kopf</header>
+    <aside style="position:fixed;top:0;left:0;width:400px;height:800px;background:#f4f4f4">Leiste</aside>
+    <main style="margin-left:410px;margin-top:170px">
+      <p style="width:760px;font-size:16px;line-height:1.4">${langerAbsatz}</p>
+      <div class="aussen" style="padding:20px;border:1px solid #999;background:#fff;border-radius:8px;margin-bottom:4px">
+        <div class="innen" style="padding:14px;min-height:60px;border:1px solid #bbb;background:#fafafa;border-radius:6px">Innen</div>
+      </div>
+      <div class="aussen2" style="padding:20px;border:1px solid #999;background:#fff;border-radius:8px;margin-bottom:4px">Zwei</div>
+      <div class="aussen3" style="padding:20px;border:1px solid #999;background:#fff;border-radius:8px">Drei</div>
+      <div style="width:600px;height:260px;background:linear-gradient(135deg,#7c3aed,#2563eb)">
+        <span>Roh auf Verlauf</span>
+      </div>
+      ${Array.from({ length: 5 }, (_, i) => `<span style="display:inline-block;padding:2px 10px;height:22px;border-radius:999px;background:#eee;transition:all 0.3s ease">Pill ${i}</span>`).join("")}
+      <span style="display:inline-block;transition:all 0.3s ease">T6</span>
+      <dialog open style="width:920px;height:120px;background:#fff;position:static">Dialog</dialog>
+    </main>
+  `));
+  const g = await p.evaluate(gestaltungMessen);
+  await k.close();
+  assert.ok(g.zeilenlaengen.length >= 1, JSON.stringify(g.zeilenlaengen));
+  assert.ok(g.kartenVerschachtelt.length >= 1, JSON.stringify(g.kartenVerschachtelt));
+  assert.ok(g.abstandNaehe.length >= 2, JSON.stringify(g.abstandNaehe));
+  assert.ok(g.bereiche.seitenleiste && g.bereiche.seitenleiste.anteil > 28, JSON.stringify(g.bereiche));
+  assert.ok(g.bereiche.kopfFest && g.bereiche.kopfFest.anteil > 16, JSON.stringify(g.bereiche));
+  assert.ok(g.bereiche.dialoge.some((d) => d.breite > 800), JSON.stringify(g.bereiche));
+  assert.ok(g.slopSignale.uebergangAll >= 6 && g.slopSignale.pillen >= 5 && g.slopSignale.dekoVerlauf >= 1, JSON.stringify(g.slopSignale));
+  assert.ok(g.hintergrund.textAufBild.some((t) => t.text.includes("Roh auf Verlauf")), JSON.stringify(g.hintergrund));
+
+  const sauber = await seite(`<main style="max-width:340px"><p>Kurzer, ruhiger Text auf sauberer Fläche ohne unnötige Kästen oder Effekte.</p><button style="padding:12px 20px;background:#222;color:#fff;border:0">Starten</button></main>`);
+  const gs = await sauber.p.evaluate(gestaltungMessen);
+  await sauber.schliessen();
+  assert.equal(gs.zeilenlaengen.length, 0);
+  assert.equal(gs.kartenVerschachtelt.length, 0);
+  assert.equal(gs.abstandNaehe.length, 0);
+  assert.equal(gs.slopSignale.uebergangAll, 0);
+  assert.equal(gs.slopSignale.dekoVerlauf, 0);
+  assert.equal(gs.hintergrund.textAufBild.length, 0);
+});

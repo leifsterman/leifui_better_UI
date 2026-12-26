@@ -48,10 +48,18 @@ und Ordnung, also das, was erfahrene Designer bei einer Durchsicht anstreichen:
 | Farben | bunte Farben nach Fläche, ähnliche (ΔE < 15) zusammengefasst, Grautöne ausgelassen | mehr als 5 |
 | Schrift | Schriftgrößen und Schriftarten | mehr als 7 Größen, mehr als 2 Arten |
 | Abstände | Ränder und Lücken | über 35 % außerhalb des 4-px-Rasters |
-| Weißraum | freie Fläche im ersten Bildschirm (Pixel) | unter 30 % |
+| Weißraum | freie Fläche im ersten Bildschirm (Pixel), geräteabhängig (`weissraumKorridor`) | unter 28 % Handy, 32 % Tablet, 35 % Desktop |
+| Zeilenlänge | mehrzeiliger Fließtext | über 80 Zeichen je Zeile (Soll 45–75) |
+| Bereichsgrößen | Seitenleiste, Dialoge, feste Kopfzeile | Seitenleiste > 28 % / 360 px, Dialog > 800 px, Kopf > 16 % (flach > 20 %) |
+| Karte in Karte | verschachtelte Karten mit Fläche/Rahmen/Schatten | ab 1 Verschachtelung |
+| Nähe (Proximity) | Außenabstand zwischen Geschwisterkarten vs. Innenabstand | Lücke `< 65 %` des Innenabstands (ab 2 Paaren) |
+| Hintergrund-Ruhe | Text direkt auf Bild/Verlauf; maskierte Hintergrund-Entropie | ab 1 Textstelle bzw. Entropie > 1,8 |
+| AI-Slop-Signale | `transition: all`, große lila/blaue Verläufe, Pill-Spam, Karte-in-Karte | `transition: all` > 5 oder ≥ 2 Signale kombiniert |
 | Zu eng | Bedienelemente mit weniger als 8 px Lücke | ab 3 Paaren |
 | Deko-Bewegung | endlos laufende Animationen | ab 2 |
 | Seiten gleich | Hauptknopf, Schrift und Akzentfarbe je Seite derselben App | Abweichung zwischen Seiten |
+
+Grundlagen und Messverfahren zu Anti-Slop, Bereichsgrößen, Weißraum und Hintergrund-Komplexität: [DESIGNWISSEN.md](DESIGNWISSEN.md).
 
 Uneinheitliche Knöpfe, Schattenrichtung und uneinheitliche Seiten zählen zu Regel 2, zu viele
 Farben zu Regel 3. Feinheiten wie Schriftstufen, Raster oder Schattenstärken sind Politur.

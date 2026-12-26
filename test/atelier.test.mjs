@@ -183,3 +183,12 @@ test("Server: Atelier nur mit Schlüssel, Entwurf abgeschottet", async () => {
     await s.atelier.beenden(); s.closeAllConnections(); await new Promise((ok) => s.close(ok)); await rm(wurzel, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test("Atelier-Prompts enthalten Bereichsgrößen, Weißraum, Hintergrund und Anti-Slop-Prüfung", async () => {
+  const { auftrag } = await import("../src/atelier-auftraege.mjs");
+  const p = { auftrag: "Aufgaben planen", stil: "", geraet: "handy", seiten: [{ id: "start", titel: "Heute", zweck: "" }], kriterien: r.STANDARD_KRITERIEN, knoten: [] };
+  const richt = auftrag.richtungen(p, r.kartenAusteilen(1, 1));
+  for (const wort of ["Fenster- und Bereichsgrößen", "45–75 Zeichen", "Weißraum", "Hintergrund-Komplexität", "transition: all"]) assert.match(richt.system, new RegExp(wort), wort);
+  const krit = auftrag.kritik(p, { seiten: ["start"] });
+  for (const wort of ["AI Slop", "45–75 Zeichen", "Weißraum", "Hintergrund-Unruhe"]) assert.match(krit.text, new RegExp(wort), wort);
+});

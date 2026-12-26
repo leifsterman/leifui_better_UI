@@ -91,3 +91,8 @@ test("Juror: Anbieter-Kette, Kern-Elemente und Geschmack aus Urteilen", () => {
   assert.match(prompt, /gefächerter Kartenstapel, Maskottchen/);
   assert.match(prompt, /Bekannte Nutzer-Vorlieben/);
 });
+
+test("Juror: System-Prompt kennt AI Slop, Bereichsgrößen, Weißraum und Hintergrund-Komplexität", () => {
+  const { system } = jurorAuftrag("klar", { kriterien: [] });
+  for (const wort of ["AI Slop", "Karte-in-Karte", "unruhige Hintergründe", "Weißraum", "45–75 Zeichen"]) assert.match(system, new RegExp(wort), wort);
+});

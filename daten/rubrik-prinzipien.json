@@ -2,10 +2,10 @@
   "version": 2,
   "quelle": "Öffentliche Designsystem-Prinzipien (Apple HIG, Material Design 3, Spotify Encore, GOV.UK Design System); gegen das Goldset zu prüfen (TRAINING-KONZEPT.md).",
   "kriterien": [
-    { "id": "klarheit", "quelle": "Apple HIG", "frage": "Ist die Oberfläche sofort klar und verständlich, ohne dass Zierde oder Rauschen vom eigentlichen Inhalt ablenken?", "gewicht": 1 },
+    { "id": "klarheit", "quelle": "Apple HIG", "frage": "Ist die Oberfläche sofort klar und verständlich, mit ruhigem entsättigtem Hintergrund ohne Muster-/Verlaufslärm und ausreichendem Weißraum, ohne dass Zierde oder Rauschen vom eigentlichen Inhalt ablenken?", "gewicht": 1 },
     { "id": "eine-sache", "quelle": "GOV.UK", "frage": "Folgt der Bildschirm einem klaren Zweck pro Ansicht („One thing per page“), statt mehrere konkurrierende Aufgaben zu mischen?", "gewicht": 1 },
     { "id": "hierarchie", "quelle": "Material 3", "frage": "Sticht genau eine primäre Aktion klar hervor, und stufen Typografie und Ebenen die Wichtigkeit eindeutig ab?", "gewicht": 1.2 },
-    { "id": "kohaesion", "quelle": "Spotify Encore", "frage": "Wirken Farben, Ecken, Schatten, Abstände und Komponenten wie aus einem Guss?", "gewicht": 1.2 },
+    { "id": "kohaesion", "quelle": "Spotify Encore", "frage": "Wirken Farben, Ecken, Schatten, Abstände, Bereichsproportionen und Komponenten wie aus einem Guss – ohne Karte-in-Karte-Stapelung oder austauschbaren AI Slop?", "gewicht": 1.2 },
     { "id": "lesbarkeit", "quelle": "GOV.UK / APCA", "frage": "Sind Texte, Kontraste und Begriffe auch am kleinen Handybildschirm mühelos erfassbar und frei von Jargon?", "gewicht": 1 },
     { "id": "bedienbarkeit", "quelle": "Material 3 / HIG", "frage": "Sind alle interaktiven Elemente groß genug (≥ 44 px / 48 dp), klar als bedienbar erkennbar und bequem mit dem Daumen erreichbar?", "gewicht": 1 },
     { "id": "orientierung", "quelle": "Apple HIG", "frage": "Liegen Navigation, Zurück, Suche und Anmeldung an gewohnten, erwartbaren Stellen?", "gewicht": 1 },

@@ -371,3 +371,30 @@ test("Gedrückt-Zustand: ohne Messung keine Behauptung, der Befund verspricht ni
   assert.ok(b && !/man weiß nicht/.test(b.text), b?.text);
   assert.ok(!e.befunde.some((x) => /groß genug, aber/.test(x.text)), e.befunde.map((x) => x.text).join(" | "));
 });
+
+test("hintergrundEntropie, weissraumKorridor und neue Design-Korrekturen", async () => {
+  const { hintergrundEntropie, weissraumKorridor } = await import("../src/testpersonen-design.mjs");
+  // Ruhiger weißer Grund mit einer bunten Vordergrund-Box → maskiert ≈ 0.
+  const ruhigMitBox = bild(100, 100, (x, y) => (x >= 20 && x < 60 && y >= 20 && y < 60 ? [220, 40, 40] : [245, 245, 245]));
+  assert.ok(hintergrundEntropie(ruhigMitBox, 100, 100, [{ x: 20, y: 20, w: 40, h: 40 }], 100, 100) < 0.2);
+  // Verrauschter Hintergrund trotz Vordergrund-Box → deutlich > 1,8.
+  let s = 17;
+  const rand = () => { s = (s * 16807) % 2147483647; return s % 256; };
+  const lautBg = bild(100, 100, () => { const v = rand(); return [v, v, v]; });
+  assert.ok(hintergrundEntropie(lautBg, 100, 100, [{ x: 20, y: 20, w: 20, h: 20 }], 100, 100) > 1.8);
+
+  assert.equal(weissraumKorridor(390).min, 0.28);
+  assert.equal(weissraumKorridor(768).min, 0.32);
+  assert.equal(weissraumKorridor(1280).min, 0.35);
+
+  const korr = Object.fromEntries(korrekturen({
+    knoepfe: [],
+    zeilenlaengen: [{ selektor: "p.lang", text: "Langer Text", zeichen: 95, breite: 790 }],
+    kartenVerschachtelt: [{ kind: ".innen", eltern: ".aussen" }],
+    abstandNaehe: [{ selektor: ".k1", innen: 24, aussen: 8 }, { selektor: ".k2", innen: 24, aussen: 8 }],
+    bereiche: { seitenleiste: { selektor: "aside", breite: 400, anteil: 31 }, dialoge: [{ selektor: "dialog", breite: 960, anteil: 75 }] },
+    hintergrund: { textAufBild: [{ selektor: "h1", text: "Titel", art: "bild" }] },
+    slopSignale: { uebergangAll: 8, uebergangAllBeispiele: [".a", ".b"] },
+  }).map((k) => [k.art, k]));
+  for (const a of ["zeilenlaenge", "karte-in-karte", "abstand-naehe", "seitenleiste-breit", "dialog-zu-breit", "text-auf-hintergrundbild", "uebergang-all"]) assert.ok(korr[a], a);
+});

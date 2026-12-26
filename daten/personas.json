@@ -66,7 +66,11 @@
     "sharma2003": "Sharma, G. (2003). Digital Color Imaging Handbook. CRC Press – ΔE*ab ≈ 2,3 als gerade wahrnehmbarer Unterschied.",
     "w3c-design-tokens": "W3C Design Tokens Community Group (2025). Design Tokens Format Module. https://www.designtokens.org/tr/drafts/format/",
     "axe-core": "Deque Systems (2026). axe-core 4.14, WCAG 2.2 A/AA-Regeln. https://github.com/dequelabs/axe-core",
-    "deque-abdeckung": "Deque Systems (2024). The Automated Accessibility Coverage Report – 57 % der Fehler automatisch gefunden. https://www.deque.com/automated-accessibility-coverage-report/"
+    "deque-abdeckung": "Deque Systems (2024). The Automated Accessibility Coverage Report – 57 % der Fehler automatisch gefunden. https://www.deque.com/automated-accessibility-coverage-report/",
+    "material3-layout": "Material Design 3 (2024): Window size classes & canonical layouts – Compact (< 600 dp), Medium (600–839 dp), Expanded (840–1199 dp), Large (1200–1599 dp), Extra-large (≥ 1600 dp). https://m3.material.io/foundations/layout/applying-layout/window-size-classes",
+    "apple-hig-materials": "Apple Human Interface Guidelines: Layout, Materials & Visual Hierarchy – Trennung von ruhiger Hintergrund-/Inhaltsschicht und funktionaler Ebene, Mindestziel 44 × 44 pt. https://developer.apple.com/design/human-interface-guidelines/",
+    "bringhurst2004": "Bringhurst, R. (2004): The Elements of Typographic Style / W3C WCAG 2.2 SC 1.4.8 – Lesbare Zeilenlänge 45–75 Zeichen (Optimum ~66 Zeichen, Obergrenze 80 Zeichen).",
+    "miniukovich2014": "Miniukovich, A., & De Angeli, A. (2014): Quantification of Interface Visual Complexity. AVI ’14 – Visuelle Komplexität, Kanten- und Hintergrunddichte auf Desktop und Mobilgeräten."
   },
   "personas": [
     {

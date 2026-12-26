@@ -54,7 +54,9 @@ die Messung automatisch als `testpersonen-browser-pruefung`.
 | Aufgaben | Persona überfliegt in gewohnter Blickreihenfolge und tippt, was am stärksten nach ihrem Ziel „riecht“ | Fu & Pirolli 2007 (SNIF-ACT); Rayner 1998 (Fixationsdauer) |
 | Hauptaktion | zusätzliche auffällige Reize verlangsamen die Suche nach dem Ziel | Theeuwes 1992 |
 | Aufmerksamkeit | Wärmebild und Blickverlauf aus Zentrum-Umfeld-Kontrasten mit Rückkehr-Hemmung | Itti, Koch & Niebur 1998 |
-| Unordnung | Subband-Entropie (vereinfacht, Haar-Wavelets) | Rosenholtz, Li & Nakano 2007 |
+| Unordnung | Subband-Entropie (vereinfacht, Haar-Wavelets), gesamt und maskiert für den Hintergrund | Rosenholtz, Li & Nakano 2007; Miniukovich & De Angeli 2014 |
+| Bereichsgrößen & Schichten | Window Size Classes, Seitenleisten-/Dialogbreiten, ruhige Hintergrundschicht, Mindestziel 44 pt | Material Design 3; Apple HIG |
+| Zeilenlänge | lesbare Breite 45–75 Zeichen (Warnung > 80 Zeichen) | Bringhurst 2004; WCAG 2.2 SC 1.4.8 |
 | Layout | Balance, Symmetrie, Fluchtlinien wie Aalto Interface Metrics | Ngo u. a. 2003; Miniukovich & De Angeli 2015; Oulasvirta u. a. 2018 |
 | KI-Designkritik | Kritik mit Stelle im Bild | Duan u. a. 2024 (UICrit) |
 | Sicherheit | nur Messbares gilt als sicher | angelehnt an Baymard UX-Ray |

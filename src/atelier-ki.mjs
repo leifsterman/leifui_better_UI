@@ -97,6 +97,63 @@ function seiteVermessen() {
   const klein = new Set();
   const geher = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (geher.nextNode()) { const t = geher.currentNode, e = t.parentElement; if (!t.data.trim() || !e || klein.has(e) || /^(?:SCRIPT|STYLE)$/.test(e.tagName) || e.closest("svg") || !sichtbar(e)) continue; const g = parseFloat(getComputedStyle(e).fontSize); if (g < 12) { klein.add(e); aus.push({ art: "schrift", bereich: bereich(e), text: `${bereich(e)}: „${t.data.trim().slice(0, 30)}“ hat nur ${Math.round(g * 10) / 10} px Schrift` }); } }
+  // Zu lange Textzeilen (> 80 geschätzte Zeichen in mehrzeiligen Textblöcken).
+  for (const e of document.querySelectorAll("p, li, dd, blockquote")) {
+    if (!sichtbar(e)) continue;
+    const t = (e.innerText || "").replace(/\s+/g, " ").trim();
+    if (t.length < 90) continue;
+    const s = getComputedStyle(e), fs = parseFloat(s.fontSize) || 16, r = e.getBoundingClientRect();
+    if (r.height <= fs * 1.8) continue;
+    const zeilen = Math.max(2, Math.round(r.height / (parseFloat(s.lineHeight) || fs * 1.4)));
+    const zeichen = Math.min(Math.round(r.width / (fs * 0.52)), Math.round(t.length / zeilen));
+    if (zeichen > 80) aus.push({ art: "zeilenlaenge", bereich: bereich(e), text: `${bereich(e)}: Zeilen rund ${zeichen} Zeichen breit (Soll 45–75)` });
+  }
+  // Verschachtelte Karten (Karte-in-Karte).
+  const karten = new Set([...document.querySelectorAll("body *")].filter((e) => {
+    if (e.matches("html,body,main,header,footer,nav,ul,ol,table,thead,tbody,tr,button,a,input,select,textarea") || !sichtbar(e)) return false;
+    const r = e.getBoundingClientRect();
+    if (r.width < 100 || r.height < 48 || r.width * r.height >= breite * innerHeight * 0.85) return false;
+    const s = getComputedStyle(e);
+    if (Math.min(parseFloat(s.paddingTop) || 0, parseFloat(s.paddingLeft) || 0) < 8) return false;
+    const bw = ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"].some((p) => parseFloat(s[p]) >= 1 && !/rgba\(.*,\s*0\)|transparent/.test(s[p.replace("Width", "Color")]));
+    const bg = s.backgroundColor && !/rgba\(.*,\s*0\)|transparent/.test(s.backgroundColor);
+    return bw || s.boxShadow !== "none" || (bg && parseFloat(s.borderTopLeftRadius) >= 4 && s.backgroundColor !== getComputedStyle(e.parentElement || document.body).backgroundColor);
+  }));
+  for (const e of karten) {
+    let p = e.parentElement;
+    while (p) { if (karten.has(p)) { aus.push({ art: "karte-in-karte", bereich: bereich(e), text: `${bereich(e)}: „${name(e)}“ liegt als Karte in einer Karte` }); break; } p = p.parentElement; }
+  }
+  // Zu breite Seitenleiste am Desktop (≥ 1024 px).
+  if (breite >= 1024) {
+    for (const e of document.querySelectorAll("aside, nav, [role=navigation], [role=complementary]")) {
+      if (!sichtbar(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (r.height >= innerHeight * 0.45 && r.width > 100 && r.width < breite * 0.9 && (r.left <= 16 || r.right >= breite - 16)) {
+        const anteil = Math.round((r.width / breite) * 100);
+        if (anteil > 28 || r.width > 360) aus.push({ art: "seitenleiste", bereich: bereich(e), text: `${bereich(e)}: Seitenleiste ist ${Math.round(r.width)} px (${anteil} %, Soll ≤ 28 % / 360 px)` });
+        break;
+      }
+    }
+  }
+  // Text direkt auf backgroundImage ohne deckende Fläche dazwischen.
+  const bildText = new Set();
+  for (const e of document.querySelectorAll("body *")) {
+    if (!sichtbar(e) || bildText.size >= 5 || /^(?:SCRIPT|STYLE|SVG)$/.test(e.tagName) || e.closest("svg")) continue;
+    const hatText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length >= 2);
+    if (!hatText) continue;
+    for (let p = e; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.backgroundImage && s.backgroundImage !== "none") {
+        const t = (e.innerText || "").trim().slice(0, 28);
+        bildText.add(t);
+        aus.push({ art: "hintergrund", bereich: bereich(e), text: `${bereich(e)}: „${t}“ liegt direkt auf Bild/Verlauf ohne deckende Fläche` });
+        break;
+      }
+      const m = s.backgroundColor?.match(/rgba?\([^,]+,[^,]+,[^,]+(?:,\s*([\d.]+))?\)/);
+      const a = m ? (m[1] === undefined ? 1 : Number(m[1])) : 0;
+      if (a >= 0.85) break;
+    }
+  }
   return aus;
 }
 

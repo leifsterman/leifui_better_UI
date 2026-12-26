@@ -27,7 +27,11 @@ Handwerk:
 - Echte, glaubwürdige Inhalte: Namen, Zeiten und Mengen, die zusammenpassen; Summen stimmen. Keine Platzhalter, kein Lorem ipsum.
 - Deutsch mit Anrede „du“. Knöpfe nennen, was passiert.
 - Nicht verwenden: Farbverläufe als Schmuck, Glaseffekte, Leuchten, violett-blaue Standardpaletten, Creme mit Terrakotta, Emojis, Symbole in farbigen Kreisen, Reihen gleicher Karten, Karten in Karten, kleine gesperrte Großbuchstaben über Titeln, farbige Balken links an Karten, erfundene Prozentzahlen.
-- Text mindestens 14 px, Lesetext 16 px, Kontrast mindestens 4,5:1. Alles Bedienbare mindestens 44×44 px mit 8 px Abstand. Nichts läuft seitlich über, auch nicht bei 360 px Breite.`;
+- Text mindestens 14 px, Lesetext 16 px, Kontrast mindestens 4,5:1. Alles Bedienbare mindestens 44×44 px mit 8 px Abstand. Nichts läuft seitlich über, auch nicht bei 360 px Breite.
+- Fenster- und Bereichsgrößen: Mobil (< 600 px) 1 Spalte, 16 px Rand, Navigation unten oder als Blatt; Tablet (600–1023 px) schmale Leiste 64–88 px, 24 px Rand; PC (≥ 1024 px) Seitenleiste 240–280 px (höchstens 28 % der Breite), Modals 400–640 px (höchstens 800 px), Fließtext auf 45–75 Zeichen (max-width: 65ch) und Hauptinhalt auf höchstens 720–840 px (Container 1200–1280 px) begrenzen.
+- Abstand & Nähe (Proximity): 4-/8-px-Raster; Innenabstand einer Karte oder Gruppe immer kleiner als der Außenabstand zur nächsten Gruppe.
+- Weißraum: Mobil 30–45 % freie Fläche (Fokus-Ansichten bis 55 %), am PC 35–55 %; Struktur über Weißraum und Tonstufen statt Rahmen.
+- Hintergrund-Komplexität: Hintergrund bleibt ruhige Schicht (kein reines #000/#fff, keine Musterunruhe hinter Text; über Bildern oder Verläufen immer deckende Fläche oder Abdunklung mit Kontrast ≥ 4,5:1; keine endlosen Deko-Animationen; kein transition: all).`;
 
 const TECHNIK = `Technik:
 - Nur HTML und CSS: kein Skript, kein <style>, kein <form>, keine fremden Adressen.
@@ -128,7 +132,7 @@ export const auftrag = {
     schema: SCHEMA.kritik, system: "Du bist ein strenger, unabhängiger Gestaltungskritiker. Du hast das Design nicht gemacht und kennst die Absicht nicht. Beurteile nur, was im Bild zu sehen ist. Antworte auf Deutsch, knapp und konkret, nur im JSON-Schema.",
     text: zusammen(`Auftrag der App: ${p.auftrag}`, `Bilder in dieser Reihenfolge: ${seiten.join(", ")}`, bereiche.length && `Bereiche: ${bereiche.join("; ")}`, messung.length && `Im Browser gemessen (Tatsachen):\n${aufzaehlen(messung)}`,
       `Gib je Kriterium eine Note von 1 (schlecht) bis 5 (hervorragend) mit einem Satz Grund. 3 ist ordentlicher Durchschnitt, 5 gibst du fast nie.\n${aufzaehlen(p.kriterien.map((x) => `${x.id}: ${x.frage}`))}`,
-      "staerke: ein Satz, was unbedingt bleiben soll. befunde: höchstens die 4 schwächsten Stellen, die wichtigste zuerst, je mit seite, bereich, problem und einem konkreten Vorschlag."),
+      "staerke: ein Satz, was unbedingt bleiben soll. befunde: höchstens die 4 schwächsten Stellen, die wichtigste zuerst, je mit seite, bereich, problem und einem konkreten Vorschlag. Prüfe auch AI Slop (austauschbare Vorlagen, violett-blaue Verläufe, Karte-in-Karte, Pill-Spam), Bereichsgrößen/Zeilenbreite (45–75 Zeichen), Weißraum-Verhältnis (30–45 % mobil, 35–55 % PC) und Hintergrund-Unruhe (kein Text roh auf Bild/Verlauf)."),
   }),
 
   ueberarbeiten: (p, k, quelle, { kritik, messung = [], kommentare = [], bilder = 0, abgelehnt = [] }) => ({

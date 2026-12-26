@@ -348,3 +348,36 @@ test("Ladezeit, Überlauf, Kontrast und fehlende Namen sind schwere Befunde", ()
   assert.ok(e.befunde.some((b) => b.art === "kontrast"));
   assert.ok(e.punkte < 60);
 });
+
+test("Anti-Slop, Bereichsgrößen, geräteabhängiger Weißraum und Hintergrund-Komplexität", () => {
+  const desktopM = { ...saubereMessung(), vw: 1280, vh: 800 };
+  const neueArten = ["zeilenlaenge", "seitenleiste-breit", "dialog-zu-breit", "kopf-zu-hoch", "karte-in-karte", "abstand-naehe", "text-auf-hintergrundbild", "hintergrund-komplex", "uebergang-all", "ai-slop-muster"];
+  const g = {
+    knoepfe: [], schatten: [], kanten: [], farben: [], schriftgroessen: [], schriftarten: [], abstaende: [], eng: 0, endlos: 0,
+    zeilenlaengen: [{ selektor: "p.lang", text: "Absatz", zeichen: 105, breite: 850 }],
+    bereiche: { seitenleiste: { selektor: "aside", breite: 400, anteil: 31 }, dialoge: [{ selektor: "dialog", breite: 920, anteil: 72 }], kopfFest: { selektor: "header", hoehe: 160, anteil: 20 } },
+    kartenVerschachtelt: [{ kind: ".in", eltern: ".out" }, { kind: ".in2", eltern: ".out2" }],
+    abstandNaehe: [{ selektor: ".a", innen: 24, aussen: 8 }, { selektor: ".b", innen: 24, aussen: 8 }],
+    hintergrund: { textAufBild: [{ selektor: "h1", text: "Titel", art: "verlauf" }] },
+    slopSignale: { uebergangAll: 7, uebergangAllBeispiele: [".a", ".b"], dekoVerlauf: 1, pillen: 6 },
+  };
+  const e = bewerten({ ...desktopM, gestaltung: g, weissraum: 0.32, design: { hintergrundEntropie: 2.3 } }, sara, desktop);
+  const gefunden = e.befunde.map((b) => b.art);
+  for (const a of [...neueArten, "wenig-weissraum"]) assert.ok(gefunden.includes(a), `fehlt: ${a} (${gefunden.join(", ")})`);
+  // 32 % Weißraum reicht am Handy (≥ 28 %), ist am Desktop (< 35 %) zu wenig.
+  const handyOk = bewerten({ ...saubereMessung(), gestaltung: { knoepfe: [] }, weissraum: 0.32 }, jonas, handy).befunde.map((b) => b.art);
+  assert.ok(!handyOk.includes("wenig-weissraum"));
+  // Jede neue Befundart hat Bereich, Ich-Sicht, Vorschlag und eine bekannte Quelle.
+  for (const a of neueArten) {
+    const b = e.befunde.find((x) => x.art === a);
+    assert.ok(b.sicht && b.vorschlag && b.sicherheit, a);
+    assert.ok(b.quelle === "annahme" || quellen[b.quelle], `${a}: ${b.quelle}`);
+    assert.ok(Object.values(BEREICHE).flat().includes(a), `BEREICHE: ${a}`);
+  }
+  const { prompt } = kiAuftrag({ url: "https://example.org", geraet: "desktop", bild: "x.png", ergebnis: e }, personaVollstaendig(sara));
+  assert.match(prompt, /AI Slop/);
+  assert.match(prompt, /45–75 Zeichen/);
+  assert.match(prompt, /Hintergrund-Komplexität/);
+  const md = berichtMd([{ url: "https://example.org", persona: "sara-30", geraet: "desktop", ergebnis: e, design: { hintergrundEntropie: 2.3 }, weissraum: 0.32 }], { personas: [sara] });
+  assert.match(md, /Hintergrund-Unruhe 2,3/);
+});

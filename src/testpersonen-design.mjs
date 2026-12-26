@@ -156,6 +156,41 @@ export function subbandEntropie(px, breite, hoehe) {
   return runden(baender.reduce((s, x) => s + x, 0) / baender.length);
 }
 
+/**
+ * Subband-Entropie nur für den Hintergrund: Vordergrund-Boxen werden mit der häufigsten Hintergrundfarbe
+ * übermalt, damit Inhaltstexte und Karten nicht als Hintergrund-Unruhe gezählt werden.
+ */
+export function hintergrundEntropie(px, breite, hoehe, boxen = [], vw = 0, vh = 0) {
+  const kopie = Uint8Array.from(px);
+  const zaehl = new Map();
+  for (let i = 0; i < kopie.length; i += 4) {
+    const k = ((kopie[i] >> 3) << 10) | ((kopie[i + 1] >> 3) << 5) | (kopie[i + 2] >> 3);
+    zaehl.set(k, (zaehl.get(k) || 0) + 1);
+  }
+  const top = [...zaehl].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+  const rRef = ((top >> 10) & 31) * 8 + 4, gRef = ((top >> 5) & 31) * 8 + 4, bRef = (top & 31) * 8 + 4;
+  if (vw > 0 && vh > 0 && boxen.length) {
+    const sx = breite / vw, sy = hoehe / vh;
+    for (const b of boxen) {
+      if (!(b.w > 4 && b.h > 4 && b.w * b.h < vw * vh * 0.6)) continue;
+      const x0 = Math.max(0, Math.floor(b.x * sx) - 1), x1 = Math.min(breite, Math.ceil((b.x + b.w) * sx) + 1);
+      const y0 = Math.max(0, Math.floor(b.y * sy) - 1), y1 = Math.min(hoehe, Math.ceil((b.y + b.h) * sy) + 1);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const i = (y * breite + x) * 4;
+        kopie[i] = rRef; kopie[i + 1] = gRef; kopie[i + 2] = bRef;
+      }
+    }
+  }
+  return subbandEntropie(kopie, breite, hoehe);
+}
+
+/** Geräteabhängiger Weißraum-Korridor (Chaparro 2004, Reinecke 2013/2014, Miniukovich 2014/2015). */
+export function weissraumKorridor(vw = 390) {
+  if (vw < 600) return { min: 0.28, idealMin: 0.3, idealMax: 0.45, geraet: "Handy" };
+  if (vw < 1024) return { min: 0.32, idealMin: 0.35, idealMax: 0.5, geraet: "Tablet" };
+  return { min: 0.35, idealMin: 0.35, idealMax: 0.55, geraet: "Desktop" };
+}
+
 // ── Layout ───────────────────────────────────────────────────────────────
 /**
  * Layoutmaße des ersten Bildschirms aus den Element-Boxen:
@@ -255,6 +290,18 @@ export function korrekturen(g, { grenzen = { knopfStile: 4, bunteFarben: 5, schr
   }
   // Zu eng: Paare mit weniger als 8 px Lücke.
   if ((g.engPaare || []).length >= 3) aus.push({ art: "zu-eng", titel: "Mindestens 8 px zwischen Bedienelementen", aenderungen: g.engPaare.slice(0, 8).map((p) => ({ wo: `„${p.a}“ / „${p.b}“`, von: `${p.luecke} px Lücke`, nach: "≥ 8 px", box: p.box })) });
+  // Zeilenlänge, Karte-in-Karte, Nähe (Proximity), Bereichsgrößen, Hintergrund und transition: all.
+  const lang = (g.zeilenlaengen || []).filter((z) => z.zeichen > 80);
+  if (lang.length) aus.push({ art: "zeilenlaenge", titel: "Fließtext auf 45–75 Zeichen Breite begrenzen", aenderungen: lang.slice(0, 6).map((z) => ({ wo: z.selektor || z.text, von: `${z.zeichen} Zeichen (${z.breite} px)`, nach: "max-width: 65ch", box: z.box })) });
+  if ((g.kartenVerschachtelt || []).length) aus.push({ art: "karte-in-karte", titel: "Innere Karte über Weißraum oder Tonstufe statt Rahmen trennen", aenderungen: g.kartenVerschachtelt.slice(0, 6).map((k) => ({ wo: `${k.kind} in ${k.eltern}`, von: "Karte in Karte", nach: "Rahmen/Schatten innen entfernen", box: k.box })) });
+  if ((g.abstandNaehe || []).length >= 2) aus.push({ art: "abstand-naehe", titel: "Außenabstand zwischen Gruppen größer als Innenabstand setzen", aenderungen: g.abstandNaehe.slice(0, 6).map((a) => ({ wo: a.selektor, von: `außen ${a.aussen} px < innen ${a.innen} px`, nach: `gap ≥ ${Math.ceil(a.innen)} px`, box: a.box })) });
+  const sl = g.bereiche?.seitenleiste;
+  if (sl && (sl.anteil > 28 || sl.breite > 360)) aus.push({ art: "seitenleiste-breit", titel: "Seitenleiste auf 240–280 px (≤ 28 %) begrenzen", aenderungen: [{ wo: sl.selektor, von: `${sl.breite} px (${sl.anteil} %)`, nach: "240–280 px", box: sl.box }] });
+  const breiteDialoge = (g.bereiche?.dialoge || []).filter((d) => d.breite > 800);
+  if (breiteDialoge.length) aus.push({ art: "dialog-zu-breit", titel: "Dialogbreite am Desktop auf 400–640 px (max. 800 px) begrenzen", aenderungen: breiteDialoge.slice(0, 4).map((d) => ({ wo: d.selektor, von: `${d.breite} px (${d.anteil} %)`, nach: "max-width: 640px", box: d.box })) });
+  const tab = g.hintergrund?.textAufBild || [];
+  if (tab.length) aus.push({ art: "text-auf-hintergrundbild", titel: "Text über Bildern/Verläufen mit deckender Fläche oder Abdunklung (≥ 4,5:1) schützen", aenderungen: tab.slice(0, 6).map((t) => ({ wo: `${t.selektor} („${t.text}“)`, von: `direkt auf ${t.art}`, nach: "deckende Fläche oder Scrim", box: t.box })) });
+  if ((g.slopSignale?.uebergangAll || 0) > 5) aus.push({ art: "uebergang-all", titel: "transition: all durch gezielte Eigenschaften (transform, opacity) ersetzen", aenderungen: (g.slopSignale.uebergangAllBeispiele?.length ? g.slopSignale.uebergangAllBeispiele : ["mehrere Elemente"]).slice(0, 5).map((s) => ({ wo: s, von: "transition: all", nach: "transition-property: transform, opacity" })) });
   return aus;
 }
 
@@ -370,8 +417,8 @@ function schattenZahlen(text) {
  * - Hinweis: Modell oder Geschmack, nur als Anlass zum Hinsehen.
  */
 export const SICHERHEIT_ARTEN = {
-  sicher: ["token-farbe", "token-radius", "token-schrift", "token-schatten", "kontrast", "ueberlauf", "ohne-namen", "zielgroesse", "schrift", "ladezeit", "keine-handyansicht", "ueberdeckung", "zu-eng", "schatten-richtung", "schriftarten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "nur-symbol", "feld-tastatur", "feld-autofill", "eingabe-verloren", "fehler-ungesehen"],
-  hinweis: ["apca-kontrast", "farblos", "zu-bunt", "leer", "unruhe", "unausgewogen", "unordnung", "deko-animation", "geduld", "aufgabe-langsam", "hauptaktion-untergeht"],
+  sicher: ["token-farbe", "token-radius", "token-schrift", "token-schatten", "kontrast", "ueberlauf", "ohne-namen", "zielgroesse", "schrift", "ladezeit", "keine-handyansicht", "ueberdeckung", "zu-eng", "schatten-richtung", "schriftarten", "knoepfe-uneinheitlich", "seiten-uneinheitlich", "nur-symbol", "feld-tastatur", "feld-autofill", "eingabe-verloren", "fehler-ungesehen", "zeilenlaenge", "text-auf-hintergrundbild", "uebergang-all", "kopf-zu-hoch"],
+  hinweis: ["apca-kontrast", "farblos", "zu-bunt", "leer", "unruhe", "unausgewogen", "unordnung", "deko-animation", "geduld", "aufgabe-langsam", "hauptaktion-untergeht", "hintergrund-komplex", "ai-slop-muster"],
 };
 export const SICHERHEIT_ZEICHEN = { sicher: "●", wahrscheinlich: "◐", hinweis: "○" };
 export const sicherheitVonArt = (art) => (SICHERHEIT_ARTEN.sicher.includes(art) || String(art).startsWith("barriere-") ? "sicher" : SICHERHEIT_ARTEN.hinweis.includes(art) ? "hinweis" : "wahrscheinlich");
