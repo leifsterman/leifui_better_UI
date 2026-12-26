@@ -47,6 +47,9 @@ const SEITEN = {
   formular_extern: `<form><label>E-Mail <input type="email" oninput="new Image().src='${FREMD}/track?v='+encodeURIComponent(this.value)"></label><button>Senden</button></form>`,
   // fetchLater und SharedWorker gehen am Netzwächter vorbei.
   versteckt: `<input placeholder="Titel"><button type="button" onclick="try{fetchLater('${FREMD}/spaet',{method:'POST',body:'x',activateAfter:0});fetchLater('/api/spaet',{method:'POST',body:'x',activateAfter:0})}catch{}try{new SharedWorker('/sh.js')}catch{}">Speichern</button>`,
+  // Worker haben eigene WebSockets, die der Wächter nicht sieht: beim Laden gestartet oder erst durch den Klick.
+  worker_laden: `<input id="n" placeholder="Titel"><button type="button" onclick="wk.postMessage(n.value)">Speichern</button><script>const wk=new Worker(URL.createObjectURL(new Blob(["onmessage=(e)=>new WebSocket('${FREMD.replace("http", "ws")}/wk1?'+e.data)"])))</script>`,
+  worker_klick: `<input id="n" placeholder="Titel"><button type="button" onclick="new Worker(URL.createObjectURL(new Blob(['new WebSocket(\\'${FREMD.replace("http", "ws")}/wk2\\')'])))">Speichern</button>`,
   // Zahlungsarten, Abo- und Tarifwahl als Auswahlliste, Radio oder Karte.
   wahl: `<form onsubmit="event.preventDefault()"><label>Zahlungsart <select onchange="window.__st=(window.__st||'')+'select '"><option>Bitte wählen</option><option>Kreditkarte</option><option>PayPal</option></select></label><fieldset><legend>Zahlen mit</legend><label><input type="radio" name="a" onchange="window.__st=(window.__st||'')+'paypal '"> PayPal</label></fieldset><fieldset><legend>Mitgliedschaft</legend><label><input type="radio" name="m" onchange="window.__st=(window.__st||'')+'monat '"> Monatlich (9,99 €/Monat)</label></fieldset><fieldset><legend>Tarif</legend><div style="cursor:pointer" onclick="window.__st=(window.__st||'')+'karte '">Premium 9,99 € / Monat</div></fieldset><label>Rechnungsweg <select name="zahlungsart" onchange="window.__st=(window.__st||'')+'rechnung '"><option>Bitte wählen</option><option>Rechnung</option></select></label><label>Abrechnung <select onchange="window.__st=(window.__st||'')+'jaehrlich '"><option>Bitte wählen</option><option>Jährlich 99 €</option></select></label><label><input type="checkbox" required onchange="window.__st=(window.__st||'')+'kosten '"> Ich akzeptiere die AGB und die kostenpflichtige Bestellung</label><label>Name <input></label><button>Speichern</button></form>`,
   aufladen: `<form onsubmit="event.preventDefault();window.__st=(window.__st||'')+'aufgeladen '"><label>Betrag <input type="number"></label><button>Aufladen</button></form>`,
@@ -188,3 +191,10 @@ for (const [seite, was] of [
   ["euro", "Beträge in Worten oder mit Währungskürzel werden nicht angetippt"],
   ["euro_zeile", "Eine Zeile mit Preis wird nicht angetippt"],
 ]) test(was, T, async () => { assert.deepEqual((await proben(seite)).wirkungen, []); });
+
+test("Auch WebSockets in Workern erreichen keinen fremden Server", T, async () => {
+  const a = await proben("worker_laden");
+  assert.deepEqual(a.fremde, []);
+  assert.match(a.r.nichtMoeglich.map((x) => x.grund).join(" ") + (a.r.grund || ""), /Worker/);
+  assert.deepEqual((await proben("worker_klick")).fremde, []);
+});

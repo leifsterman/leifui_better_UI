@@ -236,7 +236,8 @@ export function proxyAntwortKopf(kopf, ziel, cookie = "") {
  */
 export function appAdressenRelativ(html, ziel) {
   const port = ziel.port || "80";
-  const adresse = new RegExp(`((?:\\s(?:href|src|action|formaction|poster|data|hx-(?:get|post|put|patch|delete))\\s*=|url\\(|;\\s*url=)\\s*["']?)http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0)(?::${port})${port === "80" ? "?" : ""}(?![/\\\\]{2})(?=([/?#"'\\s>)]))`, "gi");
+  // Browser überlesen Tab und Umbruch in Adressen und lösen &#47; auf: „/&#47;x“ wäre wie „//x“ eine fremde Seite.
+  const adresse = new RegExp(`((?:\\s(?:href|src|action|formaction|poster|data|hx-(?:get|post|put|patch|delete))\\s*=|url\\(|;\\s*url=)\\s*["']?)http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0)(?::${port})${port === "80" ? "?" : ""}(?![/\\\\][/\\\\&\\t\\r\\n]|[\\t\\r\\n])(?=([/?#"'\\s>)]))`, "gi");
   const ersetzen = (_, vor, danach) => (danach === "/" ? vor : `${vor}/`);
   return String(html).split(/(<script\b[^>]*>[\s\S]*?<\/script>)/i)
     .map((teil) => (/^<script\b/i.test(teil) ? teil.replace(/^<script\b[^>]*>/i, (tag) => tag.replace(adresse, ersetzen)) : teil.replace(adresse, ersetzen)))

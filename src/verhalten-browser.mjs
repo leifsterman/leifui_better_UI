@@ -3,6 +3,7 @@
 //                                  Schalter, Auswahlgruppen ohne Namen, gemischte Anrede.
 //  verhaltenProben(oeffnen, url)  bedient die Seite: nur lokal, hinter dem Netzwächter, jede Probe in einem frischen Kontext.
 import { netzWaechter, probierbar } from "./formular-browser.mjs";
+import { ohneToken } from "./projekt-regeln.mjs";
 
 const MAIL_OK = "probe@beispiel.test";
 const MAIL_FALSCH = "kein-mail-adresse";
@@ -11,7 +12,7 @@ const VERGANGEN = "2019-03-04";
 const ENDE_FELD = /abreise|check-?out|rückfahrt|rückflug|rückgabe|\breturn|departure|\bbis\b|\bende?(datum|date)?\b|\bend[ _-]?date|\buntil\b/i;
 const tagDanach = (d) => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
 const P = () => `Probe-${Math.random().toString(36).slice(2, 8)}`;
-const fehlerText = (e) => String(e?.message || e).split("\n")[0].slice(0, 160);
+const fehlerText = (e) => ohneToken(String(e?.message || e).split("\n")[0]).slice(0, 160);
 
 /**
  * Läuft im Browser als eine Funktion. Wird als Text eingespielt (page.evaluate mit Text umgeht Seiten-CSP),
@@ -520,7 +521,7 @@ async function sitzung(oeffnen, zaehler) {
     window.addEventListener("click", (e) => { if (download(e.target?.closest?.("a"))) { e.preventDefault(); window.__leifui_abfang = (window.__leifui_abfang || 0) + 1; } }, true);
   }).catch(() => {});
   await page.evaluate(HELFER).catch(() => {});
-  s.waechter.scharf();
+  if (await s.waechter.scharf()) await ab("Die Seite nutzt einen Worker; sie wird nicht bedient");
   const schliessen = async () => { zaehler.blockiert += gehalten; await (s.schliessen ? s.schliessen() : ctx.close()).catch(() => {}); };
   return { page, dialoge, ablenkungen: () => ablenkungen, anfragen: () => anfragen, schreib: () => alle.filter((x) => x.eigen).map((x) => x.schluessel), gesendet: () => [...alle], schliessen };
 }

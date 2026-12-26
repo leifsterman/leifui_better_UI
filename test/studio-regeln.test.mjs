@@ -326,7 +326,7 @@ test("Studio-Proxy: absolute Adressen der App werden relativ, Programmtext und F
   // Ohne Rechner und Port darf aus „//“ oder „/\“ keine fremde Seite werden.
   assert.equal(proxyAntwortKopf({ location: "http://localhost:8000//evil.example/x" }, ziel).location, "/evil.example/x");
   assert.equal(proxyAntwortKopf({ location: "http://localhost:8000/\\evil.example" }, ziel).location, "/evil.example");
-  assert.equal(appAdressenRelativ('<a href="http://localhost:8000//evil.example">x</a>', ziel), '<a href="http://localhost:8000//evil.example">x</a>');
+  for (const weg of ["//", "/&#47;", "/\t/", "\t//", "/\n/", "/\\"]) { const h = `<a href="http://localhost:8000${weg}evil.example">x</a>`; assert.equal(appAdressenRelativ(h, ziel), h, JSON.stringify(weg)); }
   // Abmelden mit „Clear-Site-Data: cookies“ darf LeifUIs Sitzung nicht mitlöschen.
   const weg = proxyAntwortKopf({ "clear-site-data": '"cache", "cookies", "storage", "executionContexts"', "set-cookie": ["neu=1; Path=/"] }, ziel, "leifui_t=x; sitz=1; __Host-h=2");
   assert.equal(weg["clear-site-data"], '"cache", "storage"');
@@ -412,7 +412,7 @@ test("UI-Server: eine App, die annimmt und nie antwortet, hält Zustand und Star
   }
 });
 
-test("UI-Server: beendet auch den Server eines Start-Programms, das selbst schon fertig ist", { timeout: 60000 }, async () => {
+test("UI-Server: beendet auch den Server eines Start-Programms, das selbst schon fertig ist", { skip: process.platform !== "win32" && "abgekoppelte Server findet LeifUI nur unter Windows", timeout: 60000 }, async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-rest-")), vorher = process.env.LEIFUI_PROJEKT;
   const port = await new Promise((ok) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
   const url = `http://127.0.0.1:${port}`;

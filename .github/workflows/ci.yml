@@ -14,8 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        teil: [1, 2, 3] # Browsertests dauern: auf drei Rechner verteilt
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,8 +32,10 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run all tests (browser tests must not be skipped)
-        run: npm test
+        run: node --test --test-reporter=spec --test-shard=${{ matrix.teil }}/3 test/*.test.mjs
+        shell: bash
         env:
           LEIFUI_BROWSERTESTS: pflicht
       - name: Run synthetic defect sensitivity gate (17 defects)
+        if: matrix.teil == 1
         run: npm run synthese

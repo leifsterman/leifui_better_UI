@@ -131,6 +131,9 @@ test("Projekt: Zugangs-Token in der Server-Adresse bleiben erhalten und werden i
   assert.deepEqual(adressenAusAusgabe("Jupyter: http://localhost:8888/tree?token=ff00."), ["http://localhost:8888/tree?token=ff00"]);
   assert.equal(ohneToken("http://127.0.0.1:4177/?t=abc123&x=1"), "http://127.0.0.1:4177/?t=…&x=1");
   assert.equal(ohneToken("http://a/?sort=t"), "http://a/?sort=t");
+  assert.equal(ohneToken("http://a/#id_token=abc&x=1"), "http://a/#id_token=…&x=1");
+  assert.equal(ohneToken("http://a/?X-Amz-Signature=ab&client_secret=cd&author=eva"), "http://a/?X-Amz-Signature=…&client_secret=…&author=eva");
+  assert.equal(ohneToken("http://ghp_abc@a/x http://u:p@a/"), "http://…@a/x http://…@a/");
   // Nichts nach dem Port darf aus der eigenen Adresse eine fremde machen.
   for (const rest of ["@fremd.example/?t=x", "\\@fremd.example/?t=x", ".fremd.example/?t=x"]) assert.deepEqual(adressenAusAusgabe(`http://localhost:8080${rest}`), ["http://localhost:8080"], rest);
 });

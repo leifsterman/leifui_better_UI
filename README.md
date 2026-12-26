@@ -176,7 +176,7 @@ time), except that writes and WebSocket connections to other hosts, including `.
 already held back while it loads. While a probe runs, only what the page had loaded and its own program
 files go through (real files, no `/api/` paths, at most a version stamp in the address); everything else, `GET` calls
 included, is held back like a slow server and never reaches it. Full page loads are answered with "no content",
-redirects to other hosts are not followed, new WebSocket connections are only simulated, and scripts are switched off
+redirects to other hosts are not followed, new WebSocket connections are only simulated, pages that run web workers are not operated, and scripts are switched off
 before a probe's browser context closes.
 
 Payment, order, sign-out, subscription, cancellation, money transfer and publish buttons and anything with a price are

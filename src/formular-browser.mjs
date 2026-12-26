@@ -81,13 +81,29 @@ export function formulareMessen() {
 
 /** Hält ab scharf() alles zurück, was außerhalb des Browsers etwas ändern könnte. Vor dem Laden der Seite anlegen. */
 export async function netzWaechter(kontext) {
-  const w = { an: false, blockiert: 0, gescheitert: 0, schluss: false, scharf() { w.an = true; } };
+  const w = { an: false, blockiert: 0, gescheitert: 0, schluss: false,
+    /** → Zahl der Worker, die schon laufen: ihre WebSockets sieht der Wächter nicht, solche Seiten nicht bedienen. */
+    async scharf() {
+      w.an = true;
+      const n = await Promise.all(kontext.pages().flatMap((p) => [p.workers().length, ...p.frames().map((f) => f.evaluate(() => { window.__leifui_scharf = true; return window.__leifui_arbeiter || 0; }).catch(() => 0))]));
+      return n.reduce((a, b) => a + b, 0);
+    } };
   // Eine angehaltene Seitennavigation wird mit 204 beantwortet: die Seite bleibt, wie sie ist, und nichts wartet ewig.
   const halt = (r) => { w.blockiert++; return r.request().isNavigationRequest() ? r.fulfill({ status: 204 }) : r.abort(); };
   const weiter = (a) => a.status() >= 300 && a.status() < 400 && a.headers().location;
   const gesehen = new Set(); // beim Laden geholt
   // fetchLater, SharedWorker und WebTransport senden am Wächter vorbei: in Prüf-Kontexten gibt es sie nicht.
   await kontext.addInitScript(() => { try { delete window.fetchLater; delete window.SharedWorker; delete window.WebTransport; } catch { /* egal */ } });
+  // Ein erst während der Probe gestarteter Worker bleibt stumm; die Probe zählt dann nicht.
+  await kontext.exposeBinding("__leifui_worker", () => { w.gescheitert++; });
+  await kontext.addInitScript(() => {
+    const scharf = () => { try { return window.__leifui_scharf || top.__leifui_scharf; } catch { return true; } };
+    if (window.Worker) window.Worker = new Proxy(window.Worker, { construct(Ziel, a, neu) {
+      if (!scharf()) { window.__leifui_arbeiter = (window.__leifui_arbeiter || 0) + 1; return Reflect.construct(Ziel, a, neu); }
+      window.__leifui_worker?.();
+      return Object.assign(new EventTarget(), { postMessage() {}, terminate() {} });
+    } });
+  });
   // Node löst *.localhost nicht auf (der Browser schon): dann über localhost holen und den Host-Kopf behalten.
   const holen = async (r, url) => {
     const ziel = new URL(url);
@@ -184,7 +200,7 @@ export async function formularVerhalten(oeffnen, url, { hoechstens = 3, warteMs 
       const knopf = form.locator("button:not([type=button]):not([type=reset]):visible,input[type=submit]:visible").first();
       const knopfText = await knopf.count() ? (await knopf.evaluate((e) => e.innerText || e.value || e.getAttribute("aria-label") || "")).trim() : "";
       if (!felder.length || GEFAHR.test(knopfText)) continue;
-      waechter.scharf();
+      if (await waechter.scharf()) return { ...aus, grund: "Seite nutzt einen Worker" };
       const b = await form.boundingBox();
       const v = { selektor: await form.evaluate((e, n) => (e.id ? `#${CSS.escape(e.id)}` : `form (${n}.)`), i + 1), name: knopfText || `Formular ${i + 1}`, box: b && { x: b.x, y: b.y, w: b.width, h: b.height } };
       const lesen = () => form.evaluate(fehlerLesen).catch(() => null);

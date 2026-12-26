@@ -95,6 +95,14 @@ async function neueLauscher(port, seit = Infinity) {
   return { da, neu, eigene, aufseher: [...aufseher] };
 }
 
+/** Linux und macOS: lief alles, was auf dem Port wartet, schon vor dem Start? Ohne lsof oder ps unbekannt: dann melden. */
+function nurAeltere(port, seit) {
+  const lies = (p, a) => spawnSync(p, a, { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).stdout || "";
+  const pids = lies("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"]).split(/\s+/).filter(Boolean);
+  // ps rundet auf ganze Sekunden ab; „seit“ liegt schon 2 s vor dem Start.
+  return pids.length > 0 && pids.every((p) => Date.parse(lies("ps", ["-o", "lstart=", "-p", p]).trim()) < seit);
+}
+
 const laeuftNoch = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 
 /**
@@ -104,7 +112,7 @@ const laeuftNoch = (pid) => { try { process.kill(pid, 0); return true; } catch (
 async function portsFreimachen(kind) {
   const uebrig = [];
   for (const port of kind.ziele || []) {
-    if (!WIN) { if (await portBelegt(port)) { await warten(1500); if (await portBelegt(port)) uebrig.push(port); } continue; }
+    if (!WIN) { if (await portBelegt(port)) { await warten(1500); if (await portBelegt(port) && !nurAeltere(port, kind.seit)) uebrig.push(port); } continue; }
     const { da, neu, eigene, aufseher } = await neueLauscher(port, kind.seit);
     if (!neu.length) continue; // lief schon vor dem Start
     for (const pid of eigene) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });

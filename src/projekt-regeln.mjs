@@ -192,8 +192,8 @@ export function adressenAusAusgabe(text) {
 export const mitToken = (url) => /[?&](t|token|access_token|key)=[^&#]/i.test(url);
 /** Für Berichte und Meldungen: Zugangs-Schlüssel und Passwörter in Adressen unkenntlich. */
 export const ohneToken = (url) => String(url)
-  .replace(/([?&](?:t|token|access_token|key|api_key|apikey|secret|password|signature|sig)=)[^&#\s]+/gi, "$1…")
-  .replace(/(\/\/)[^/\s?#@]+:[^/\s?#@]+@/g, "$1…@");
+  .replace(/([?&#](?:t|key|sig|[^=&#\s]*(?:token|secret|passw|signature|api[-_]?key|auth(?!or)|jwt)[^=&#\s]*)=)[^&#\s]+/gi, "$1…")
+  .replace(/(\/\/)[^/\s?#@]+@/g, "$1…@");
 
 const WEG_NAME = { web: "Browser", android: "Android-Gerät", windows: "Windows-Fenster" };
 export function projektText({ sprachen, teile, hinweise }, { eigenerStart = false } = {}) {

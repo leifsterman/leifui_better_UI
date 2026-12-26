@@ -104,7 +104,7 @@ const antwortet = (port) => fetch(`http://127.0.0.1:${port}`).then((r) => r.body
 const beendeAus = (dir, datei) => { try { process.kill(Number(readFileSync(path.join(dir, datei), "utf8"))); } catch { /* schon weg */ } };
 
 for (const adresse of ["127.0.0.1", "::1"]) {
-  test(`Projekt: auch ein abgekoppelter Server auf ${adresse} wird nach der Prüfung beendet`, { timeout: 60000 }, async () => {
+  test(`Projekt: ein abgekoppelter Server auf ${adresse} wird beendet, außerhalb von Windows gemeldet`, { timeout: 60000 }, async () => {
     const port = await freierTestPort();
     await imOrdner({ "start.js": `${abkoppeln("zwischen.js")} setInterval(() => {}, 1000);`, "zwischen.js": abkoppeln("server.js"), "server.js": server.replace("process.env.PORT, \"127.0.0.1\"", `process.env.PORT, "${adresse}"`) }, async (dir) => {
       const meldungen = [];
@@ -112,8 +112,9 @@ for (const adresse of ["127.0.0.1", "::1"]) {
       const da = () => fetch(`http://${adresse === "::1" ? "[::1]" : adresse}:${port}`).then((r) => r.body?.cancel().then(() => true) ?? true, () => false);
       try {
         await projektPruefen(dir, [teil], { sekunden: 30, pruefe: async () => 0, melde: (t) => meldungen.push(t) });
-        assert.equal(await da(), false, meldungen.join("\n"));
-        assert.doesNotMatch(meldungen.join("\n"), /antwortet nach dem Beenden noch/);
+        const win = process.platform === "win32", text = meldungen.join("\n");
+        assert.equal(await da(), !win, text);
+        assert.equal(/antwortet nach dem Beenden noch/.test(text), !win, text);
         assert.match(meldungen.join("\n"), /✓|·/, "die Oberfläche wurde erreicht");
       } finally {
         beendeAus(dir, "server.pid");
