@@ -120,6 +120,7 @@ Geprüft am 12.12.2026 (Lizenz laut GitHub-Seite):
 | [microsoft/TinyTroupe](https://github.com/microsoft/tinytroupe) | MIT | Idee: ausführliche Persona, Vergleich mit empirischen Daten (→ Kalibrierung) |
 | [Ericwong5021/persona-ux-test](https://github.com/Ericwong5021/persona-ux-test) | MIT | Idee: Blindtest ohne Quellcodekenntnis (→ KI-Stufe sieht nur Seite und Befunde) |
 | [aalto-ui/aim](https://github.com/aalto-ui/aim) | MIT | geprüft; Reineckes Regression ist dort nicht enthalten |
+| [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (geprüft 26.12.2026) | Apache-2.0 | nichts kopiert: `leifui basis` startet das Original über npm und nennt Urheber, Lizenz und Quelle |
 
 **Es wurde kein Code kopiert.** Übernommen sind nur Ideen, Formeln und Zahlen aus
 veröffentlichten Arbeiten; sie sind nicht urheberrechtlich geschützt und werden zitiert.

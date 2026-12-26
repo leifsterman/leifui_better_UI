@@ -9,6 +9,7 @@ import { SRC, skriptArgumente } from "./orte.mjs";
 export const BEFEHLE = {
   konzept: ["konzept.mjs", "Programmkonzept auf Design, Benutzer, Charakter, Konsequenz prüfen und in Runden verbessern (<datei.md> [--autonom])"],
   soll: ["soll.mjs", "Gebaute Oberfläche gegen die Sollwerte eines Konzepts messen (<konzept.md> --url <adresse> | --sitzung)"],
+  basis: ["basis.mjs", "Erst Impeccable (Paul Bakaus, Apache-2.0, lädt das Original von npm), darüber LeifUI, ein Bericht ([dateien|ordner] --url …)"],
   pruefen: ["testpersonen-browser-pruefung.mjs", "Seiten wie Testpersonen prüfen (--url …, --ordner …, --persona …, --geraet …)"],
   projekt: ["projekt.mjs", "Sprachen und Teile eines Projekts erkennen, starten und prüfen, auch gemischt ([ordner] [--pruefen] [--start \"…\"])"],
   android: ["android-pruefung.mjs", "native Android-App per adb prüfen (--paket …; ohne Gerät: --dump datei.xml)"],
@@ -49,6 +50,9 @@ export const BEFEHLE = {
 // Kurze Optionen je Befehl. Befehle mit eigener Hilfe (parseArgs „hilfe“, Atelier) erklären sich selbst.
 const SELBST_HILFE = new Set(["atelier", "abgleich", "entdecken", "schwarm", "verbesserung", "vergleich"]);
 const OPTIONEN = {
+  basis: `[dateien|ordner …] [--url <a,b>] [--nur-basis] [--json] [--ausgabe <ordner>]
+  Weitere Schalter (--persona, --geraet, --aufgabe …) gehen an „pruefen“.
+  Ohne Angabe gilt leifui.json „lokal“. Impeccable selbst einrichten: npx impeccable install`,
   pruefen: `--url <a,b> | --ordner <dir> | --android <paket>   was geprüft wird (sonst leifui.json „lokal“)
   --persona <id,…|alle> · --alter 12,70 · --geraet handy|desktop   wer und womit
   --aufgabe "suche;kontakt"        Aufgaben, die erste ist die Kernaufgabe
@@ -89,7 +93,7 @@ export function paketVersion() {
 
 const GRUPPEN = [
   ["Start & Oberfläche", ["init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
+  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
   ["Design, Varianten & Konzept", ["ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];

@@ -48,6 +48,18 @@ test("add a task", async ({ browser }) => {
 - `berichtMd(results)` and `daumenkarteSvg(metrics)` render a report and a thumb map (zones, numbered taps, path).
 - Devices with physical size: `handy`, `handy-klein`, `handy-gross`, `pixel-8` (`GERAETE_MM`).
 
+## Built on Impeccable
+
+`leifui basis` uses [Impeccable](https://impeccable.style) by Paul Bakaus as the design foundation and puts LeifUI's usability measurements on top.
+LeifUI ships no Impeccable code: the command starts the original, unmodified npm package (`npx impeccable@4 detect`), so installs go to the original project.
+Every report names the author, license and source. To get the full design skill for your coding agent, install it directly:
+
+```bash
+npx impeccable install
+```
+
+If you find it useful, star [pbakaus/impeccable](https://github.com/pbakaus/impeccable). Impeccable is licensed under Apache-2.0. LeifUI is an independent project, not affiliated with or endorsed by Impeccable.
+
 ## Compare with other apps
 
 `leifui vergleich --app my-app.mjs` measures the same core tasks (add a task, tick it off) in freely usable web apps that need no account (Super Productivity, TodoMVC) and in your own app, under identical conditions: same browser, devices, hands and network rule, 5 repetitions in fresh contexts by default, app order rotated per repetition. The report shows median and range per cell and lists where your app trails the best one only when the gap exceeds a tolerance and holds up (exact Mann-Whitney U, p < 0.05, with Cliff's delta). No overall grade.
@@ -69,6 +81,7 @@ test("add a task", async ({ browser }) => {
 | `leifui projekt [dir] [--pruefen]` | Detect the languages and parts of a project, start them and test every UI, mixed stacks included: Kotlin, Java, Dart, JavaScript, TypeScript, C#, C++, Python, R, Julia, Mojo, PHP, Ruby, Go, Rust (SQL through the app that shows the data), and static pages (`index.html` or `lokal` in `leifui.json`), which LeifUI serves itself. Starts nothing without `--pruefen`, never installs anything |
 | `leifui atelier` | **Atelier**: generate several app designs, click through them, vary, comment and refine them with self-critique (also as MCP tool `leifui_atelier`) |
 | `leifui ui --offen` | Start **Studio v2** (`390 Touch + 1280 Desktop` Dual-Emulator, built-in demo app, live check, multi-provider AI) |
+| `leifui basis [files] --url <url>` | Runs [Impeccable](https://impeccable.style) first, then LeifUI on top, one combined report (see [Built on Impeccable](#built-on-impeccable)) |
 | `leifui pruefen --url <url>` | Rule layer and personas (perception, comprehension, motor/thumb, findability, conventions, moments, WCAG 2.2) |
 | `leifui erkunden --url <url>` | Crawl screens safely, navigation graph, ARIA snapshots, empty/error states, `replay.html` |
 | `leifui varianten <dir>` | 3-axis variant comparison (**Ruhe / Hierarchie / Charakter**), Swiss tournament, `--anbieter auto` |

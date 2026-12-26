@@ -48,6 +48,15 @@ Kreis schließen: `leifui soll doku/konzept.md --url http://localhost:5173` (ode
 (kleinstes Bedienziel, kleinste Schrift, kleinster Textkontrast nach WCAG, Ladezeit) und nennt je Verstoß ein Beispielelement. MCP: `leifui_soll`.
 Grenze: Dieselbe KI bewertet und schreibt; die Noten sind Orientierung, kein Beweis. Ob höhere Noten zu besseren Produkten führen, ist nicht gemessen.
 
+## Impeccable als Basis
+
+`leifui basis` nimmt [Impeccable](https://impeccable.style) von Paul Bakaus als Grundlage und setzt die Messungen von LeifUI darauf.
+In LeifUI steckt kein Code von Impeccable: Der Befehl startet das unveränderte Original von npm (`npx impeccable@4 detect`), die Downloads gehen also an das Originalprojekt.
+Jeder Bericht nennt Urheber, Lizenz und Quelle. Messen beide dasselbe Thema, zählt die Messung von LeifUI. Fällt Impeccable aus (z. B. offline), läuft LeifUI trotzdem, der Befehl endet aber mit Exit 1.
+
+Den vollständigen Design-Skill richtet man direkt beim Original ein: `npx impeccable install`. Wer ihn nützlich findet, gibt [pbakaus/impeccable](https://github.com/pbakaus/impeccable) einen Stern.
+Impeccable steht unter Apache-2.0. LeifUI ist ein eigenständiges Projekt und weder mit Impeccable verbunden noch von dort empfohlen.
+
 ## Mit anderen Apps vergleichen
 
 ```bash
@@ -147,6 +156,7 @@ Gemini liest dabei `gemini-extension.json` und `GEMINI.md`. Danach genügt in je
 
 ```
 leifui ui --offen                  # Studio v2 Dual-Emulator (390 + 1280), Demo-App, Token-Editor, KI-Wunschleiste
+leifui basis src --url https://…   # erst Impeccable, darüber LeifUI, ein Bericht
 leifui pruefen --url https://…     # Regelschicht und Testpersonen
 leifui erkunden --url https://…    # App durchklicken, Inkonsistenzen, replay.html, ARIA-Snapshot
 leifui varianten ./entwuerfe       # 3-Achsen-Bewertung (Ruhe, Hierarchie, Charakter), --schweizer, --anbieter auto
