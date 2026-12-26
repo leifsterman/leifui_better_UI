@@ -6,7 +6,8 @@ import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, skip } from "./helfer/browser.mjs";
-import { ansichtenLesen, seiteAufnehmen } from "../src/aehnlichkeit.mjs";
+import http from "node:http";
+import { BESCHRIFTUNGEN, ansichtenLesen, seiteAufnehmen, sitzungAnhaengen, sitzungPruefen } from "../src/aehnlichkeit.mjs";
 import { seitenVergleichen } from "../src/aehnlichkeit-regeln.mjs";
 import { auftragBauen } from "../src/auftrag-regeln.mjs";
 import { aehnlichkeitHtml } from "../src/aehnlichkeit-bericht.mjs";
@@ -31,7 +32,7 @@ test("kurze Meldung, Verdecktes und Unsichtbares zählen nicht mit", { skip }, a
 test("Befehl: Ansichten per Klick, Bericht, Grenze und Sicherheitsstopp", { skip }, async () => {
   const o = await mkdtemp(path.join(tmpdir(), "leifui-aehnl-"));
   try {
-    await writeFile(path.join(o, "app.html"), app("Start", { mehr: `<button id="a" onclick="document.querySelector('h1').textContent='Zwei'">Weiter</button><button id="b">Konto löschen</button>` }));
+    await writeFile(path.join(o, "app.html"), app("Start", { mehr: `<button id="a" onclick="document.querySelector('h1').textContent='Zwei'">Weiter</button><button id="b">Konto löschen</button><button id="c" aria-label="Löschen"><svg id="s" width="20" height="20"></svg></button><button id="d"><svg width="20" height="20"></svg></button>` }));
     const datei = path.join(o, "a.json"), plan = (klick) => writeFile(datei, JSON.stringify({ titel: "Probe </script><b>", datei: "app.html", ansichten: [{ name: "Start" }, { name: "Zwei", klick }] }));
     await plan(["taste:Escape", "#a"]);
     const { stdout } = await lauf(process.execPath, [CLI, "--ansichten", datei, "--ausgabe", o, "--json"]), e = JSON.parse(stdout);
@@ -39,11 +40,37 @@ test("Befehl: Ansichten per Klick, Bericht, Grenze und Sicherheitsstopp", { skip
     await writeFile(path.join(o, "z.html"), "<h1>Ganz anders</h1>"); await writeFile(datei, JSON.stringify({ ansichten: [{ url: "app.html" }, { url: "z.html" }], datei: "app.html" }));
     await assert.rejects(lauf(process.execPath, [CLI, "--ansichten", datei, "--ausgabe", o, "--mindestens", "90"]), (x) => x.code === 1);
     await plan(["#b"]); await assert.rejects(lauf(process.execPath, [CLI, "--ansichten", datei, "--ausgabe", o]), (x) => x.code === 2 && /Sicherheit/.test(x.stderr));
+    // Symbolknopf mit gefährlichem Namen, Klick auf sein Symbol, Knopf ohne Namen
+    await Promise.all(["#c", "#s", "#d"].map(async (css, i) => { const f = path.join(o, `k${i}.json`); await writeFile(f, JSON.stringify({ datei: "app.html", ansichten: [{ name: "Start" }, { name: "Zwei", klick: [css] }] }));
+      await assert.rejects(lauf(process.execPath, [CLI, "--ansichten", f, "--ausgabe", path.join(o, String(i))]), (x) => x.code === 2 && /aus Sicherheit nicht/.test(x.stderr), css); }));
   } finally { await rm(o, { recursive: true, force: true }); }
 });
 test("Ansichten-Datei und MCP-Auftrag weisen Ungültiges ab", () => {
   assert.throws(() => ansichtenLesen({ ansichten: [{}, {}] }), /url, datei oder sitzung/); assert.throws(() => ansichtenLesen({ url: "http://x", ansichten: [{}] }), /mindestens zwei/); assert.throws(() => ansichtenLesen({ sitzung: true, ansichten: [{ url: "javascript:1" }, {}] }), /http/);
   for (const p of [{ ansichten: "../a.json" }, { ansichten: "/etc/a.json" }, { ansichten: "a.txt" }, { urls: "http://a" }, { urls: "http://a,javascript:1" }, { paket: "a.b" }, {}]) assert.throws(() => auftragBauen("aehnlichkeit", p));
   assert.deepEqual(auftragBauen("aehnlichkeit", { sitzung: true, max: 99 }).argumente, ["--sitzung", "--max", "20", "--json"]);
+});
+test("Beschriftung kommt aus allen Quellen", { skip }, async () => {
+  const b = await chromium.launch(); try { const p = await b.newPage();
+    await p.setContent('<span id="l">Konto löschen</span>' + ['<button aria-label="OK">Löschen</button>', '<button aria-labelledby="l">x</button>', '<button title="Löschen">x</button>', '<input type="submit" value="Löschen">', '<button><img alt="Löschen"></button>', '<button><svg><title>Löschen</title></svg></button>', '<a href="#" aria-label="Löschen"><i>x</i></a>'].map((h, i) => `<div id="f${i}">${h}</div>`).join(""));
+    for (let i = 0; i < 7; i++) assert.ok((await p.locator(`#f${i} > *`).evaluate(BESCHRIFTUNGEN)).some((t) => /löschen/i.test(t)), `Fall ${i}`);
+    assert.ok((await p.locator("#f6 i").evaluate(BESCHRIFTUNGEN)).includes("Löschen"));
+  } finally { await b.close(); }
+});
+test("Sitzungswerte bleiben auf der Sitzungsadresse, auch nach Weiterleitung", { skip }, async () => {
+  const starten = (f) => new Promise((r) => { const s = http.createServer(f).listen(0, "127.0.0.1", () => r(s)); }), seite = (q, a) => { a.setHeader("content-type", "text/html"); a.end("<h1>Seite</h1>"); };
+  const fremd = await starten(seite), ziel = `http://127.0.0.1:${fremd.address().port}/`, eigen = await starten((q, a) => { if (q.url === "/weg") { a.writeHead(302, { location: ziel }); a.end(); } else seite(q, a); }), url = `http://127.0.0.1:${eigen.address().port}/`;
+  const b = await chromium.launch(); try { const p = await b.newPage(), lesen = () => p.evaluate(() => [localStorage.getItem("probe"), window.gestartet ?? null]);
+    await sitzungAnhaengen(p, { url, init: "window.gestartet = 1;", speicher: { probe: "wert" } });
+    await p.goto(url); assert.deepEqual(await lesen(), ["wert", 1]);
+    await p.goto(ziel); assert.deepEqual(await lesen(), [null, null]);
+    await p.goto(`${url}weg`); assert.equal(p.url(), ziel); assert.deepEqual(await lesen(), [null, null]);
+  } finally { await b.close(); fremd.close(); eigen.close(); }
+  const g = (u) => ({ sitzung: true, ansichten: [{ name: "A", url: null }, { name: "B", url: u }] });
+  sitzungPruefen(g(`${url}x`), url); assert.throws(() => sitzungPruefen(g(ziel), url), /nur Seiten von/); assert.throws(() => sitzungPruefen(g("file:///a.html"), url), /nur Seiten von/); sitzungPruefen({ ...g(ziel), sitzung: false }, url);
+});
+test("Tasten, die etwas auslösen könnten, sind gesperrt", () => {
+  const mit = (t) => () => ansichtenLesen({ url: "http://x", ansichten: [{}, { klick: [t] }] });
+  for (const t of ["taste:Enter", "taste:Space", "taste:Delete"]) assert.throws(mit(t), /nicht erlaubt/); assert.doesNotThrow(mit("taste:Escape"));
 });
 test("Titel wird im Bericht maskiert", () => { assert.ok(!aehnlichkeitHtml({ titel: "<img onerror=1>", gruppen: [] }).includes("<img onerror")); });

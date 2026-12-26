@@ -6,7 +6,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { berichtBasis } from "./orte.mjs";
+import { berichtBasis, projektWurzel } from "./orte.mjs";
 import { browserSitzung, sitzungsProfil } from "./browser-sitzung.mjs";
 import { erkunden } from "./erkunder.mjs";
 import { istGefaehrlich } from "./erkunder-regeln.mjs";
@@ -15,6 +15,8 @@ import { aehnlichkeitMd, seitenVergleichen } from "./aehnlichkeit-regeln.mjs";
 import { aehnlichkeitHtml } from "./aehnlichkeit-bericht.mjs";
 
 const ADRESSE = /^(https?|file):\/\/[^\s"]+$/i;
+// Enter, Leertaste und Entf könnten einen Knopf auslösen, dessen Beschriftung niemand geprüft hat.
+const TASTE = /^taste:(Escape|Tab|Home|End|PageUp|PageDown|Arrow(Up|Down|Left|Right))$/;
 
 /** Liest eine Ansichten-Datei. Form: { titel?, sitzung?, url?|datei?, bereich?, ohne?: css (wird ausgeblendet), ansichten: [{ name, tiefe?, url?, klick?: [css oder "taste:Escape"] }] } oder { gruppen: [{ name, … }] }. */
 export function ansichtenLesen(roh, ordner = ".") {
@@ -26,6 +28,7 @@ export function ansichtenLesen(roh, ordner = ".") {
     return { name: o.name || `Gruppe ${i + 1}`, sitzung: Boolean(o.sitzung), bereich: o.bereich || null, ohne: o.ohne || null, ansichten: o.ansichten.map((a, k) => {
       const url = a.url && basis && !ADRESSE.test(a.url) ? new URL(a.url, basis).href : a.url || basis;
       if (url && !ADRESSE.test(url)) throw new Error(`Adresse muss mit http(s):// oder file:// beginnen: ${url}`);
+      for (const s of a.klick || []) if (/^taste:/.test(s) && !TASTE.test(s)) throw new Error(`„${s}“ ist nicht erlaubt: nur Escape, Tab, Pfeile, Home, End, PageUp, PageDown.`);
       return { name: a.name || `Seite ${k + 1}`, tiefe: a.tiefe ?? (a.klick?.length ? 1 : 0), url, klick: a.klick || [], warten: a.warten || null };
     }) };
   });
@@ -44,8 +47,41 @@ export async function seiteAufnehmen(page, { bereich = null, ohne = null } = {})
   return { ...m, bild: `data:image/jpeg;base64,${bild.toString("base64")}` };
 }
 
-async function gruppeAufnehmen(kontext, g, { start = null } = {}) {
-  const page = await kontext.newPage(), seiten = [], ausloeser = [];
+/** Läuft im Browser: jede Beschriftung des Bedienelements, auf dem ein Klick landet (auch reine Symbolknöpfe). */
+export const BESCHRIFTUNGEN = (el) => {
+  const hoch = (e) => e.parentElement || e.getRootNode().host || null, bedienbar = "a,button,input,select,textarea,label,summary,[role],[onclick],[tabindex]";
+  let ziel = el; for (let e = el; e; e = hoch(e)) if (e.matches(bedienbar)) { ziel = e; break; }
+  const aus = [], von = (e) => {
+    const verweis = (e.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean).map((id) => e.getRootNode().getElementById?.(id)?.textContent);
+    aus.push(e.getAttribute("aria-label"), e.getAttribute("title"), e.getAttribute("alt"), /^(button|submit|reset)$/.test(e.type) ? e.value : null, e.tagName.toLowerCase() === "title" ? e.textContent : null, ...[...(e.labels || [])].map((l) => l.textContent), ...verweis);
+  };
+  for (const e of new Set([el, ziel])) { aus.push(e.innerText); von(e); e.querySelectorAll("*").forEach(von); }
+  return [...new Set(aus.map((t) => String(t || "").replace(/\s+/g, " ").trim()).filter(Boolean))];
+};
+
+/** Klick nur, wenn die Beschriftung lesbar und ungefährlich ist; im Zweifel abbrechen. */
+async function klickPruefen(ziel, name, css) {
+  const texte = await ziel.evaluate(BESCHRIFTUNGEN, null, { timeout: 8000 }).catch(() => { throw new Error(`„${name}“: ${css} nicht gefunden.`); });
+  if (!texte.length) throw new Error(`„${name}“: ${css} hat keine Beschriftung und wird aus Sicherheit nicht angeklickt.`);
+  const heikel = texte.find(istGefaehrlich);
+  if (heikel) throw new Error(`„${name}“: Klick auf „${heikel.slice(0, 40)}“ wird aus Sicherheit nicht ausgeführt.`);
+}
+
+/** Startskript und Speicherwerte der Sitzung nur auf der Herkunft der Sitzung ausführen, auch nach Weiterleitungen und in Rahmen. */
+export async function sitzungAnhaengen(page, { url, init = null, speicher = null }) {
+  const herkunft = new URL(url).origin;
+  if (init) await page.addInitScript({ content: `if (location.origin !== ${JSON.stringify(herkunft)}) throw new Error("LeifUI: Startskript nur auf der Sitzungsadresse");\n${init}` });
+  if (speicher) await page.addInitScript(({ herkunft, kv }) => { if (location.origin !== herkunft) return; try { for (const [k, w] of Object.entries(kv)) localStorage.setItem(k, w); } catch { /* ohne Speicher */ } }, { herkunft, kv: speicher });
+}
+
+/** Eine Gruppe mit Sitzung darf nur Seiten der Sitzungsadresse öffnen. */
+export function sitzungPruefen(g, url) {
+  const fremd = g.sitzung && g.ansichten.find((a) => a.url && new URL(a.url).origin !== new URL(url).origin);
+  if (fremd) throw new Error(`„${fremd.name}“: Mit Sitzung sind nur Seiten von ${new URL(url).origin} erlaubt.`);
+}
+
+async function gruppeAufnehmen(page, g, { start = null } = {}) {
+  const seiten = [], ausloeser = [];
   page.setDefaultTimeout(8000);
   try {
     for (const a of g.ansichten) {
@@ -54,9 +90,8 @@ async function gruppeAufnehmen(kontext, g, { start = null } = {}) {
       await page.waitForTimeout(g.sitzung ? 900 : 250);
       let kasten = null;
       for (const css of a.klick) {
-        if (/^taste:\w+$/.test(css)) { await page.keyboard.press(css.slice(6)); await page.waitForTimeout(300); continue; }
-        const ziel = page.locator(css).first(), text = await ziel.innerText({ timeout: 8000 }).catch(() => "");
-        if (istGefaehrlich(text)) throw new Error(`„${a.name}“: Klick auf „${text.slice(0, 40)}“ wird aus Sicherheit nicht ausgeführt.`);
+        if (TASTE.test(css)) { await page.keyboard.press(css.slice(6)); await page.waitForTimeout(300); continue; }
+        const ziel = page.locator(css).first(); await klickPruefen(ziel, a.name, css);
         kasten = await ziel.boundingBox();
         await ziel.click().catch((e) => { throw new Error(`„${a.name}“: ${css} ließ sich nicht antippen (${String(e.message).split("\n")[0]}).`); });
         await page.waitForTimeout(350);
@@ -90,17 +125,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else if (!url && !hat("sitzung")) throw new Error("Aufruf: leifui aehnlichkeit --ansichten <datei.json> | --urls a,b,c | --url <adresse> | --sitzung");
   } catch (e) { ende(e.message); }
   const profil = hat("sitzung") || plan?.gruppen.some((g) => g.sitzung) ? await sitzungsProfil() : null;
+  if (profil) try { plan?.gruppen.forEach((g) => sitzungPruefen(g, profil.url)); } catch (e) { ende(e.message); }
   if (!profil && (hat("sitzung") || plan?.gruppen.some((g) => g.sitzung))) ende("Kein „sitzung“ in leifui.json.");
   const v = await browserSitzung(profil ? { ...profil, geraet } : { url: url || "about:blank", geraet }).catch((e) => ende(e.message, 1));
   let code = 0;
   try {
     const kontext = v.page.context(); let aufnahmen;
     if (plan) aufnahmen = await gleichzeitig(plan.gruppen, 4, async (g) => {
-      if (!g.sitzung) return gruppeAufnehmen(kontext, g);
-      // Startskript und Speicherwerte hängen im Sitzungsprofil an der Seite, nicht am Browser: für die ganze Gruppe übernehmen.
-      if (profil.init) await kontext.addInitScript({ content: await readFile(path.resolve(process.env.LEIFUI_PROJEKT || process.cwd(), profil.init), "utf8") });
-      if (profil.speicher) await kontext.addInitScript((kv) => { try { for (const [k, w] of Object.entries(kv)) localStorage.setItem(k, w); } catch { /* ohne Speicher */ } }, profil.speicher);
-      return gruppeAufnehmen(kontext, { ...g, warten: profil.warten }, { start: profil.url });
+      // Jede Gruppe in eigenem Browser-Kontext: Anmeldung und Speicherwerte der Sitzung erreichen keine andere Gruppe.
+      const eigen = await browserSitzung({ url: "about:blank", geraet, browser: kontext.browser(), netzSperre: profil?.netzSperre, auth: g.sitzung ? profil.auth : null });
+      try {
+        if (!g.sitzung) return await gruppeAufnehmen(eigen.page, g);
+        await sitzungAnhaengen(eigen.page, { url: profil.url, speicher: profil.speicher, init: profil.init ? await readFile(path.resolve(projektWurzel(), profil.init), "utf8") : null });
+        return await gruppeAufnehmen(eigen.page, { ...g, warten: profil.warten }, { start: profil.url });
+      } finally { await eigen.schliessen(); }
     });
     else {
       const seiten = [], bereich = arg("bereich");
