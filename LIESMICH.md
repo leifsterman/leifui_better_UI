@@ -164,6 +164,7 @@ leifui ausrichtung --url …         # Mitten, Kanten, Raster messen, Korrekture
 leifui ziele                       # Designziel-Profile (ultra-minimal, adhs-fokus, fokus-verspielt, neobrutalismus …)
 leifui aehnlichkeit --ansichten …  # Seiten übereinanderlegen und abspielen, Sprünge finden, Übergänge vorschlagen
 leifui formular --url …            # Eingabefelder: Tastatur, Autofill, Beschriftung, Verhalten bei Fehlern
+leifui kontrast --url …            # was zieht den Blick und wodurch: hervorheben, glätten, Rauschen, fast Gleiches
 leifui sehen --url …               # mit anderen Augen: Farbfehlsicht, Star, Sonne, dunkel, Daumenzonen, Ersatzfarben
 leifui pruefen --alle-seiten [12]  # eigene Website durchgehen, je Vorlage eine Seite
 leifui entdecken … --wiederholen   # gefundene Wege ohne KI gehen (--heilen: KI sucht neuen Weg)
@@ -411,6 +412,23 @@ leifui formular --url http://localhost:5173 --geraet handy     # --nur-lesen: ni
 
 Läuft auch in `leifui pruefen` mit (abschaltbar mit `--ohne-formulare`). Geprüft werden höchstens drei sichtbare
 `<form>`-Elemente der geöffneten Ansicht; Felder in geschlossenen Dialogen sieht LeifUI nicht.
+
+## Kontrast als Regler
+
+```
+leifui kontrast --url https://… --haupt "#speichern"
+```
+
+Kontrast heißt hier Unterschied: Helligkeit, Farbe, Größe, Schrift, Freiraum, Drehung, Detail und Bewegung. Je Element entsteht eine
+Wucht von 0 bis 100 und die Angabe, *wodurch* es auffällt; dazu ein Bild mit nummerierten Rahmen. Ohne `--haupt` wird die Hauptaktion vermutet.
+
+- **Hervorheben / Gegenkontrast:** Die Hauptaktion ist zu leise; genannt werden ungenutzte Kontrastarten und die Gegenrichtung zur Umgebung.
+- **Glätten:** Anderes ist ähnlich laut. Kontrast ist relativ, deshalb steht je Konkurrent dabei, was man zurücknimmt. Ist die Hauptaktion schon stark, hilft nur das.
+- **Rauschen:** viel Schmuck an sehr kleinen Teilen.
+- **Unentschlossen:** fast gleiche Schriftgrößen oder minimale Drehungen, die wie ein Versehen wirken.
+- **Zu viele Arten:** ein Element nutzt fünf oder mehr Kontrastarten zugleich.
+
+Die Wucht ist ein Modellwert (◐), keine Blickmessung. Lesbarkeit prüft `leifui pruefen`, Kanten und Versatz `leifui ausrichtung`.
 
 ## Mit anderen Augen
 

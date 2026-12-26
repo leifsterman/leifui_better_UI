@@ -90,6 +90,7 @@ If you find it useful, star [pbakaus/impeccable](https://github.com/pbakaus/impe
 | `leifui konzept <file>` / `leifui soll <file>` | Iterative spec audit and live measurement against numeric targets |
 | `leifui aehnlichkeit --ansichten <json>` | Page similarity: tracks every element across all pages, overlays and plays them back, reports jumps in px, foreign components and a fitting transition per page change |
 | `leifui formular --url <url>` | Form fields: mobile keyboard, autofill, labels; on local pages also error timing, hidden errors and lost input |
+| `leifui kontrast --url <url>` | What draws the eye and through which contrast (lightness, colour, size, type, space, rotation, detail, motion); advises to highlight the main action or flatten its rivals, flags noise and near-misses that look like mistakes |
 | `leifui sehen --url <url>` | One sheet with colour blindness, cataract, glaucoma, sunlight, dark mode and thumb zones; exact replacement colours and overflow fixes |
 | `leifui pruefen --alle-seiten` | Walks your own site (links and sitemap), one page per template; limits in `leifui.json` fail the run |
 | `leifui entdecken … --wiederholen` | Replays paths the AI found, without AI; exit 1 when one breaks |

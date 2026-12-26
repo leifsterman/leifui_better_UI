@@ -172,6 +172,12 @@ Grenzen: Unschärfe, grauer und grüner Star und Sonne sind angenommene Werte zu
 Annahmen von LeifUI, nicht aus Studien: Gewichte 40/30/30, Stillstand bis 2 px, Zittern bis 24 px, Gerüst ab 60 % der
 Seiten, höchstens drei eigenständige Bewegungen, Zuordnung ab 0,5, Dauer nach veränderter Fläche.
 
+## Kontrast als Regler (`src/kontrast-regeln.mjs`)
+
+Idee nach einem YouTube-Video von NAKA über Kontrast in Kunst und Design (Hervorheben, Gegenkontrast, Glätten, visuelles Rauschen,
+erkennbare Absicht). Grundlage war eine vom Projektinhaber gelieferte Zusammenfassung, nicht das Video selbst; Adresse nachtragen.
+Übernommen sind nur Gedanken, kein Bild und kein Text. Messverfahren, Gewichte und Schwellen sind eigene Annahmen (◐). Farbabstand: OKLab (Björn Ottosson).
+
 ## Veröffentlichen
 
 Keine Rechtsberatung; diese Punkte halten das Werkzeug veröffentlichungsfähig:

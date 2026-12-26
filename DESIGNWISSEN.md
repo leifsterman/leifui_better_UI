@@ -84,5 +84,15 @@ Geprüfte Grenzen:
 
 ---
 
+## 6. Kontrast als Regler für Wichtigkeit
+
+Kontrast ist jeder Unterschied, nicht nur Farbe, und er wirkt stufenlos und relativ. Reihenfolge beim Gestalten (`leifui kontrast` misst es):
+
+1. Festlegen, was zuerst gesehen werden soll. Genau das hervorheben, meist mit zwei oder drei Kontrastarten.
+2. Reicht das nicht, die Umgebung glätten (entsättigen, Schmuck weg, Bewegung anhalten), statt die Hauptsache weiter zu steigern.
+3. Gegenkontrast nutzen: gegen die Richtung der Umgebung setzen (hell gegen dunkel, farbig gegen neutral).
+4. Unterschiede deutlich machen oder weglassen. Fast Gleiches wirkt wie ein Fehler.
+5. Kleine Teile schlicht halten, sonst werden Details zu Rauschen.
+
 ## Quellen
 Alle vollständigen Literatur- und Normangaben stehen in `daten/personas.json` unter `quellen` sowie in [QUELLEN.md](QUELLEN.md).
