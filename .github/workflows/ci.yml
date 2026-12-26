@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,7 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS nur beim Start von Hand: dort fehlen bei GitHub oft freie Rechner.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
         teil: [1, 2, 3] # Browsertests dauern: auf drei Rechner verteilt
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
