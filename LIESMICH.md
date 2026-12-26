@@ -340,6 +340,8 @@ Abstände, Eingabefelder, Innenabstände von Karten und Blöcke auf der Mittelac
 - **Sinnprüfung:** Je Bereich gelten andere Hilfen. Eine Mittelachse passt zur Eingabeseite, nicht zu Fließtext,
   Liste, Tabelle oder Leiste. Knapp daneben gilt als Fehler, weit daneben als Absicht. Was bewusst nicht geprüft
   wurde, steht mit Grund im Bericht.
+- **Neue Mitte:** Besetzt eine Seitenleiste oder ein Seitenfeld den Rand, gilt für Karten und Formulare die
+  Mitte der freien Fläche daneben. Bericht und Bild nennen, wodurch sie entsteht. Geprüft wird waagerecht.
 - **Mitlernen:** Behobene Hinweise stärken eine Regel, übergangene schwächen sie, „Passt so“ merkt sich eine
   Stelle als Absicht, häufige Abstände werden zu Hausmaßen für Korrekturen und KI-Aufträge. Gelernt wird nur an
   eigenen Seiten (lokal oder Host aus `leifui.json`). Gespeichert sind Kennungen und Zahlen in

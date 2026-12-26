@@ -153,7 +153,8 @@ test("Persona finds search and meets contrast", async ({ page }) => {
 
 `leifui ausrichtung` measures the visible shape (arrow, ×, label glyphs) instead of its box, decides per area
 which guide makes sense (centre axis for forms, left edge for long text, lists and tables) and keeps only fixes
-that verifiably work without shifting anything else. In Studio: button "Hilfslinien" or key `L`, then
+that verifiably work without shifting anything else. When a side bar or side panel occupies an edge, cards and
+forms are centred against the remaining space, and the image shows which middle applies and why. In Studio: button "Hilfslinien" or key `L`, then
 "Ausrichten" or "Passt so" (intended). It learns from fixed, ignored and confirmed spots on your own pages;
 ids and numbers stay in `.leifui/lernen/ausrichtung.json`. Opt out with `--ohne-lernen` or
 `"schalter": { "lernen": false }`. Thresholds are LeifUI heuristics, not a standard.

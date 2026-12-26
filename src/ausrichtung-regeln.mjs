@@ -74,11 +74,19 @@ function mitteKorrigieren(b, achse, v) {
   return aus;
 }
 
+/** Untereinander und an derselben linken Kante: linksbündig gesetzt. */
+const linksGestapelt = (teile) => teile.some((a) => teile.some((b) => b.y0 >= a.y1 - 1)) && teile.every((t) => Math.abs(t.x0 - teile[0].x0) <= 1);
+/** Größte Lücke zwischen nebeneinander stehenden Teilen. */
+const groessteLuecke = (teile) => { let ende = -Infinity, max = 0; for (const t of [...teile].sort((a, b) => a.x0 - b.x0)) { if (ende > -Infinity) max = Math.max(max, t.x0 - ende); ende = Math.max(ende, t.x1); } return max; };
+
 /** Soll der Inhalt waagerecht mittig stehen? Breite Zeilen mit Text am Anfang sind Absicht. */
 function querMittig(b) {
   const frei = b.kasten.w - (b.tinte.x1 - b.tinte.x0), links = b.tinte.x0 - b.kasten.x, rechts = b.kasten.x + b.kasten.w - b.tinte.x1;
   if (/center/.test(b.stil.textAlign) && !/flex|grid/.test(b.stil.display) || /center/.test(b.stil.justify) || /column/.test(b.stil.richtung) && /center/.test(b.stil.align)) return true;
   if (b.inhalt === "symbol" || b.inhalt === "zeichen" || b.inhalt === "bild") return b.kasten.w <= b.kasten.h * 1.8;
+  // Ohne ausdrückliche Zentrierung: Mehrzeiliges, linksbündig Gestapeltes und auf beide Enden Verteiltes bleibt so.
+  const teile = b.teile || [];
+  if (b.zeilen > 1 || teile.length > 1 && (linksGestapelt(teile) || groessteLuecke(teile) > Math.max(24, frei))) return false;
   return frei < 72 && Math.abs(links - rechts) <= Math.max(8, frei * 0.4);
 }
 
@@ -90,7 +98,8 @@ function bedienPruefen(m, melde, ok, verwerfe) {
     const vx = optischerVersatz(mitteX(b.kasten), (b.tinte.x0 + b.tinte.x1) / 2, b.tinte.sx, grenzeX), vy = optischerVersatz(mitteY(b.kasten), (b.tinte.y0 + b.tinte.y1) / 2, b.tinte.sy, grenzeY);
     if (b.geteilt) verwerfe(b.selektor, "senkrechte Mittellinie", "Auf dem Knopf steht noch etwas (z. B. eine Dauer); der Inhalt macht dafür Platz.", b.kontext);
     else if (querMittig(b)) (Math.abs(vx) > grenzeX ? melde : ok)({ ...basis, achse: "x", versatz: vx, grenze: grenzeX, text: wohin("x", vx), korrektur: mitteKorrigieren(b, "x", vx), linie: mitteX(b.kasten) });
-    else verwerfe(b.selektor, "senkrechte Mittellinie", "Inhalt beginnt bewusst am Rand (breite Zeile).", b.kontext);
+    else verwerfe(b.selektor, "senkrechte Mittellinie", "Inhalt beginnt bewusst am Rand (breite oder linksbündige Zeile, auf beide Enden verteilt).", b.kontext);
+    if (b.grundlinie) { verwerfe(b.selektor, "waagerechte Mittellinie", "Wie hoch ein Satzzeichen sitzt, bestimmt die Schrift.", b.kontext); continue; }
     if (b.zeilen > 1 || b.inhalt === "gemischt" && /column/.test(b.stil.richtung)) { verwerfe(b.selektor, "waagerechte Mittellinie", "Mehrzeiliger Inhalt hat keine einzelne Höhe.", b.kontext); continue; }
     (Math.abs(vy) > grenzeY ? melde : ok)({ ...basis, achse: "y", versatz: vy, grenze: grenzeY, text: wohin("y", vy), korrektur: mitteKorrigieren(b, "y", vy), linie: mitteY(b.kasten) });
   }
@@ -143,6 +152,37 @@ function hauptkante(werte, aussen = Math.min) {
   const max = Math.max(...z.values()); return aussen(...[...z].filter(([, n]) => n === max).map(([k]) => k));
 }
 
+/**
+ * Steht der ganze Block (Anmeldekarte, Dialog, Formular) in der Mitte seines Platzes? Besetzen Seitenteile
+ * den Rand, gilt die Mitte der freien Fläche daneben.
+ */
+function blockPruefen(f, basis, linien, melde, ok, verwerfe) {
+  if (f.seite || !["eingabe", "karte"].includes(f.kontext) || f.aussen.neben) return;
+  const a = f.aussen, cx = mitteX(f.box), beleger = a.beleger || [];
+  const moeglich = beleger.length ? a.mitten : [{ von: a.x, bis: a.x + a.w }];
+  const abstand = (m) => Math.abs(cx - (m.von + m.bis) / 2);
+  const rest = [...moeglich].sort((x, y) => abstand(x) - abstand(y))[0], frei = rest.bis - rest.von - f.box.w;
+  if (frei < 48) return;
+  const linie = (rest.von + rest.bis) / 2, v = r1(cx - linie);
+  const e = { ...basis, art: "block-mitte", achse: "x", selektor: f.selektor, box: f.box, versatz: v, grenze: 2, linie };
+  // Auf den ganzen Platz zentriert, obwohl ein Teil belegt ist: mittig gemeint, also auch weit daneben ein Fehler.
+  const ganz = beleger.length > 0 && Math.abs(cx - (a.x + a.w / 2)) <= 2;
+  const zeigen = (gut) => {
+    linien.push(...beleger.map((b) => ({ art: "beleger", achse: "x", wert: b.box.x, breite: b.box.w, von: b.box.y, bis: b.box.y + b.box.h, text: b.klasse, bereich: f.selektor, ok: gut })));
+    if (beleger.length) linien.push({ art: "rest", achse: "y", wert: Math.max(8, f.box.y - 10), von: rest.von, bis: rest.bis, bereich: f.selektor, ok: gut });
+  };
+  if (Math.abs(v) <= 2) { ok(e); zeigen(true); linien.push({ art: "mitte", achse: "x", wert: linie, von: f.box.y, bis: f.box.y + f.box.h, bereich: f.selektor, ok: true }); }
+  else if (Math.abs(v) <= frei * 0.2 || ganz) {
+    zeigen(false);
+    // Ragt ein schwebender Beleger in den Platz, ist dort fehlender Innenabstand die eigentliche Ursache.
+    const polster = [["left", rest.von - a.x, "links"], ["right", a.x + a.w - rest.bis, "rechts"]]
+      .filter(([, px, seite]) => px > 0 && beleger.some((b) => b.seite === seite && b.schwebt))
+      .map(([name, px]) => ({ selektor: a.platz, eigenschaft: `padding-${name}`, wert: `${r1(px)}px` }));
+    melde({ ...e, text: beleger.length ? `${wohin("x", v)} (Mitte der freien Fläche neben ${[...new Set(beleger.map((b) => b.klasse))].join(" und ")})` : wohin("x", v),
+      korrektur: [[{ selektor: f.selektor, eigenschaft: "margin-left", wert: "auto" }, { selektor: f.selektor, eigenschaft: "margin-right", wert: "auto" }], ...(polster.length ? [polster] : []), [{ selektor: f.selektor, eigenschaft: "translate", wert: `${r1(-v)}px 0` }]] });
+  } else verwerfe(f.selektor, "Seitenmitte", "Der Block steht deutlich am Rand; das ist als Absicht zu lesen.", f.kontext);
+}
+
 function flaechenPruefen(m, stand, melde, ok, verwerfe, alleLinien) {
   for (const f of m.flaechen || []) {
     const linien = { push: (...l) => alleLinien.push(...l.map((x) => ({ ...x, kontext: f.kontext }))) };
@@ -193,13 +233,7 @@ function flaechenPruefen(m, stand, melde, ok, verwerfe, alleLinien) {
       }
     }
 
-    // Steht der ganze Block (Anmeldekarte, Dialog, Formular) in der Mitte seines Platzes?
-    if (!f.seite && ["eingabe", "karte"].includes(f.kontext) && !f.aussen.neben && f.aussen.w - f.box.w >= 48) {
-      const v = r1(mitteX(f.box) - (f.aussen.x + f.aussen.w / 2)), frei = f.aussen.w - f.box.w, e = { ...basis, art: "block-mitte", achse: "x", selektor: f.selektor, box: f.box, versatz: v, grenze: 2, linie: f.aussen.x + f.aussen.w / 2 };
-      if (Math.abs(v) <= 2) { ok(e); linien.push({ art: "mitte", achse: "x", wert: e.linie, von: f.box.y, bis: f.box.y + f.box.h, bereich: f.selektor, ok: true }); }
-      else if (Math.abs(v) <= frei * 0.2) melde({ ...e, text: wohin("x", v), korrektur: [[{ selektor: f.selektor, eigenschaft: "margin-left", wert: "auto" }, { selektor: f.selektor, eigenschaft: "margin-right", wert: "auto" }], [{ selektor: f.selektor, eigenschaft: "translate", wert: `${r1(-v)}px 0` }]] });
-      else verwerfe(f.selektor, "Seitenmitte", "Der Block steht deutlich am Rand; das ist als Absicht zu lesen.", f.kontext);
-    }
+    blockPruefen(f, basis, linien, melde, ok, verwerfe);
 
     if (f.spuren) {
       let x = f.spuren.start;
