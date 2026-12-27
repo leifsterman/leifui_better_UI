@@ -83,6 +83,18 @@ export function inkonsistenzen(bildschirme, { mindestZiel = 44 } = {}) {
 export const GEFAEHRLICH = /\b(lösch|entfern|abmeld|logout|sign out|kauf|bezahl|zahlen|buy|pay|delete|remove|senden|absenden|send|submit|bestell|konto|passwort|zurücksetzen|reset|deinstall|beenden)/i;
 export const istGefaehrlich = (text) => GEFAEHRLICH.test(String(text || ""));
 
+/** Läuft im Browser: jede Beschriftung des Bedienelements, auf dem ein Klick landet (auch reine Symbolknöpfe). */
+export const BESCHRIFTUNGEN = (el) => {
+  const hoch = (e) => e.parentElement || e.getRootNode().host || null, bedienbar = "a,button,input,select,textarea,label,summary,[role],[onclick],[tabindex]";
+  let ziel = el; for (let e = el; e; e = hoch(e)) if (e.matches(bedienbar)) { ziel = e; break; }
+  const aus = [], von = (e) => {
+    const verweis = (e.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean).map((id) => e.getRootNode().getElementById?.(id)?.textContent);
+    aus.push(e.getAttribute("aria-label"), e.getAttribute("title"), e.getAttribute("alt"), /^(button|submit|reset)$/.test(e.type) ? e.value : null, e.tagName.toLowerCase() === "title" ? e.textContent : null, ...[...(e.labels || [])].map((l) => l.textContent), ...verweis);
+  };
+  for (const e of new Set([el, ziel])) { aus.push(e.innerText); von(e); e.querySelectorAll("*").forEach(von); }
+  return [...new Set(aus.map((t) => String(t || "").replace(/\s+/g, " ").trim()).filter(Boolean))];
+};
+
 /** Markdown-Bericht des Erkunders. */
 export function erkunderBericht({ start, bildschirme, schritte, befunde, graph, abgebrochen }) {
   const z = [`# LeifUI Erkunder`, "", `Start: ${start} · ${bildschirme.length} Bildschirme · ${schritte.length} Schritte${abgebrochen ? ` · gestoppt: ${abgebrochen}` : ""}`, ""];

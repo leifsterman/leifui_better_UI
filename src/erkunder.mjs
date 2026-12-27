@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { berichtBasis, projektWurzel } from "./orte.mjs";
 import { browserStarten } from "./browser-start.mjs";
 import { browserSitzung, sitzungsProfil } from "./browser-sitzung.mjs";
-import { bildschirmAbdruck, graphBauen, inkonsistenzen, istGefaehrlich, erkunderBericht } from "./erkunder-regeln.mjs";
+import { BESCHRIFTUNGEN, bildschirmAbdruck, graphBauen, inkonsistenzen, istGefaehrlich, erkunderBericht } from "./erkunder-regeln.mjs";
 import { ariaBaumFormatieren, zustaendePruefen } from "./aria-regeln.mjs";
 import { replayHtml } from "./replay-regeln.mjs";
 
@@ -56,6 +56,16 @@ export async function erkunden(page, { max = 20, tiefe = 3, klicks = 12, gefaehr
     if (bilderOrdner) { s.bild = `bild-${bildschirme.size + 1}.png`; await page.screenshot({ path: path.join(bilderOrdner, s.bild) }).catch(() => { s.bild = null; }); }
     bildschirme.set(s.abdruck, s); if (beiBildschirm) await beiBildschirm(page, s); return { s, neu: true };
   };
+  // Unmittelbar vor jedem Klick: alle Beschriftungen prüfen (auch title, alt, Label), nicht nur den angezeigten Text.
+  const klicken = async (id) => {
+    const ziel = page.locator(`[data-leifui-id="${id}"]`).first();
+    if (!gefaehrlich) {
+      const texte = await ziel.evaluate(BESCHRIFTUNGEN, null, { timeout: 3000 }).catch(() => []);
+      if (!texte.length || texte.some(istGefaehrlich)) return false;
+    }
+    await ziel.click({ timeout: 3000 }).catch(() => {});
+    return true;
+  };
   const zurueck = async (ziel, von) => {
     // 1. Escape (Dialoge, Sheets), 2. Browser-Zurück, 3. Seite neu laden. Prüft jeweils, ob wir wieder am Ausgangsbildschirm sind.
     for (const versuch of ["escape", "history", "reload"]) {
@@ -77,7 +87,7 @@ export async function erkunden(page, { max = 20, tiefe = 3, klicks = 12, gefaehr
     // Zum Bildschirm b gelangen: Weg ab Start abspielen (Klicks nach Text/Index).
     const bereit = async () => {
       await page.goto(startUrl, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(wartenMs + 1500);
-      for (const schritt of b.weg) { const el = await page.evaluate(SCHNAPPSCHUSS); const z = el.steuerelemente.find((s) => s.text === schritt.text && s.rolle === schritt.rolle) || null; if (!z) return false; await page.locator(`[data-leifui-id="${z.id}"]`).first().click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(wartenMs); }
+      for (const schritt of b.weg) { const el = await page.evaluate(SCHNAPPSCHUSS); const z = el.steuerelemente.find((s) => s.text === schritt.text && s.rolle === schritt.rolle) || null; if (!z || !(await klicken(z.id))) return false; await page.waitForTimeout(wartenMs); }
       return bildschirmAbdruck(await page.evaluate(SCHNAPPSCHUSS)) === b.abdruck;
     };
     if (b.weg.length && !(await bereit())) { protokoll(`Weg zu „${b.titel || b.url}“ nicht wiederholbar, übersprungen`); continue; }
@@ -88,7 +98,7 @@ export async function erkunden(page, { max = 20, tiefe = 3, klicks = 12, gefaehr
       const vorher = bildschirmAbdruck(await page.evaluate(SCHNAPPSCHUSS));
       const el = await page.evaluate(SCHNAPPSCHUSS); const treffer = el.steuerelemente.find((s) => s.text === z.text && s.rolle === z.rolle);
       if (!treffer) continue;
-      await page.locator(`[data-leifui-id="${treffer.id}"]`).first().click({ timeout: 3000 }).catch(() => {});
+      if (!(await klicken(treffer.id))) continue;
       await page.waitForTimeout(wartenMs);
       const nach = await aufnehmen(b.tiefe + 1, [...b.weg, { text: z.text, rolle: z.rolle }]);
       schritte.push({ von: b.abdruck, aktion: z.text, nach: nach.s.abdruck });

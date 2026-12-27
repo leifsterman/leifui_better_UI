@@ -9,7 +9,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { berichtBasis, projektWurzel } from "./orte.mjs";
 import { browserSitzung, sitzungsProfil } from "./browser-sitzung.mjs";
 import { erkunden } from "./erkunder.mjs";
-import { istGefaehrlich } from "./erkunder-regeln.mjs";
+import { BESCHRIFTUNGEN, istGefaehrlich } from "./erkunder-regeln.mjs";
+import { ohneToken } from "./projekt-regeln.mjs";
 import { bausteineMessen, bilderVergleichen } from "./aehnlichkeit-messen.mjs";
 import { aehnlichkeitMd, seitenVergleichen } from "./aehnlichkeit-regeln.mjs";
 import { aehnlichkeitHtml } from "./aehnlichkeit-bericht.mjs";
@@ -47,17 +48,7 @@ export async function seiteAufnehmen(page, { bereich = null, ohne = null } = {})
   return { ...m, bild: `data:image/jpeg;base64,${bild.toString("base64")}` };
 }
 
-/** Läuft im Browser: jede Beschriftung des Bedienelements, auf dem ein Klick landet (auch reine Symbolknöpfe). */
-export const BESCHRIFTUNGEN = (el) => {
-  const hoch = (e) => e.parentElement || e.getRootNode().host || null, bedienbar = "a,button,input,select,textarea,label,summary,[role],[onclick],[tabindex]";
-  let ziel = el; for (let e = el; e; e = hoch(e)) if (e.matches(bedienbar)) { ziel = e; break; }
-  const aus = [], von = (e) => {
-    const verweis = (e.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean).map((id) => e.getRootNode().getElementById?.(id)?.textContent);
-    aus.push(e.getAttribute("aria-label"), e.getAttribute("title"), e.getAttribute("alt"), /^(button|submit|reset)$/.test(e.type) ? e.value : null, e.tagName.toLowerCase() === "title" ? e.textContent : null, ...[...(e.labels || [])].map((l) => l.textContent), ...verweis);
-  };
-  for (const e of new Set([el, ziel])) { aus.push(e.innerText); von(e); e.querySelectorAll("*").forEach(von); }
-  return [...new Set(aus.map((t) => String(t || "").replace(/\s+/g, " ").trim()).filter(Boolean))];
-};
+export { BESCHRIFTUNGEN };
 
 /** Klick nur, wenn die Beschriftung lesbar und ungefährlich ist; im Zweifel abbrechen. */
 async function klickPruefen(ziel, name, css) {
@@ -115,7 +106,7 @@ async function gleichzeitig(liste, n, f) { const aus = []; let k = 0; await Prom
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = (n, std = null) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
-  const hat = (n) => process.argv.includes(`--${n}`), ende = (t, code = 2) => { console.error(t); process.exit(code); };
+  const hat = (n) => process.argv.includes(`--${n}`), ende = (t, code = 2) => { console.error(ohneToken(t)); process.exit(code); };
   const geraet = arg("geraet", "handy"), url = arg("url"), urls = arg("urls"), datei = arg("ansichten"), max = Math.max(2, Math.min(20, Number(arg("max", 8)) || 8));
   let plan = null;
   try {
@@ -127,7 +118,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const profil = hat("sitzung") || plan?.gruppen.some((g) => g.sitzung) ? await sitzungsProfil() : null;
   if (profil) try { plan?.gruppen.forEach((g) => sitzungPruefen(g, profil.url)); } catch (e) { ende(e.message); }
   if (!profil && (hat("sitzung") || plan?.gruppen.some((g) => g.sitzung))) ende("Kein „sitzung“ in leifui.json.");
-  const v = await browserSitzung(profil ? { ...profil, geraet } : { url: url || "about:blank", geraet }).catch((e) => ende(e.message, 1));
+  // Mit Sitzung erst leer öffnen: Startskript und Speicherwerte gelten danach nur auf der Sitzungsadresse.
+  const v = await browserSitzung(profil ? { ...profil, url: "about:blank", init: null, speicher: null, warten: null, geraet } : { url: url || "about:blank", geraet }).catch((e) => ende(e.message, 1));
   let code = 0;
   try {
     const kontext = v.page.context(); let aufnahmen;
@@ -142,6 +134,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     });
     else {
       const seiten = [], bereich = arg("bereich");
+      if (profil) {
+        await sitzungAnhaengen(v.page, { url: profil.url, speicher: profil.speicher, init: profil.init ? await readFile(path.resolve(projektWurzel(), profil.init), "utf8") : null });
+        await v.page.goto(profil.url, { waitUntil: "load", timeout: 30000 });
+        if (profil.warten) await v.page.locator(profil.warten).first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+      }
       await erkunden(v.page, { max, tiefe: 2, klicks: 12, protokoll: hat("json") ? () => {} : (t) => console.log(t), beiBildschirm: async (page, s) => { const a = await seiteAufnehmen(page, { bereich }).catch(() => null); if (a?.elemente.length) seiten.push({ name: s.weg.at(-1)?.text || s.ueberschriften[0]?.text || s.titel || "Start", tiefe: s.tiefe, ...a }); } });
       if (seiten.length < 2) throw new Error("Nur eine Seite gefunden. Die Seiten mit --ansichten oder --urls nennen.");
       aufnahmen = [{ name: "Gefundene Seiten", seiten, ausloeser: [] }];
@@ -161,6 +158,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       console.log(`\nBericht: ${bericht}`);
     }
     const grenze = Number(arg("mindestens")); if (grenze && gruppen.some((g) => g.ergebnis.gesamt < grenze)) code = 1;
-  } catch (e) { console.error(e.message); code = 2; }
+  } catch (e) { console.error(ohneToken(e.message)); code = 2; }
   finally { await Promise.race([v.schliessen(), new Promise((r) => setTimeout(r, 4000))]); process.exit(code); }
 }
