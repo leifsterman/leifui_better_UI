@@ -13,6 +13,14 @@ import { knotenAnlegen, projektNeu } from "../src/atelier-regeln.mjs";
 import { speicher } from "../src/atelier-speicher.mjs";
 import { chromium, skip } from "./helfer/browser.mjs";
 
+/** Wartet auf die Wirkung statt auf eine feste Zeit (langsame Rechner brauchen länger); nennt am Ende die falsche Farbe. */
+async function farbeWird(ort, farbe) {
+  const lesen = () => ort.evaluate((e) => getComputedStyle(e).color);
+  let ist = await lesen();
+  for (const schluss = Date.now() + 10000; ist !== farbe && Date.now() < schluss; ist = await lesen()) await new Promise((ok) => setTimeout(ok, 50));
+  assert.equal(ist, farbe);
+}
+
 /** Öffnet die Oberfläche mit einer App (Funktion für Anfragen) im Studio. */
 async function mitStudio(app, f, aufUpgrade = null) {
   const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-vorschau-")), vorher = process.env.LEIFUI_PROJEKT;
@@ -157,8 +165,7 @@ test("Studio: Anmeldung, WebSocket, Inspektor und Live-Check laufen in der Vorsc
     await page.click("#stModusKlick");
     // Live-CSS und Live-Check.
     await page.evaluate(() => studioCssAktualisieren("#klein { color: rgb(1, 2, 3); }"));
-    await page.waitForTimeout(300);
-    assert.equal(await app.locator("#klein").evaluate((e) => getComputedStyle(e).color), "rgb(1, 2, 3)");
+    await farbeWird(app.locator("#klein"), "rgb(1, 2, 3)");
     await page.evaluate(() => anFramesSenden({ typ: "leifui:audit" }));
     await page.locator("#stAuditListe", { hasText: "Tippfläche 30×20" }).waitFor({ state: "attached" });
     // Zwischenablage & Co. gibt der Rahmen an die App weiter.
@@ -200,8 +207,7 @@ test("Atelier: laufende App als klickbare Vorschau mit Entwurfs-CSS, Aufnahme ü
     const titel = page.frameLocator(".geraet iframe").first().locator("#titel");
     await titel.filter({ hasText: "Garten /beete" }).waitFor(); // getByText sähe nur Kinder
     assert.ok(page.frames().some((f) => f.url().startsWith(`${vorschau}/beete`)));
-    await page.waitForTimeout(600);
-    assert.equal(await titel.evaluate((e) => getComputedStyle(e).color), "rgb(0, 128, 0)");
+    await farbeWird(titel, "rgb(0, 128, 0)");
     // Im Studio war inzwischen eine andere App offen: Das Atelier zeigt trotzdem die des Projekts.
     assert.equal((await fetch(`${ui}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN }, body: JSON.stringify({ url: "http://127.0.0.1:1/" }) })).status, 200);
     await page.reload();
