@@ -295,7 +295,8 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
     }
     const bildHinweise = bildPfade.map((p, i) => `Referenzbild ${i + 1}: @${p}`).join("\n");
     const gPrompt = `${system}\n\n${prompt}${bildHinweise ? `\n\n${bildHinweise}` : ""}\n\nAntworte ausschließlich als gültiges JSON gemäß diesem Schema (kein Markdown):\n${JSON.stringify(schema)}`;
-    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", gPrompt], { cwd: wurzel, zeitMs: 120000 });
+    // Der Prompt enthält Seitentext: nur über die Standardeingabe, nie als Argument (Windows startet notfalls über eine Shell).
+    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: gPrompt, cwd: wurzel, zeitMs: 120000 });
     const parsed = jsonAusTextLesen(r.aus);
     if (parsed) return parsed;
     throw new Error(`gemini endete mit ${r.code}: ${(r.fehler || r.aus || "").trim().slice(-300)}`);

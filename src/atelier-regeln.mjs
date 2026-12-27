@@ -184,7 +184,9 @@ export function htmlBereinigen(html, max = 120000) {
 
 export function cssBereinigen(css, max = 90000) {
   return String(css || "").slice(0, max).replace(/<\/?[a-z!][^>]*>?/gi, "").replace(/@(?:import|charset|namespace)[^;]*;?/gi, "")
-    .replace(/url\(\s*(?!["']?(?:data:image\/(?:png|jpeg|webp|svg\+xml)|#))[^)]*\)/gi, "none").replace(/image-set\([^)]*\)/gi, "none").replace(/expression\s*\(|-moz-binding|behavior\s*:/gi, "").trim();
+    .replace(/url\(\s*(?!["']?(?:data:image\/(?:png|jpeg|webp|svg\+xml)|#))[^)]*\)/gi, "none").replace(/image-set\([^)]*\)/gi, "none").replace(/expression\s*\(|-moz-binding|behavior\s*:/gi, "")
+    // Zuletzt: Was die Ersetzungen oben erst zusammensetzen, darf kein Tag mehr ergeben („width<600px“ bleibt).
+    .replace(/<(?=[/!a-z?])/gi, "\\3c ").trim();
 }
 
 /** Gleicht fehlende und überzählige Klammern aus, damit ein CSS-Stück das nächste nicht verschluckt. */

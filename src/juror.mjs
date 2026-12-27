@@ -62,8 +62,8 @@ async function geminiFragen(system, text, bildPfade, { modell = "", cwd = proces
   const prompt = `${system}\n\n${text}\n\nBild 1 (A): @${bildPfade[0]}\nBild 2 (B): @${bildPfade[1]}\n\nAntworte ausschließlich als gültiges JSON gemäß diesem Schema (kein Markdown drumherum):\n${schemaText}`;
   const args = ["--skip-trust", "-o", "json"];
   if (modell && modell !== "sonnet") args.push("-m", modell);
-  args.push("-p", prompt);
-  const r = await cliStarten("gemini", args, { cwd });
+  args.push("-p", "Bearbeite den Auftrag aus der Standardeingabe.");
+  const r = await cliStarten("gemini", args, { stdinText: prompt, cwd });
   if (r.code !== 0 && !r.aus.trim()) throw new Error(`gemini endete mit ${r.code}: ${(r.fehler || r.aus).slice(-300)}`);
   try {
     const j = JSON.parse(r.aus);

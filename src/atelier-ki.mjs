@@ -218,7 +218,7 @@ export async function appLesen({ quelle, seite: s, geraet = "handy" }) {
 export async function aufnehmen({ quelle, seiten, geraet = "handy", messen = true, ganz = false }) {
   const b = await browserHolen();
   const ansicht = ANSICHT[geraet === "desktop" ? "desktop" : "handy"];
-  const k = await b.newContext({ ...ansicht, bypassCSP: true, reducedMotion: "reduce", locale: "de-DE" });
+  const k = await b.newContext({ ...ansicht, bypassCSP: !quelle.html, reducedMotion: "reduce", locale: "de-DE" });
   try {
     const seite = await k.newPage(), bilder = [], fehler = [];
     if (quelle.html) { await seite.setContent(quelle.html, { waitUntil: "load", timeout: 30000 }).catch(() => {}); await seite.evaluate(() => document.fonts.ready.then(() => true)).catch(() => {}); }
