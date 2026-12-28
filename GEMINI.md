@@ -14,6 +14,8 @@ Zielgröße, Namen, Überlauf und Ladezeit sind messbar und werden nie abgeschw�
 
 Figuren/Maskottchen: `leifui-tools/figur` (src/figur-regeln.mjs) prüft Gesichtslinien (≤ 60 % Körperstrich, ≤ 1,8 px), spiegelgleiche Posen, Bewegungslinie, Standbild > 2,5 s, nur Vorderansicht, reduzierte Bewegung. Quellen in QUELLEN.md.
 
+Verfahren: Soll ein Design begründbar entstehen, `leifui_atelier` mit `aktion: "plan"` (kostet nichts), dem Menschen die Zahl der KI-Anfragen nennen und erst nach seinem Ja `aktion: "verfahren"` starten. Die Wahl trifft der Mensch, nie die KI.
+
 Sehen: Nach Änderungen an Farben oder Layout `leifui_sehen` aufrufen, `korrekturen[].aenderungen[].nach` übernehmen und das Bild `bogenBild` ansehen.
 
 Formulare: Nach jeder Änderung an Eingabefeldern `leifui_formular` aufrufen und `stellen[].nach` übernehmen.

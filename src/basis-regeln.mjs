@@ -50,7 +50,7 @@ export function impeccableLesen({ code, aus = "", fehler = "" }) {
 }
 
 // Gleiches Thema in beiden Werkzeugen: Hier zählt die Messung von LeifUI, der Impeccable-Fund bleibt sichtbar.
-const GLEICHES_THEMA = { "low-contrast": "kontrast", "nested-cards": "karte-in-karte", "line-length": "zeilenlaenge" };
+export const GLEICHES_THEMA = { "low-contrast": "kontrast", "nested-cards": "karte-in-karte", "line-length": "zeilenlaenge" };
 
 /** Fasst gleiche Impeccable-Regeln zusammen und ordnet LeifUI-Befunde zum selben Thema zu. */
 export function zusammenfuehren(funde, befunde = []) {

@@ -5,8 +5,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DATEN } from "./orte.mjs";
-import { cliStarten, codexIsoliertVorbereiten } from "./cli-start.mjs";
+import { cliStarten, codexFehler, codexStarten } from "./cli-start.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
+import { geminiModell, geminiUmgebung } from "./ki-zugang.mjs";
 import { JUROR_SCHEMA, schemaStrikt, anbieterKette, istFatalerJurorFehler, jurorAuftrag, jurorAntwortLesen, urteilVerbinden } from "./juror-regeln.mjs";
 
 export async function rubrikLaden(name = "rubrik") {
@@ -33,37 +34,27 @@ async function codexFragen(system, text, bildPfade, { modell = "", cwd = process
   const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-codex-"));
   const schemaDatei = path.join(tmp, "schema.json");
   const ausDatei = path.join(tmp, "antwort.json");
-  const codexHome = await codexIsoliertVorbereiten({ modell });
   try {
     await writeFile(schemaDatei, JSON.stringify(schemaStrikt(JUROR_SCHEMA)));
     const args = ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "--color", "never", "-c", 'model_reasoning_effort="low"', "--output-schema", schemaDatei, "-o", ausDatei];
     if (modell && modell !== "sonnet") args.push("-m", modell);
     for (const p of bildPfade) args.push("-i", p);
     args.push("-");
-    const r = await cliStarten("codex", args, { stdinText: `${system}\n\n${text}`, cwd, env: codexHome.env });
+    const r = await codexStarten(args, { stdinText: `${system}\n\n${text}`, cwd, modell });
     const inhalt = await readFile(ausDatei, "utf8").catch(() => r.aus);
-    if (r.code !== 0 && !inhalt.trim()) {
-      const detail = (r.fehler || r.aus || "").trim().slice(-300);
-      throw new Error(`codex endete mit ${r.code}: ${detail}`);
-    }
-    if (r.code !== 0 && !jurorAntwortLesen(inhalt)) {
-      const detail = (r.fehler || inhalt || "").trim().slice(-300);
-      throw new Error(`codex endete mit ${r.code}: ${detail}`);
-    }
+    if (r.code !== 0 && !jurorAntwortLesen(inhalt)) throw new Error(codexFehler(r));
     return inhalt;
   } finally {
     await rm(tmp, { recursive: true, force: true }).catch(() => {});
-    await rm(codexHome.homeDir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
 async function geminiFragen(system, text, bildPfade, { modell = "", cwd = process.cwd() } = {}) {
   const schemaText = JSON.stringify(JUROR_SCHEMA);
   const prompt = `${system}\n\n${text}\n\nBild 1 (A): @${bildPfade[0]}\nBild 2 (B): @${bildPfade[1]}\n\nAntworte ausschließlich als gültiges JSON gemäß diesem Schema (kein Markdown drumherum):\n${schemaText}`;
-  const args = ["--skip-trust", "-o", "json"];
-  if (modell && modell !== "sonnet") args.push("-m", modell);
+  const args = ["--skip-trust", "-o", "json", ...(modell && modell !== "sonnet" ? ["-m", modell] : geminiModell())];
   args.push("-p", "Bearbeite den Auftrag aus der Standardeingabe.");
-  const r = await cliStarten("gemini", args, { stdinText: prompt, cwd });
+  const r = await cliStarten("gemini", args, { stdinText: prompt, cwd, env: geminiUmgebung(process.env) });
   if (r.code !== 0 && !r.aus.trim()) throw new Error(`gemini endete mit ${r.code}: ${(r.fehler || r.aus).slice(-300)}`);
   try {
     const j = JSON.parse(r.aus);

@@ -217,6 +217,26 @@ Reichweite; ein 10 mm tieferer Griff würde sie erreichen und dafür oben verlie
 Ihr bequemer Bereich endet 15–30 mm über der Unterkante. Der Befund heißt deshalb „Griff anpassen“
 (Handy verschieben oder umgreifen) und ist ◐ Modell, kein gemessener Fehler.
 
+## Entwurfsverfahren (`src/verfahren-regeln.mjs`)
+
+Anders als oben wurden diese Arbeiten **nicht im Volltext gelesen**, geprüft sind Titel, Autoren und Kernaussage aus Kurzfassung
+oder Suchtreffer. Die Stufe ist deshalb vorläufig; bei arXiv-Arbeiten ist eine Begutachtung nicht geprüft. Sie begründen den **Aufbau** des Verfahrens und liefern keinen Messwert.
+
+| Regel im Verfahren | Beleg | Stufe | Grenze |
+|---|---|---|---|
+| Mehrere Entwürfe nebeneinander statt nacheinander | Dow u. a. 2010, ACM TOCHI 17(4), doi:10.1145/1879831.1879836 | B, vorläufig | 33 Personen, Werbegrafik; Übertragung auf KI-Entwürfe ist eine Annahme |
+| Entwürfe entstehen getrennt | Jansson und Smith 1991, Design Studies 12(1), 3–11 | B, vorläufig | Menschen, nicht KIs, hielten sich an gezeigte Beispiele |
+| Eigenart und Üblichkeit getrennt zeigen, Eigenart nie als Note | Hekkert, Snelders, van Wieringen 2003, Br. J. Psychology 94, 111–124 | B, vorläufig | Produkte, nicht Apps; eine Wiederholung mit Kleidung kam zu einem anderen Ergebnis |
+| Jeder Vergleich doppelt mit vertauschter Reihenfolge | Zheng u. a. 2023, arXiv:2306.05685; Shi u. a. 2024, arXiv:2406.07791 (15 Juroren, über 150.000 Bewertungen) | Vorabdruck | Textantworten, nicht Bilder |
+| Keine KI beurteilt Eigenes, solange eine andere da ist | Panickssery, Bowman, Feng 2024, arXiv:2404.13076 | Vorabdruck | an Texten gezeigt |
+| Rangfolge aus Paarvergleichen | Bradley und Terry 1952, Biometrika 39, 324–345 | Standardverfahren | – |
+| Der Mensch entscheidet | Luera u. a. 2025, arXiv:2510.08783; Peng, Bigham, Wu 2025, arXiv:2511.20513 | Vorabdruck | auch 20 Fachleute waren sich bei 12.000 Vergleichen kaum einig (Krippendorffs α = 0,25) |
+
+**Annahmen von LeifUI, nicht aus Studien:** klarer Favorit ab 90 %, mindestens 6 Urteile und 2 unabhängige KIs, höchstens 3 Finalisten,
+Zahl der Entwürfe und Reparaturen je Umfang, gleiche Gewichte für Farbe, Aufbau, Schrift und Form in der Eigenart. Das Protokoll nennt die Schwellen der Auswertung als Annahme.
+
+**Nicht belegt:** dass dieses Verfahren als Ganzes zu besseren Apps führt. Dafür fehlt ein Vergleich mit echten Nutzern.
+
 ## Offene Lücken
 
 - **Griffverteilung:** wie oft wird einhändig, mit zwei Daumen oder mit dem Zeigefinger

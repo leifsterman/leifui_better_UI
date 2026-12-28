@@ -87,13 +87,16 @@ textarea.feld{display:block;resize:vertical;min-height:88px;line-height:1.4}
 .reiter button:hover{background:rgb(0 0 0/.05);color:var(--tinte)}
 .reiter button[aria-current=true]{border-color:var(--tinte);color:var(--tinte);font-weight:700}
 .reiter button.offen::before{content:"+ "}
-.flaeche{flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:24px;justify-content:center}
+.flaeche{scrollbar-gutter:stable;flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:24px;justify-content:center}
 .blatt{flex:none;display:flex;flex-direction:column;gap:8px}
 .blatt .knopf{padding:0 9px;font-size:14px}
 .blatt .knopf.leise{padding:0 4px}
 .blatt .titel{display:flex;align-items:baseline;gap:8px;min-height:24px}
 .blatt .titel h2{font-size:17px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blatt .text{font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:38px}
+.blatt .text:empty{display:none}
+.ablauf .blatt .reihe{flex-wrap:nowrap}
+.ablauf .blatt .reihe .knopf{flex:1 1 auto}
 .geraet{position:relative;overflow:hidden;background:#fff;outline:2px solid var(--tinte)}
 .blatt.gewaehlt .geraet{outline:6px solid var(--tinte)}
 .geraet iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff}
@@ -102,6 +105,48 @@ textarea.feld{display:block;resize:vertical;min-height:88px;line-height:1.4}
 .geraet .flaechen{position:absolute;inset:0;display:grid;grid-template-rows:5fr 2fr 1fr}
 .leer{margin:auto;max-width:440px;display:grid;gap:16px;justify-items:start}
 .leer h2{font-size:24px;line-height:1.2}
+
+/* Verfahren: Schritte oben, darunter die Entwürfe in voller Breite */
+.nur-vorlesen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.werkraum.ablauf{grid-template-columns:minmax(0,1fr)}
+.werkraum.ablauf .baum,.werkraum.ablauf .tafel{display:none}
+.schritte{display:flex;flex:1 1 auto;min-width:0;gap:4px 20px;flex-wrap:wrap}
+.schritte li{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--gedimmt);white-space:nowrap}
+.schritte i{flex:none;width:22px;height:22px;display:grid;place-items:center;border:2px solid currentColor;font-style:normal;font-size:14px;font-weight:700;line-height:1}
+.schritte .fertig{color:var(--tinte)}
+.schritte .fertig i{background:var(--tinte);border-color:var(--tinte);color:#fff}
+.schritte .jetzt{color:var(--tinte);font-weight:700}
+.schritte .jetzt i{background:var(--gelb);border-color:var(--tinte)}
+.band.halt{background:var(--rosa)}
+.ergebnis{flex:1 0 100%;max-width:1040px;align-self:start;align-content:start;display:grid;gap:16px;padding:24px;background:var(--flaeche);border:2px solid var(--tinte);min-width:0}
+.ergebnis h2{font-size:28px;line-height:1.15;letter-spacing:-.02em;text-wrap:balance}
+.ergebnis>p{max-width:70ch}
+.rollen{overflow-x:auto}
+.ergebnis table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.ergebnis th,.ergebnis td{padding:10px 16px 10px 0;text-align:left;vertical-align:middle;border-top:1px solid var(--linie);font-weight:500}
+.ergebnis thead th{border:0;font-weight:700;vertical-align:bottom;white-space:nowrap}
+.ergebnis thead .klein{display:block;font-weight:500}
+.ergebnis tbody th{min-width:180px}
+.ergebnis tr.gewaehlt th{font-weight:700}
+.marke-wahl{display:inline-block;margin-left:8px;padding:1px 8px;background:var(--tinte);color:#fff;font-size:14px;font-weight:700;white-space:nowrap}
+.spanne{position:relative;display:block;width:180px;height:20px;background:linear-gradient(var(--linie),var(--linie)) 0 50%/100% 2px no-repeat}
+.spanne i{position:absolute;top:6px;height:8px;background:#b9b4a8}
+.spanne b{position:absolute;top:2px;width:6px;height:16px;margin-left:-3px;background:var(--tinte)}
+.ergebnis details li{padding:6px 0}
+.ergebnis summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.verfahren-feld{display:flex;flex-wrap:wrap;gap:24px 40px}
+.verfahren-feld .kosten{flex:1 0 100%}
+.kis legend{padding:0}
+.kis{margin:0;padding:0;border:0;min-width:0;display:grid;gap:6px}
+.kis label{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 16px 0 12px;background:var(--flaeche);border:2px solid var(--tinte);font-weight:700;cursor:pointer}
+.kis label:hover:not(.aus){background:var(--papier)}
+.kis input{appearance:none;flex:none;width:20px;height:20px;margin:0;border:2px solid var(--tinte);background:var(--flaeche);display:grid;place-items:center;cursor:inherit}
+.kis input:checked{background:var(--tinte)}
+.kis input:checked::before{content:"✓";color:#fff;font-size:14px;line-height:1}
+.kis .aus{color:var(--gedimmt);border-color:var(--linie);background:none;cursor:not-allowed}
+.kis .aus input{border-color:var(--linie)}
+.dialog pre{margin:0;max-height:50vh;overflow:auto;padding:12px;background:var(--papier);font:500 14px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.dialog:has(pre){max-width:860px}
 
 /* Rechte Tafel */
 .tafel{min-width:0;display:flex;flex-direction:column;background:var(--flaeche);border-left:1px solid var(--linie);overflow:hidden}
@@ -181,10 +226,23 @@ textarea.feld{display:block;resize:vertical;min-height:88px;line-height:1.4}
 @media(max-width:640px){
   .kopf .knopf{padding:0 10px;font-size:15px}
   .orte{order:7;flex:1 1 100%;margin:0}
-  .orte button{flex:1;min-height:44px}
+  .orte{min-width:0}
+  .orte button:not([data-ansicht=einzeln]){flex:0 0 auto}
+  .orte button{flex:1 1 auto;min-width:0;min-height:44px;padding:3px 8px 0}
   .projekt-wahl{order:8;flex:1 1 100%;max-width:none}
   .marke{display:none}
   .leiste .vorsatz{display:none}
+  .schritte{gap:4px 8px}
+  .schritte li:not(.jetzt) span:not(.nur-vorlesen){display:none}
+  .ergebnis{padding:16px}
+  .ergebnis h2{font-size:24px}
+  .ergebnis thead{position:absolute;clip-path:inset(50%)}
+  .ergebnis tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;padding:12px 0;border-top:1px solid var(--linie)}
+  .ergebnis tbody th{grid-column:1/-1}
+  .ergebnis tbody th,.ergebnis tbody td{padding:0;border:0}
+  .ergebnis td::before{content:attr(data-titel);display:block;font-size:14px;color:var(--gedimmt)}
+  .spanne{width:100%;max-width:140px}
+  .segment{flex-wrap:wrap}
   .start h2{font-size:30px}
   .start{padding-top:28px}
 }

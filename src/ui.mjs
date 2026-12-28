@@ -14,7 +14,8 @@ import { browserStarten } from "./browser-start.mjs";
 import { auftragBauen, zugriffErlaubt, feedbackAuftrag } from "./ui-regeln.mjs";
 import { GERAET_PRESETS, STUDIO_FORMEN, STUDIO_KI_AENDERN_SCHEMA, STUDIO_KI_VARIANTEN_SCHEMA, STUDIO_SCHRIFT_PAARE, androidAktionPruefen, entwurfName, startbarePakete, kiBilderPruefen, proxyZielPruefen, regelnAnwenden, regelnLesen, studioKiAuftrag, tokensAnwenden } from "./studio-regeln.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
-import { cliStarten, codexIsoliertVorbereiten, npmCmdEinstieg, shellArg } from "./cli-start.mjs";
+import { geminiUmgebung } from "./ki-zugang.mjs";
+import { cliStarten, codexFehler, codexStarten, npmCmdEinstieg, shellArg } from "./cli-start.mjs";
 import { anbieterKette, istFatalerJurorFehler, schemaStrikt } from "./juror-regeln.mjs";
 import { adbGeraete } from "./doctor-regeln.mjs";
 import { zieleLaden } from "./ziele.mjs";
@@ -270,7 +271,6 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
   }
   const tmp = await mkdtemp(path.join(os.tmpdir(), `leifui-studio-${provider}-`));
   const bildPfade = [];
-  let codexHome = null;
   try {
     for (let i = 0; i < bilder.length; i++) {
       const b = bilder[i];
@@ -283,26 +283,24 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
       const schemaDatei = path.join(tmp, "schema.json");
       const ausDatei = path.join(tmp, "antwort.json");
       await writeFile(schemaDatei, JSON.stringify(schemaStrikt(schema)));
-      codexHome = await codexIsoliertVorbereiten({});
       const cArgs = ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "--color", "never", "-c", 'model_reasoning_effort="low"', "--output-schema", schemaDatei, "-o", ausDatei];
       for (const p of bildPfade) cArgs.push("-i", p);
       cArgs.push("-");
-      const r = await cliStarten("codex", cArgs, { stdinText: `${system}\n\n${prompt}`, cwd: wurzel, env: codexHome.env, zeitMs: 120000 });
+      const r = await codexStarten(cArgs, { stdinText: `${system}\n\n${prompt}`, cwd: wurzel, zeitMs: 120000 });
       const inhalt = await readFile(ausDatei, "utf8").catch(() => r.aus);
       const parsed = jsonAusTextLesen(inhalt);
       if (parsed) return parsed;
-      throw new Error(`codex endete mit ${r.code}: ${(r.fehler || inhalt || "").trim().slice(-300)}`);
+      throw new Error(codexFehler(r));
     }
     const bildHinweise = bildPfade.map((p, i) => `Referenzbild ${i + 1}: @${p}`).join("\n");
     const gPrompt = `${system}\n\n${prompt}${bildHinweise ? `\n\n${bildHinweise}` : ""}\n\nAntworte ausschließlich als gültiges JSON gemäß diesem Schema (kein Markdown):\n${JSON.stringify(schema)}`;
     // Der Prompt enthält Seitentext: nur über die Standardeingabe, nie als Argument (Windows startet notfalls über eine Shell).
-    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: gPrompt, cwd: wurzel, zeitMs: 120000 });
+    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: gPrompt, cwd: wurzel, env: geminiUmgebung(process.env), zeitMs: 120000 });
     const parsed = jsonAusTextLesen(r.aus);
     if (parsed) return parsed;
     throw new Error(`gemini endete mit ${r.code}: ${(r.fehler || r.aus || "").trim().slice(-300)}`);
   } finally {
     await rm(tmp, { recursive: true, force: true }).catch(() => {});
-    if (codexHome?.homeDir) await rm(codexHome.homeDir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
@@ -341,7 +339,7 @@ function claudeProzessStarten(args, stdinText, cwd, env, timeoutMs = 120000) {
 }
 
 /** Oberfläche samt eigenem Server für die Vorschau (srv.vorschau). vorschauPort 0 = irgendein freier. */
-export function server({ vorschauPort = 0 } = {}) {
+export function server({ vorschauPort = 0, selbstBeenden = null } = {}) {
   const status = {
     proxyZiel: null,
     appKind: null,
@@ -399,7 +397,7 @@ export function server({ vorschauPort = 0 } = {}) {
     senden,
     beiAnfrage: () => { srv.letzteAnfrage = Date.now(); },
   });
-  const atelier = atelierServer({ token: TOKEN, vorschau, proxySetzen: (ziel) => { status.proxyZiel = ziel; } });
+  const atelier = atelierServer({ token: TOKEN, vorschau, proxySetzen: (ziel) => { status.proxyZiel = ziel; }, selbstBeenden });
   const srv = http.createServer(async (req, res) => {
     srv.letzteAnfrage = Date.now();
     try {
@@ -854,7 +852,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const portRoh = arg("port", "4177");
   const port = portRoh === "auto" ? 0 : (Number.isFinite(Number(portRoh)) ? Number(portRoh) : 4177);
   // Fester Nachbarport: Speicher und Anmeldungen der App in der Vorschau überstehen so einen Neustart.
-  const s = server({ vorschauPort: port && port < 65535 ? port + 1 : 0 });
+  const ruheMin = Number(arg("ende-nach", 0)), ende = async () => { await s.appBeenden(); await serverVergessen(); await s.atelier.beenden(); process.exit(0); };
+  // Nur der Hintergrundserver darf einem neueren Platz machen, nie einer, den jemand sichtbar gestartet hat.
+  const s = server({ vorschauPort: port && port < 65535 ? port + 1 : 0, selbstBeenden: ruheMin > 0 ? ende : null });
   s.listen(port, "127.0.0.1", () => {
     const echtPort = s.address()?.port || port;
     const adresse = `http://127.0.0.1:${echtPort}/?t=${TOKEN}`;
@@ -863,10 +863,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     serverMerken({ port: echtPort, token: TOKEN }).catch(() => {});
     // Gestartete Apps laufen unter Linux/macOS in eigener Prozessgruppe: beim Beenden mitnehmen.
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => s.appBeenden().then(() => process.exit(0)));
-    const ruheMin = Number(arg("ende-nach", 0));
     if (ruheMin > 0) setInterval(async () => {
       if (Date.now() - (s.letzteAnfrage || 0) < ruheMin * 60000 || await s.atelier.beschaeftigt()) return;
-      await s.appBeenden(); await serverVergessen(); await s.atelier.beenden(); process.exit(0);
+      await ende();
     }, 60000);
     if (process.argv.includes("--offen")) { if (win) spawn("cmd", ["/c", "start", "", adresse], { detached: true, stdio: "ignore" }).unref(); else execFile(process.platform === "darwin" ? "open" : "xdg-open", [adresse]); }
   });

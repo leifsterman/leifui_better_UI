@@ -1,7 +1,7 @@
 // LeifUI – gemeinsamer, Windows-fester CLI-Starter und isolierte Codex-Konfiguration.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { copyFile, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -60,18 +60,52 @@ export function cliStarten(cmd, args, { stdinText = "", cwd = process.cwd(), env
   return versuch(false).catch((e) => (e.code === "ENOENT" || e.code === "EINVAL" ? versuch(true) : Promise.reject(e)));
 }
 
+// Gemerkt für diesen Prozess: null = Einstellung von Codex, sonst das Modell, auf das ausgewichen wurde („“ = Standard der CLI).
+let codexErsatz = null;
+const MODELL_FEHLT = /model[^\n]*(not supported|does not exist|requires a newer version)/i;
+
+/** Die eigentliche Fehlerzeile der Codex-CLI statt des letzten Stücks ihrer Ausgabe. */
+export function codexFehler(r) {
+  const text = String(r.fehler || r.aus || "").trim(), zeile = text.split(/\r?\n/).filter((z) => /^ERROR:/.test(z)).at(-1)?.replace(/^ERROR:\s*/, "");
+  const grund = (zeile || text.slice(-300)).slice(0, 300);
+  return `codex endete mit ${r.code}: ${grund}${MODELL_FEHLT.test(grund) ? " Abhilfe: npm install -g @openai/codex@latest" : ""}`;
+}
+
+/** Modelle, die die installierte CLI kann: aus der Liste, die Codex selbst ablegt, das bevorzugte zuerst. */
+async function codexModelle() {
+  const liste = await readFile(path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "models_cache.json"), "utf8").then(JSON.parse).catch(() => null);
+  return (Array.isArray(liste?.models) ? liste.models : []).filter((m) => m?.visibility === "list" && /^[\w.:-]+$/.test(m.slug)).sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99)).map((m) => m.slug);
+}
+
+/**
+ * Startet `codex` in einer isolierten Umgebung. Kennt die CLI das eingestellte Modell nicht (die Codex-App stellt oft ein
+ * neueres ein als die installierte CLI kann), folgen Versuche mit den Modellen, die sie kann. Abgelehnte kosten nichts.
+ */
+export async function codexStarten(args, { modell = "", ...opts } = {}) {
+  const fest = Boolean(modell && modell !== "sonnet");
+  let r;
+  for (const ersatz of fest || codexErsatz !== null ? [codexErsatz] : [null, ...(await codexModelle()).slice(0, 3), ""]) {
+    const heim = await codexIsoliertVorbereiten({ modell, ersatz });
+    try { r = await cliStarten("codex", args, { ...opts, env: heim.env }); } finally { await rm(heim.homeDir, { recursive: true, force: true }).catch(() => {}); }
+    if (r.code === 0 && !fest) codexErsatz = ersatz;
+    if (r.code === 0 || !MODELL_FEHLT.test(codexFehler(r))) break;
+  }
+  return r;
+}
+
 /**
  * Bereitet ein temporäres CODEX_HOME ohne `[mcp_servers.*]` und Hooks vor
  * (verhindert 60-s-MCP-OAuth-Hänger auf Windows bei headless `codex exec`).
  */
-export async function codexIsoliertVorbereiten({ modell = "" } = {}) {
+export async function codexIsoliertVorbereiten({ modell = "", ersatz = null } = {}) {
   const homeDir = await mkdtemp(path.join(os.tmpdir(), "leifui-codex-home-"));
   const origDir = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
   const authPfad = path.join(origDir, "auth.json");
   if (existsSync(authPfad)) await copyFile(authPfad, path.join(homeDir, "auth.json")).catch(() => {});
 
   const zeilen = ['model_reasoning_effort = "low"'];
-  if (!modell || modell === "sonnet") {
+  if (ersatz) zeilen.unshift(`model = "${ersatz}"`);
+  else if (ersatz === null && (!modell || modell === "sonnet")) {
     const cfg = await readFile(path.join(origDir, "config.toml"), "utf8").catch(() => "");
     const m = cfg.match(/^\s*model\s*=\s*["']([^"'\r\n]+)["']/m);
     if (m) zeilen.unshift(`model = "${m[1]}"`);

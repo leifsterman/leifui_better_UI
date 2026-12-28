@@ -39,6 +39,30 @@ Code die Paletten: zu ähnliche Farben werden gemeldet, zu schwacher Kontrast de
 Varianten eines Stils bekommen stattdessen **eine** Achse, die sich ändern darf (Aufbau, Gewichtung, Dichte,
 Farbmenge, Navigation, Form, Bild, Ton). Alles andere bleibt, damit man sieht, was die Achse bewirkt.
 
+## Festes Verfahren
+
+Neben dem freien Weg gibt es einen festen (`leifui verfahren`), für den Fall, dass am Ende begründbar sein soll, warum es dieses
+Design wurde. Er nutzt dieselben Bausteine, aber die Regeln stehen vorher fest.
+
+```
+ Plan ─► Entwerfen ─► Messen ─► Reparieren ─► Jury ─► Du entscheidest ─► Protokoll
+ (Prüfsumme) (getrennt)  (Browser,    (nur bei weniger  (blind,   (blind)
+                          Impeccable)  Messfehlern)      doppelt)
+```
+
+- **Besonders, aber messbar:** Der Code teilt Karten aus und lässt Schriften weg, die Impeccable als zu oft gesehen meldet. Welche das
+  sind, fragt LeifUI bei jedem Lauf die geladene Fassung von Impeccable, statt ihre Liste zu übernehmen. Ein bewusst üblicher Entwurf
+  desselben Auftrags liefert den Nullpunkt; der Abstand dazu heißt Eigenart. Er fließt in keine Wertung ein.
+- **Drei Arten von Aussagen bleiben getrennt:** Messwert (●), Meinung einer KI (○), Entscheidung des Menschen (◆). Es gibt keine Gesamtnote.
+- **Jury:** Paarvergleiche, jeder doppelt mit vertauschter Reihenfolge. Keine KI beurteilt Eigenes, solange eine andere da ist. Die
+  Unsicherheit kommt aus wiederholtem Ziehen der Urteile. Unter 6 Urteilen oder 2 unabhängigen KIs nennt LeifUI höchstens eine Tendenz.
+- **Blind:** Vor der Wahl liefert der Server weder Urheber noch Jury-Ergebnis, auch nicht an den Mod. Wer vorher aufdeckt, sieht das im Protokoll.
+- **Ausfälle:** Kontingent oder Anmeldung weg: Die KI fällt für den Lauf aus. Einzelne unbrauchbare Antwort: zweiter Versuch, dann
+  übernimmt eine andere KI. Jede Abweichung vom Plan steht im Protokoll.
+
+App-Fenster (`leifui app`), Atelier und Claude-Mod (`claude-mod/`) zeigen denselben Lauf auf demselben lokalen Server. Der Mod
+rechnet nichts selbst: Er liest den Stand, zeigt ihn und schickt die Entscheidungen.
+
 ## Selbstkritik mit Sperrklinke
 
 Eine Runde „Verbessern“:
@@ -93,6 +117,8 @@ Bildbeschreibung, keine Kommentare und keine Screenshots.
 |---|---|
 | **KI-App** (Claude, Codex, Gemini) | MCP-Werkzeug `leifui_atelier`: startet das Atelier und nennt die Adresse für den eingebauten Browser, zeigt eine Vergleichstafel als Bild direkt im Chat, liest Kommentare samt Screenshots. Die Chat-KI kann auch **eigene** Designs einreichen |
 | **PowerShell** | `leifui atelier` öffnet ein eigenes Fenster; jeder Schritt geht auch als Befehl (`leifui atelier varianten 2 --anzahl 4`) |
+| **Eigene App** | `leifui app`: dasselbe Fenster unabhängig von einem Projekt, unter Windows mit Startsymbol |
+| **Claude-Mod** | `/leifui <Beschreibung>`: Plan, Fortschritt, blinde Wahl und Ergebnis neben dem Chat |
 | **Browser** | dieselbe Oberfläche unter `127.0.0.1` |
 | **Weitergeben** | eine HTML-Datei ohne Server, klickbar auf jedem Gerät |
 
@@ -103,5 +129,6 @@ in der offenen Oberfläche von selbst.
 
 - Entwürfe nutzen die lokale Anmeldung von Claude Code, Codex oder Gemini CLI und deren Kontingent.
 - Die Simulation zeigt Bedienung und Wege, keine echten Daten und keine Fachlogik.
-- Der KI-Juror kann irren. Er entscheidet nur, ob eine Überarbeitung den alten Stand ersetzt, nie die Wahl zwischen Designs.
+- Der KI-Juror kann irren. Er entscheidet, ob eine Überarbeitung den alten Stand ersetzt. Zwischen Designs gibt er im Verfahren nur eine Meinung ab; wählen tut der Mensch.
+- Das Verfahren zeigt, welcher dieser Entwürfe besser abschneidet, nicht, ob es bessere gäbe. Echte Nutzertests ersetzt es nicht.
 - Schriften lädt der Browser von Google Fonts; ohne Netz erscheinen Ersatzschriften.

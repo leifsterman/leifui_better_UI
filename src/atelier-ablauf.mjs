@@ -1,4 +1,5 @@
 // LeifUI Atelier – Abläufe: Richtungen, Varianten, ganze App, Bereiche, Selbstkritik, Bilder. Läuft im lokalen Server.
+// Das Verfahren (mehrere KIs, Messung, Jury, blinde Wahl) steht in verfahren-ablauf.mjs und nutzt diese Bausteine.
 // KI, Browser und Bildgenerator kommen von außen herein (Tests setzen Attrappen ein).
 import { randomBytes } from "node:crypto";
 import { regelnAnwenden, kiBilderPruefen, proxyZielPruefen } from "./studio-regeln.mjs";
@@ -8,11 +9,27 @@ import {
 } from "./atelier-regeln.mjs";
 import { auftrag, uebergabeText } from "./atelier-auftraege.mjs";
 import { dokumentBauen, mitVorschlag } from "./atelier-dokument.mjs";
+import { GLEICHES_THEMA } from "./basis-regeln.mjs";
+import { blindMachen, verdeckt, verfahrenAblauf } from "./verfahren-ablauf.mjs";
+import { ergebnisSatz } from "./verfahren-regeln.mjs";
 
 const jetzt = () => new Date().toISOString();
 const GESTOPPT = "Gestoppt.";
 
-export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel, juror, bridge, appZugang = () => null, gleichzeitig = Number(process.env.LEIFUI_ATELIER_GLEICHZEITIG) || 4 }) {
+/** Funde von Impeccable als Messfehler. Was LeifUI im Browser selbst misst (Kontrast, Karte in Karte, Zeilenlänge), zählt nicht doppelt. */
+export function impeccableFehler({ funde = [] }) {
+  const aus = new Map();
+  for (const f of funde) if (!f.hinweis && !Object.hasOwn(GLEICHES_THEMA, f.art)) aus.set(`${f.art}|${f.stelle}`, { seite: "alle", quelle: "impeccable", art: f.art, bereich: "", text: `Impeccable: ${kurz(f.name, 80)}${f.stelle ? ` (${kurz(f.stelle, 120)})` : ""}` });
+  return [...aus.values()];
+}
+/** Fehlerzahl zweier Messungen, vergleichbar gemacht: Lief Impeccable nur bei einer, zählt es bei keiner. */
+export function fehlerZahlen(a, b) {
+  const beide = a.impeccable?.ok && b.impeccable?.ok, zahl = (x) => x.fehler.filter((f) => beide || f.quelle !== "impeccable").length;
+  return [zahl(a), zahl(b)];
+}
+const messungVon = (a) => ({ fehler: a.fehler.slice(0, 60), anzahl: a.fehler.length, impeccable: a.impeccable ? { ok: a.impeccable.ok, anzahl: a.fehler.filter((f) => f.quelle === "impeccable").length, grund: a.impeccable.grund } : null, zeit: jetzt() });
+
+export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel, juror, bridge, appZugang = () => null, impeccable = null, merkmale = null, vorschau = null, kiStand = () => [], vorab = null, gleichzeitig = Number(process.env.LEIFUI_ATELIER_GLEICHZEITIG) || 4 }) {
   const projekte = new Map(), jobs = new Map(), schlangen = new Map();
   let version = 1, jobNr = 0, wartende = [];
   const geaendert = () => { version++; const w = wartende; wartende = []; w.forEach((f) => f()); };
@@ -31,6 +48,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       const laden = speicher.laden(id).then((p) => {
         // Nach einem Neustart laufen keine Aufträge mehr: angefangene Designs ehrlich als abgebrochen zeigen.
         for (const k of p.knoten) if (k.status === "entsteht") k.status = "abgebrochen";
+        for (const v of p.verfahren || []) if (v.status === "läuft") v.status = "abgebrochen";
         return p;
       });
       projekte.set(id, laden);
@@ -73,9 +91,9 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
   const jobSicht = ({ kinder, versprechen, stopp, ...j }) => j;
   const schritt = (j, text) => { j.schritt = text; geaendert(); };
-  const fragen = (j, a, { bilder = [], aufwand = "low" } = {}) => platz(() => {
+  const fragen = (j, a, { bilder = [], aufwand = "low", anbieter = undefined } = {}) => platz(() => {
     if (j.stopp) throw new Error(GESTOPPT);
-    return ki({ ...a, bilder, aufwand, beiStart: (p) => { if (j.stopp) p.kill(); j.kinder.add(p); p.on?.("close", () => j.kinder.delete(p)); } });
+    return ki({ ...a, bilder, aufwand, anbieter, beiStart: (p) => { if (j.stopp) p.kill(); j.kinder.add(p); p.on?.("close", () => j.kinder.delete(p)); } });
   });
   /** Führt Teilarbeiten gleichzeitig aus; ein Fehler bricht die übrigen nicht ab. */
   const alle = (j, liste, fn) => Promise.all(liste.map(async (x, i) => {
@@ -90,6 +108,8 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   };
   const seiteVon = (p, sid) => { const s = p.seiten.find((x) => x.id === sid); if (!s) throw new Error(`Seite „${kurz(sid, 30)}“ gibt es nicht. Vorhanden: ${p.seiten.map((x) => x.id).join(", ")}.`); return s; };
   const fertigesDesign = (p, wer) => { const k = knotenFinden(p, wer); if (!k.seiten.length) throw new Error(`Design ${k.nr} hat noch keine fertige Seite.`); return k; };
+  /** Während eines Verfahrens bleibt jeder Entwurf, wie er ist: Sonst vergliche die Jury etwas anderes als der Mensch. */
+  const freiesDesign = (p, wer) => { const k = fertigesDesign(p, wer), v = k.verfahren && p.verfahren?.find((x) => x.id === k.verfahren); if (v && ["läuft", "entscheiden"].includes(v.status)) throw new Error("Dieser Entwurf gehört zu einem Verfahren. Erst wählen, dann weiterarbeiten."); return k; };
 
   async function dokument(id, wer, { stand = null, runde = null, vorschlag = null, dateien = null, kennwort } = {}) {
     const p = await holen(id), k = knotenFinden(p, wer);
@@ -99,12 +119,18 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       if (!v) throw new Error("Vorschlag nicht gefunden.");
       d = mitVorschlag(d, { seite: r.seite, bereich: r.bereich, html: v.html, css: v.css });
     }
-    return dokumentBauen({ titel: `${p.titel} – ${k.titel}`, dna: k.dna, dateien: d, reihenfolge: p.seiten.map((s) => s.id), bilder: await speicher.bilderKarte(id, k.bilder), bridge, kennwort });
+    return dokumentBauen({ titel: `${p.titel} – ${verdeckt(p, k) ? `Entwurf ${k.nr}` : k.titel}`, dna: k.dna, dateien: d, reihenfolge: p.seiten.map((s) => s.id), bilder: await speicher.bilderKarte(id, k.bilder), bridge, kennwort });
   }
   async function aufnahme(id, k, { seiten = null, dateien = null, messen = true, ganz = true } = {}) {
     const p = await holen(id), liste = p.seiten.filter((s) => k.seiten.includes(s.id) && (!seiten || seiten.includes(s.id)));
-    const quelle = p.art === "app" ? { ...appZugang(p), css: (dateien || await speicher.entwurfLesen(id, k.id)).css } : { html: await dokument(id, k.id, { dateien }) };
-    return aufnehmen({ quelle, seiten: liste, geraet: p.geraet, messen, ganz });
+    const quelle = await quelleVon(id, k, dateien);
+    const [a, i] = await Promise.all([aufnehmen({ quelle, seiten: liste, geraet: p.geraet, messen, ganz }), messen && impeccable && quelle.html ? impeccable(quelle.html) : null]);
+    return i ? { ...a, fehler: [...a.fehler, ...impeccableFehler(i)], impeccable: { ok: i.ok && i.vollstaendig, grund: i.grund } } : a;
+  }
+  /** Woher Browser und Messung ein Design bekommen: als Dokument oder als CSS über der laufenden App. */
+  async function quelleVon(id, k, dateien = null) {
+    const p = await holen(id);
+    return p.art === "app" ? { ...appZugang(p), css: (dateien || await speicher.entwurfLesen(id, k.id)).css } : { html: await dokument(id, k.id, { dateien }) };
   }
 
   /** Prüft und speichert eine Startseite samt Stylesheet und Navigation. */
@@ -122,17 +148,17 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
   async function messenMerken(id, kid) {
     const p = await holen(id), k = knotenFinden(p, kid);
-    const { fehler } = await aufnahme(id, k).catch(() => ({ fehler: null }));
-    if (fehler) await aendern(id, () => { k.messung = { fehler: fehler.slice(0, 60), anzahl: fehler.length, zeit: jetzt() }; });
-    return fehler;
+    const a = await aufnahme(id, k).catch(() => null);
+    if (a) await aendern(id, () => { k.messung = messungVon(a); });
+    return a?.fehler ?? null;
   }
   const nachbereiten = async (id, kid, j, runden) => { if (j.stopp) return; if (runden > 0) await verbessernLauf(id, kid, j, runden); else await messenMerken(id, kid); };
 
-  async function seitenSichern(id, j) {
+  async function seitenSichern(id, j, frage = (a) => fragen(j, a)) {
     const p = await holen(id);
     if (p.seiten.length) return;
     schritt(j, "Plant die Seiten der App");
-    const r = await fragen(j, auftrag.seiten(p)), s = seitenBereinigen(r.seiten);
+    const r = await frage(auftrag.seiten(p)), s = seitenBereinigen(r.seiten);
     await aendern(id, (x) => { x.seiten = s.length ? s : seitenBereinigen(["Start"]); if (x.titelOffen && r.titel) x.titel = kurz(r.titel, 48); delete x.titelOffen; });
   }
 
@@ -185,7 +211,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
 
   async function varianten(id, wer, { anzahl, wunsch = "", bilder = [], runden = 0, seed = Date.now() } = {}) {
-    const p = await holen(id), basis = fertigesDesign(p, wer), n = klemme(anzahl, 1, MAX.varianten, 4), r = klemme(runden, 0, MAX.runden, 0), eigene = kiBilderPruefen(bilder, MAX.anhaenge);
+    const p = await holen(id), basis = freiesDesign(p, wer), n = klemme(anzahl, 1, MAX.varianten, 4), r = klemme(runden, 0, MAX.runden, 0), eigene = kiBilderPruefen(bilder, MAX.anhaenge);
     const achsen = achsenAusteilen(n, seed, p.knoten.filter((k) => k.eltern === basis.id && k.achse && k.status === "fertig").map((k) => k.achse));
     return job(id, "varianten", `${n} Variante${n > 1 ? "n" : ""} von ${basis.nr}`, async (j) => {
       const kommentare = offeneKommentare(p, basis.id);
@@ -206,7 +232,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
 
   // ---- Ganze App
   async function ausbauen(id, wer, { seiten = null, runden = 0 } = {}) {
-    const p = await holen(id), k = fertigesDesign(p, wer);
+    const p = await holen(id), k = freiesDesign(p, wer);
     if (p.art === "app") throw new Error("Bei einer bestehenden App gilt das Design schon für alle Seiten.");
     const fehlend = p.seiten.filter((s) => !k.seiten.includes(s.id) && (!seiten?.length || seiten.includes(s.id)));
     if (!fehlend.length) throw new Error("Alle Seiten sind schon entworfen. Neue Seiten zuerst anlegen.");
@@ -232,7 +258,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
 
   // ---- Einzelne Bereiche
   async function bereich(id, wer, { seite, bereich: name, selektor = null, anzahl, wunsch = "", bilder = [] } = {}) {
-    const p = await holen(id), k = fertigesDesign(p, wer), n = klemme(anzahl, 1, MAX.bereich, 3), eigene = kiBilderPruefen(bilder, MAX.anhaenge), app = p.art === "app";
+    const p = await holen(id), k = freiesDesign(p, wer), n = klemme(anzahl, 1, MAX.bereich, 3), eigene = kiBilderPruefen(bilder, MAX.anhaenge), app = p.art === "app";
     if (app ? !selektor : !kennungOk(name)) throw new Error("Bitte zuerst einen Bereich auswählen.");
     const s = name === "navigation" && !app ? { id: "alle", titel: "alle Seiten" } : seiteVon(p, seite || p.seiten[0].id);
     const d = await speicher.entwurfLesen(id, k.id);
@@ -290,7 +316,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
 
   async function zurueck(id, wer, stand) {
-    const p = await holen(id), k = knotenFinden(p, wer), n = klemme(stand, 0, k.stand - 1, null);
+    const p = await holen(id), k = freiesDesign(p, wer), n = klemme(stand, 0, k.stand - 1, null);
     if (n == null || k.stand < 1) throw new Error("Es gibt keinen früheren Stand.");
     await nacheinander(`d:${id}:${k.id}`, async () => {
       await speicher.standAblegen(id, k.id, k.stand);
@@ -303,6 +329,17 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
 
   // ---- Selbstkritik
+  /** Lässt ein Design überarbeiten und baut daraus die neuen Dateien. frage: stellt den Auftrag an eine KI. */
+  async function ueberarbeitet(p, k, d, lage, frage) {
+    if (p.art === "app") { const r = await frage(auftrag.appUeberarbeiten(p, k, d.css, lage)); return { neu: { css: `${d.css}\n${regelCss(r.regeln)}`, navigation: "", seiten: {} }, satz: kurz(r.satz, 300) }; }
+    const r = await frage(auftrag.ueberarbeiten(p, k, { ...d, seiten: p.seiten.filter((s) => d.seiten[s.id]).map((s) => ({ id: s.id, html: d.seiten[s.id] })) }, lage));
+    const neu = { css: r.css?.trim() ? `${d.css}\n${cssSauber(r.css)}` : d.css, navigation: d.navigation, seiten: { ...d.seiten } };
+    for (const b of r.bereiche || []) {
+      if (b.bereich === "navigation") neu.navigation = bereichErsetzen(neu.navigation, "navigation", b.html) ?? neu.navigation;
+      else if (neu.seiten[b.seite]) neu.seiten[b.seite] = bereichErsetzen(neu.seiten[b.seite], b.bereich, b.html) ?? neu.seiten[b.seite];
+    }
+    return { neu, satz: kurz(r.satz, 300) };
+  }
   const fehlerText = (f) => [...new Set(f.map((x) => `${x.seite}: ${x.text}`))].slice(0, 24);
   async function verbessernLauf(id, kid, j, runden) {
     const p = await holen(id), k = knotenFinden(p, kid), app = p.art === "app";
@@ -313,57 +350,47 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       const bereiche = app ? [] : p.seiten.filter((s) => d.seiten[s.id]).map((s) => `${s.id}: ${bereicheListe(d.seiten[s.id]).join(", ")}`);
       const gezeigt = alt.bilder.slice(0, MAX.bilder);
       const kritik = kritikLesen(await fragen(j, auftrag.kritik(p, { messung: fehlerText(alt.fehler), seiten: gezeigt.map((b) => b.seite), bereiche }), { bilder: gezeigt }), p.kriterien);
-      await aendern(id, () => { k.kritik = { ...kritik, stand: k.stand }; k.messung = { fehler: alt.fehler.slice(0, 60), anzahl: alt.fehler.length, zeit: jetzt() }; });
+      await aendern(id, () => { k.kritik = { ...kritik, stand: k.stand }; k.messung = messungVon(alt); });
       if (!kritik.befunde.length && !alt.fehler.length && !kommentare.length) break;
 
       schritt(j, `Design ${k.nr}, Runde ${i}: Überarbeitung`);
       const lage = { kritik, messung: fehlerText(alt.fehler), kommentare, bilder: anhang.length, abgelehnt };
-      let neu, satz;
-      if (app) {
-        const r = await fragen(j, auftrag.appUeberarbeiten(p, k, d.css, lage), { bilder: anhang, aufwand: "medium" });
-        neu = { css: `${d.css}\n${regelCss(r.regeln)}`, navigation: "", seiten: {} }; satz = kurz(r.satz, 300);
-      } else {
-        const r = await fragen(j, auftrag.ueberarbeiten(p, k, { ...d, seiten: p.seiten.filter((s) => d.seiten[s.id]).map((s) => ({ id: s.id, html: d.seiten[s.id] })) }, lage), { bilder: anhang, aufwand: "medium" });
-        neu = { css: r.css?.trim() ? `${d.css}\n${cssSauber(r.css)}` : d.css, navigation: d.navigation, seiten: { ...d.seiten } }; satz = kurz(r.satz, 300);
-        for (const b of r.bereiche || []) {
-          if (b.bereich === "navigation") neu.navigation = bereichErsetzen(neu.navigation, "navigation", b.html) ?? neu.navigation;
-          else if (neu.seiten[b.seite]) neu.seiten[b.seite] = bereichErsetzen(neu.seiten[b.seite], b.bereich, b.html) ?? neu.seiten[b.seite];
-        }
-      }
+      const { neu, satz } = await ueberarbeitet(p, k, d, lage, (a) => fragen(j, a, { bilder: anhang, aufwand: "medium" }));
       if (j.stopp) return;
       schritt(j, `Design ${k.nr}, Runde ${i}: Vergleich alt gegen neu`);
       const frisch = await aufnahme(id, k, { dateien: neu });
       // Der Juror sieht die Seiten, die sich sichtbar geändert haben (höchstens drei), als je ein Bild.
       const anders = alt.bilder.filter((b) => frisch.bilder.find((n) => n.seite === b.seite)?.data !== b.data).slice(0, 3).map((b) => b.seite);
+      const [fehlerAlt, fehlerNeu] = fehlerZahlen(alt, frisch);
       let e;
       if (!anders.length) e = { angenommen: false, grund: "keine sichtbare Änderung" };
-      else if (kommentare.length) e = frisch.fehler.length > alt.fehler.length ? { angenommen: false, grund: `${frisch.fehler.length - alt.fehler.length} neue Messfehler` } : { angenommen: true, grund: "deine Kommentare umgesetzt" };
-      else if (frisch.fehler.length > alt.fehler.length) e = rundeAnnehmen({ fehlerAlt: alt.fehler.length, fehlerNeu: frisch.fehler.length });
+      else if (kommentare.length) e = fehlerNeu > fehlerAlt ? { angenommen: false, grund: `${fehlerNeu - fehlerAlt} neue Messfehler` } : { angenommen: true, grund: "deine Kommentare umgesetzt" };
+      else if (fehlerNeu > fehlerAlt) e = rundeAnnehmen({ fehlerAlt, fehlerNeu });
       else {
         const eines = async (a) => { const l = a.bilder.filter((b) => anders.includes(b.seite)); return l.length === 1 ? l[0] : { media_type: "image/png", data: Buffer.from(await tafel(l.map((b) => ({ ...b, titel: b.seite })))).toString("base64") }; };
         const [bildAlt, bildNeu] = [await eines(alt), await eines(frisch)];
         const u = await platz(() => juror(bildAlt, bildNeu, { ziel: kurz(p.auftrag, 600), rubrik: { kriterien: p.kriterien } }));
-        e = rundeAnnehmen({ urteil: u.urteil, fehlerAlt: alt.fehler.length, fehlerNeu: frisch.fehler.length });
+        e = rundeAnnehmen({ urteil: u.urteil, fehlerAlt, fehlerNeu });
       }
       if (e.angenommen) {
-        await neuerStand(id, k, neu, { art: "kritik", text: satz, grund: e.grund, fehler: [alt.fehler.length, frisch.fehler.length] });
+        await neuerStand(id, k, neu, { art: "kritik", text: satz, grund: e.grund, fehler: [fehlerAlt, fehlerNeu] });
         await erledigen(id, kommentare.map((c) => c.id));
-        await aendern(id, () => { k.messung = { fehler: frisch.fehler.slice(0, 60), anzahl: frisch.fehler.length, zeit: jetzt() }; });
+        await aendern(id, () => { k.messung = messungVon(frisch); });
         alt = frisch; hintereinander = 0;
       } else {
         abgelehnt.push(`${satz} (${e.grund})`); hintereinander++;
-        await aendern(id, () => { k.verlauf.push({ stand: k.stand, zeit: jetzt(), angenommen: false, art: "kritik", text: satz, grund: e.grund, fehler: [alt.fehler.length, frisch.fehler.length] }); });
+        await aendern(id, () => { k.verlauf.push({ stand: k.stand, zeit: jetzt(), angenommen: false, art: "kritik", text: satz, grund: e.grund, fehler: [fehlerAlt, fehlerNeu] }); });
       }
     }
   }
   async function verbessern(id, wer, { runden } = {}) {
-    const p = await holen(id), k = fertigesDesign(p, wer), n = klemme(runden, 1, MAX.runden, 2);
+    const p = await holen(id), k = freiesDesign(p, wer), n = klemme(runden, 1, MAX.runden, 2);
     return job(id, "verbessern", `Selbstkritik für ${k.nr}`, async (j) => { await verbessernLauf(id, k.id, j, n); j.fertig = 1; }, { knoten: k.id });
   }
 
   // ---- Bilder
   async function bild(id, wer, { platz: name = null } = {}) {
-    const p = await holen(id), k = knotenFinden(p, wer);
+    const p = await holen(id), k = freiesDesign(p, wer);
     let text;
     if (name) {
       const d = await speicher.entwurfLesen(id, k.id);
@@ -400,8 +427,9 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
     return k;
   }
 
+  const verfahren = verfahrenAblauf({ speicher, holen, aendern, job, schritt, fragen, platz, juror, aufnahme, quelleVon, dokument, entwurfSpeichern, seitenSichern, neuerStand, ueberarbeitet, regelCss, appLesen, appZugang, fehlerZahlen, merkmale, vorschau, kiStand, vorab });
   return {
-    holen, warten, dokument, richtungen, varianten, ausbauen, bereich, uebernehmen, zurueck, verbessern, bild, einreichen,
+    ...verfahren, holen, warten, dokument, richtungen, varianten, ausbauen, bereich, uebernehmen, zurueck, verbessern, bild, einreichen,
     version: () => version,
     jobs: (projekt) => [...jobs.values()].filter((j) => !projekt || j.projekt === projekt).map(jobSicht),
     job: (jid) => { const j = jobs.get(jid); if (!j) throw new Error("Auftrag unbekannt."); return jobSicht(j); },
@@ -436,7 +464,12 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       if (p.art === "app") for (const k of p.knoten) if (k.seiten.length) k.seiten = neu.map((x) => x.id);
       return neu.at(-1);
     }),
-    waehlen: (id, wer) => aendern(id, (p) => { const k = knotenFinden(p, wer); p.gewaehlt = k.id; k.verworfen = false; return k; }),
+    async waehlen(id, wer) {
+      const p = await holen(id), k = knotenFinden(p, wer);
+      // Steht im Verfahren die Wahl an, ist diese Wahl die Entscheidung.
+      if ((p.verfahren || []).some((v) => v.id === k.verfahren && v.status === "entscheiden")) await verfahren.entscheiden(id, { design: k.nr });
+      return aendern(id, () => { p.gewaehlt = k.id; k.verworfen = false; return k; });
+    },
     markieren: (id, wer, { gemerkt, verworfen, titel }) => aendern(id, (p) => {
       const k = knotenFinden(p, wer);
       if (gemerkt != null) { k.gemerkt = Boolean(gemerkt); if (k.gemerkt) k.verworfen = false; }
@@ -460,7 +493,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       const ks = (wer?.length ? wer.map((w) => fertigesDesign(p, w)) : p.knoten.filter((k) => k.seiten.length && !k.verworfen).slice(-8)).slice(0, 8);
       if (!ks.length) throw new Error("Noch keine fertigen Designs.");
       const bilder = await Promise.all(ks.map((k) => aufnahme(id, k, { seiten: [seite || p.seiten[0].id], messen: false, ganz: false })));
-      const da = ks.map((k, i) => ({ ...bilder[i].bilder[0], titel: `${k.nr}  ${k.titel}`, text: kurz(k.idee, 120) })).filter((x) => x.data);
+      const da = ks.map((k, i) => ({ ...bilder[i].bilder[0], ...(verdeckt(p, k) ? { titel: `Entwurf ${k.nr}`, text: "" } : { titel: `${k.nr}  ${k.titel}`, text: kurz(k.idee, 120) }) })).filter((x) => x.data);
       if (!da.length) throw new Error("Diese Seite ist in den Designs noch nicht entworfen.");
       return tafel(da);
     },
@@ -469,7 +502,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       return tafel(a.bilder.map((b) => ({ ...b, titel: p.seiten.find((s) => s.id === b.seite)?.titel || b.seite })));
     },
     async ausgeben(id, wer) {
-      const p = await holen(id), k = fertigesDesign(p, wer || p.gewaehlt || ""), basis = `${id}-design-${k.nr}`;
+      const p = await holen(id), k = freiesDesign(p, wer || p.gewaehlt || ""), basis = `${id}-design-${k.nr}`;
       const css = (await speicher.entwurfLesen(id, k.id)).css;
       const datei = p.art === "app" ? await speicher.ausgabe(id, `${basis}.css`, css) : await speicher.ausgabe(id, `${basis}.html`, await dokument(id, k.id));
       const text = uebergabeText(p, k, { datei, css });
@@ -477,8 +510,9 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
     },
     /** Projekt ohne die HTML-Texte der Vorschläge, dafür mit Bereichen und Bildplätzen je Design. */
     async sicht(id) {
-      const p = await holen(id);
-      return { ...p, id, bereichsrunden: p.bereichsrunden.map((r) => ({ ...r, vorschlaege: r.vorschlaege.map(({ titel, idee, css }) => ({ titel, idee, ...(p.art === "app" ? { css } : {}) })) })) };
+      const p = blindMachen(await holen(id));
+      const titel = (e) => p.knoten.find((k) => k.id === e.knoten)?.titel || "Entwurf";
+      return { ...p, id, ...(p.verfahren ? { verfahren: p.verfahren.map((v) => (v.auswertung ? { ...v, satz: ergebnisSatz(v.auswertung, v.entwuerfe.map(titel)) } : v)) } : {}), bereichsrunden: p.bereichsrunden.map((r) => ({ ...r, vorschlaege: r.vorschlaege.map(({ titel, idee, css }) => ({ titel, idee, ...(p.art === "app" ? { css } : {}) })) })) };
     },
     async designInfo(id, wer) {
       const p = await holen(id), k = knotenFinden(p, wer), d = await speicher.entwurfLesen(id, k.id);

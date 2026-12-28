@@ -3,9 +3,10 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { browserStarten } from "./browser-start.mjs";
-import { cliStarten, codexIsoliertVorbereiten } from "./cli-start.mjs";
+import { cliStarten, codexFehler, codexStarten } from "./cli-start.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
 import { anbieterKette, istFatalerJurorFehler, schemaStrikt } from "./juror-regeln.mjs";
+import { geminiModell, geminiUmgebung } from "./ki-zugang.mjs";
 import { axePruefen, ruhigWarten } from "./testpersonen-browser.mjs";
 
 const jsonLesen = (roh) => {
@@ -25,27 +26,24 @@ async function mitAnbieter(anbieter, { system, text, schema, bilder, modell, auf
     return ende.structured_output ?? jsonLesen(ende.result);
   }
   const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-atelier-"));
-  let heim = null;
   try {
     const pfade = [];
     for (const [i, b] of bilder.entries()) { const p = path.join(tmp, `bild-${i + 1}.${b.media_type.split("/")[1].replace("jpeg", "jpg")}`); await writeFile(p, Buffer.from(b.data, "base64")); pfade.push(p); }
     if (anbieter === "codex") {
-      heim = await codexIsoliertVorbereiten({});
       const s = path.join(tmp, "schema.json"), a = path.join(tmp, "antwort.json");
       await writeFile(s, JSON.stringify(schemaStrikt(schema)));
-      const r = await cliStarten("codex", ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "--color", "never", "--output-schema", s, "-o", a, ...pfade.flatMap((p) => ["-i", p]), "-"], { stdinText: `${system}\n\n${text}`, cwd: tmp, env: heim.env, zeitMs, beiStart });
+      const r = await codexStarten(["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "--color", "never", "-c", `model_reasoning_effort="${aufwand}"`, "--output-schema", s, "-o", a, ...pfade.flatMap((p) => ["-i", p]), "-"], { stdinText: `${system}\n\n${text}`, cwd: tmp, zeitMs, beiStart });
       const j = jsonLesen(await readFile(a, "utf8").catch(() => r.aus));
-      if (!j) throw new Error(`codex endete mit ${r.code}: ${(r.fehler || r.aus).trim().slice(-300)}`);
+      if (!j) throw new Error(codexFehler(r));
       return j;
     }
     // Der lange Auftrag geht über die Standardeingabe: Windows begrenzt Befehlszeilen auf rund 32.000 Zeichen.
-    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: `${system}\n\n${text}\n\n${pfade.map((p, i) => `Bild ${i + 1}: @${p}`).join("\n")}\n\nAntworte nur als gültiges JSON nach diesem Schema:\n${JSON.stringify(schema)}`, cwd: tmp, zeitMs, beiStart });
+    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", ...geminiModell(), "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: `${system}\n\n${text}\n\n${pfade.map((p, i) => `Bild ${i + 1}: @${p}`).join("\n")}\n\nAntworte nur als gültiges JSON nach diesem Schema:\n${JSON.stringify(schema)}`, cwd: tmp, env: geminiUmgebung(process.env), zeitMs, beiStart });
     const j = jsonLesen(r.aus);
     if (!j) throw new Error(`gemini endete mit ${r.code}: ${(r.fehler || r.aus).trim().slice(-300)}`);
     return j;
   } finally {
     await rm(tmp, { recursive: true, force: true }).catch(() => {});
-    if (heim) await rm(heim.homeDir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
@@ -158,7 +156,7 @@ function seiteVermessen() {
 }
 
 let browser = null, schliessUhr = null;
-async function browserHolen() {
+export async function browserHolen() {
   clearTimeout(schliessUhr);
   schliessUhr = setTimeout(() => browserSchliessen(), 60000); schliessUhr.unref?.();
   if (browser?.isConnected()) return browser;
@@ -168,7 +166,7 @@ async function browserHolen() {
 }
 export async function browserSchliessen() { clearTimeout(schliessUhr); const b = browser; browser = null; await b?.close().catch(() => {}); }
 
-const ANSICHT = { desktop: { viewport: { width: 1280, height: 800 } }, handy: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
+export const ANSICHT = { desktop: { viewport: { width: 1280, height: 800 } }, handy: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
 async function appOeffnen(k, seite, quelle, s, geraet) {
   // Das Cookie öffnet nur LeifUIs lokale Vorschau; sie reicht die App durch.
   await k.addCookies([{ ...quelle.cookie, url: quelle.basis, sameSite: "Strict", httpOnly: true }]);
@@ -178,6 +176,16 @@ async function appOeffnen(k, seite, quelle, s, geraet) {
   if (!r || r.status() >= 500) throw new Error("Die App antwortet nicht. Läuft sie unter der angegebenen Adresse?");
   await seite.waitForTimeout(900);
   if (quelle.css) await seite.addStyleTag({ content: quelle.css });
+}
+
+/** Zeigt eine Seite eines Entwurfs oder der laufenden App und wartet, bis sie ruhig ist. */
+export async function quelleOeffnen(k, seite, quelle, s, geraet) {
+  if (!quelle.html) await appOeffnen(k, seite, quelle, s, geraet);
+  else {
+    await seite.setContent(quelle.html, { waitUntil: "load", timeout: 30000 }).catch(() => {});
+    await seite.evaluate((id) => { for (const e of document.querySelectorAll("[data-bildschirm]")) e.hidden = e.dataset.bildschirm !== id; return document.fonts.ready.then(() => true); }, s.id).catch(() => {});
+  }
+  await ruhigWarten(seite, 1500);
 }
 
 /** Läuft im Browser: CSS-Variablen und die wichtigsten Elemente der App als Selektoren. */

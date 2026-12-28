@@ -178,6 +178,12 @@ Idee nach einem YouTube-Video von NAKA über Kontrast in Kunst und Design (Hervo
 erkennbare Absicht). Grundlage war eine vom Projektinhaber gelieferte Zusammenfassung, nicht das Video selbst; Adresse nachtragen.
 Übernommen sind nur Gedanken, kein Bild und kein Text. Messverfahren, Gewichte und Schwellen sind eigene Annahmen (◐). Farbabstand: OKLab (Björn Ottosson).
 
+## Entwurfsverfahren und Claude-Mod (`src/verfahren-regeln.mjs`, `claude-mod/`)
+
+Belege und Annahmen stehen in [EVIDENZ.md](EVIDENZ.md), Abschnitt „Entwurfsverfahren“. Die Prüfung durch [Impeccable](https://impeccable.style)
+(Paul Bakaus, Apache-2.0) läuft über das unveränderte npm-Paket. Welche Schriften als zu oft gesehen gelten, kommt aus einem Lauf dieses
+Pakets auf eigenen Probeseiten; übernommen ist keine Liste und kein Code. Jedes Protokoll nennt Urheber, Lizenz und Quelle.
+
 ## Veröffentlichen
 
 Keine Rechtsberatung; diese Punkte halten das Werkzeug veröffentlichungsfähig:

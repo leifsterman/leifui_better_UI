@@ -3,14 +3,14 @@
 //   leifui basis [dateien|ordner …] [--url <a,b>] [--nur-basis] [--json] [--ausgabe <ordner>] [Schalter von „pruefen“]
 // Impeccable ist ein eigenes Projekt von Paul Bakaus (Apache-2.0) und wird unverändert über npx von npm geladen.
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { cliStarten } from "./cli-start.mjs";
-import { SRC, berichtBasis, projektWurzel, skriptArgumente } from "./orte.mjs";
+import { berichtBasis, projektWurzel, skriptArgumente } from "./orte.mjs";
+import { impeccablePruefen } from "./impeccable-lauf.mjs";
 import { ordnerImProjekt } from "./statisch-server.mjs";
 import { ohneToken } from "./projekt-regeln.mjs";
-import { IMPECCABLE, basisMd, impeccableArgumente, impeccableLesen, ladeArgumente, nennung, ortLesen, zusammenfuehren } from "./basis-regeln.mjs";
+import { IMPECCABLE, basisMd, nennung, zusammenfuehren } from "./basis-regeln.mjs";
 
 // Schalter von „pruefen“, die einen Wert haben: Der Wert ist dann kein Ziel.
 const MIT_WERT = new Set(["--persona", "--alter", "--geraet", "--aufgabe", "--parallel", "--name", "--vergleich"]);
@@ -45,35 +45,6 @@ const ordner = ausgabe ? path.resolve(wurzel, ausgabe) : path.join(berichtBasis(
 await mkdir(ordner, { recursive: true });
 const sagen = (t) => { if (!json) console.log(t); };
 
-/** npx als JS-Datei neben node oder im PATH: startet überall ohne Shell, Adressen mit & bleiben ganz. */
-function npxDatei() {
-  if (process.env.LEIFUI_NPX) return process.env.LEIFUI_NPX; // Ersatz für Tests
-  const js = [path.dirname(process.execPath), ...String(process.env.PATH || "").split(path.delimiter)].filter((d) => path.isAbsolute(d))
-    .flatMap((d) => [path.join(d, "node_modules", "npm", "bin", "npx-cli.js"), path.join(d, "..", "lib", "node_modules", "npm", "bin", "npx-cli.js"), path.join(d, "..", "share", "nodejs", "npm", "bin", "npx-cli.js")])
-    .find((d) => existsSync(d));
-  if (!js) throw new Error("npx nicht gefunden (gehört zu Node.js/npm)");
-  return js;
-}
-
-/** Laden in einem leeren Ordner: .npmrc und node_modules des geprüften Projekts sollen das Paket nicht unterschieben. */
-async function impeccableLaden() {
-  const leer = await mkdtemp(path.join(os.tmpdir(), "leifui-basis-"));
-  try {
-    await writeFile(path.join(leer, "package.json"), '{"private":true}');
-    const r = await cliStarten(process.execPath, [npxDatei(), ...ladeArgumente(path.join(SRC, "basis-ort.mjs"))], { cwd: leer, zeitMs: 180000 });
-    const ort = ortLesen(r.aus);
-    if (!ort) throw new Error(r.fehler.trim().split(/\r?\n/).at(-1) || `npx endete mit ${r.code}`);
-    return ort;
-  } finally { await rm(leer, { recursive: true, force: true }).catch(() => {}); }
-}
-
-async function impeccable() {
-  try {
-    // Der Lauf selbst startet im Projekt, damit dessen .impeccable/config.json und DESIGN.md gelten.
-    return impeccableLesen(await cliStarten(process.execPath, [await impeccableLaden(), ...impeccableArgumente([...dateien, ...adressen])], { cwd: wurzel, zeitMs: 300000 }));
-  } catch (e) { return { ok: false, vollstaendig: false, funde: [], grund: ohneToken(e.message) }; }
-}
-
 async function leifui() {
   if (nurBasis) return { status: "aus", befunde: [] };
   const ziel = adressen.length ? ["--url", adressen.join(",")] : lokal ? [] : null;
@@ -91,7 +62,7 @@ async function leifui() {
 
 sagen(nennung());
 sagen(`1/2 Impeccable läuft (offizielles npm-Paket ${IMPECCABLE.paket}, beim ersten Mal wird es geladen) …`);
-const basis = await impeccable();
+const basis = await impeccablePruefen([...dateien, ...adressen], { cwd: wurzel });
 sagen(basis.ok ? `    ${basis.funde.length} Funde${basis.vollstaendig ? "" : `, unvollständig: ${basis.grund}`}` : `    nicht gelaufen: ${basis.grund}`);
 if (!nurBasis) sagen("2/2 LeifUI läuft …");
 const oben = await leifui();

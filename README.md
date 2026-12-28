@@ -10,7 +10,7 @@ design-token fidelity), simulated personas (12–90 years) and an MCP server for
 
 *(Deutsch: [LIESMICH.md](LIESMICH.md) · Concept: [BEDIENBARKEIT-KONZEPT.md](BEDIENBARKEIT-KONZEPT.md) · Evidence: [EVIDENZ.md](EVIDENZ.md) · Rules & personas: [KONZEPT.md](KONZEPT.md) · Sources: [QUELLEN.md](QUELLEN.md))*
 
-**Status:** v3.10 combines the deterministic **usability measurement core** (`bedienung`, `vergleich`, `entdecken`, `schwarm`, `verbesserung`, `abgleich`), **checks for alignment, forms and vision** (`ausrichtung`, `formular`, `sehen`), the **Atelier** for generating and comparing designs (`leifui atelier`), **Studio v2 Dual-Emulator** (`leifui ui` with built-in demo app & 390/1280 live view), **3-Axis Variants & Goal Profiles** (`leifui varianten`, `leifui ziele`), and **multi-provider freedom** (Claude Code, Codex CLI, Gemini CLI, or 100 % offline rules). The earlier ML/GPU training scripts (goldset, Bradley-Terry weight training, UIClip/Colab GPU) remain frozen in git history up to `d116b9e`.
+**Status:** v3.11 combines the deterministic **usability measurement core** (`bedienung`, `vergleich`, `entdecken`, `schwarm`, `verbesserung`, `abgleich`), **checks for alignment, forms and vision** (`ausrichtung`, `formular`, `sehen`), the **Atelier** for generating and comparing designs (`leifui atelier`), a **fixed design procedure** with blind choice (`leifui verfahren`, also as standalone window `leifui app` and as Claude mod), **Studio v2 Dual-Emulator** (`leifui ui` with built-in demo app & 390/1280 live view), **3-Axis Variants & Goal Profiles** (`leifui varianten`, `leifui ziele`), and **multi-provider freedom** (Claude Code, Codex CLI, Gemini CLI, or 100 % offline rules). The earlier ML/GPU training scripts (goldset, Bradley-Terry weight training, UIClip/Colab GPU) remain frozen in git history up to `d116b9e`.
 
 ## Evidence layers
 
@@ -60,6 +60,23 @@ npx impeccable install
 
 If you find it useful, star [pbakaus/impeccable](https://github.com/pbakaus/impeccable). Impeccable is licensed under Apache-2.0. LeifUI is an independent project, not affiliated with or endorsed by Impeccable.
 
+## Design by procedure: standalone app and Claude mod
+
+`leifui verfahren "Watering plan for house plants"` runs one fixed procedure instead of a single prompt:
+
+1. **Plan:** goal, criteria, seed and decision rules are fixed and hashed before the first draft exists.
+2. **Draft:** Claude, GPT and Gemini (whichever you are signed in to) design independently. Code deals different layouts, type and colour strategies. One deliberately ordinary draft serves as the reference.
+3. **Measure:** a real browser and [Impeccable](#built-on-impeccable) check every draft.
+4. **Repair:** measured errors are fixed. A new version stays only if it has measurably fewer errors.
+5. **Jury:** the AIs compare two drafts at a time, twice with swapped order. No AI judges its own work while another one is available.
+6. **You decide** before you see who made what and what the jury said.
+
+The protocol keeps measurements (●), AI opinions (○) and your decision (◆) apart and says so when there is no clear winner. What is backed by studies and what is an assumption: [EVIDENZ.md](EVIDENZ.md).
+
+- **Standalone app:** `leifui app` opens its own window. `leifui app --installieren` adds Start menu and desktop shortcuts on Windows.
+- **Claude mod:** `/leifui <what to design>` shows plan, progress, blind choice and result in a pane next to the chat. From a clone: `claude plugin marketplace add .`, then `claude plugin install leifui@leifui`.
+- **Cost:** the AIs run through your own sign-ins and use their quota. The plan shows the number of requests before anything starts. Gemini only runs with free access or Google sign-in, never through a paid key.
+
 ## Compare with other apps
 
 `leifui vergleich --app my-app.mjs` measures the same core tasks (add a task, tick it off) in freely usable web apps that need no account (Super Productivity, TodoMVC) and in your own app, under identical conditions: same browser, devices, hands and network rule, 5 repetitions in fresh contexts by default, app order rotated per repetition. The report shows median and range per cell and lists where your app trails the best one only when the gap exceeds a tolerance and holds up (exact Mann-Whitney U, p < 0.05, with Cliff's delta). No overall grade.
@@ -80,6 +97,8 @@ If you find it useful, star [pbakaus/impeccable](https://github.com/pbakaus/impe
 | `leifui init --mcp` | Auto-detect tokens & dev URL, create `leifui.json` and `.mcp.json` (`--gitignore`, `--zielprofil`) |
 | `leifui projekt [dir] [--pruefen]` | Detect the languages and parts of a project, start them and test every UI, mixed stacks included: Kotlin, Java, Dart, JavaScript, TypeScript, C#, C++, Python, R, Julia, Mojo, PHP, Ruby, Go, Rust (SQL through the app that shows the data), and static pages (`index.html` or `lokal` in `leifui.json`), which LeifUI serves itself. Starts nothing without `--pruefen`, never installs anything |
 | `leifui atelier` | **Atelier**: generate several app designs, click through them, vary, comment and refine them with self-critique (also as MCP tool `leifui_atelier`) |
+| `leifui verfahren "<task>"` | **Design procedure**: independent drafts by several AIs, measured in the browser and by Impeccable, repaired, compared blind, chosen by you (see [above](#design-by-procedure-standalone-app-and-claude-mod)) |
+| `leifui app` | The same as a standalone window with its own projects folder |
 | `leifui ui --offen` | Start **Studio v2** (`390 Touch + 1280 Desktop` Dual-Emulator, built-in demo app, live check, multi-provider AI) |
 | `leifui basis [files] --url <url>` | Runs [Impeccable](https://impeccable.style) first, then LeifUI on top, one combined report (see [Built on Impeccable](#built-on-impeccable)) |
 | `leifui pruefen --url <url>` | Rule layer and personas (perception, comprehension, motor/thumb, findability, conventions, moments, WCAG 2.2) |

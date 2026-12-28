@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atelierVerbinden, fensterOeffnen } from "./atelier-client.mjs";
+import { verfahrenZeilen } from "./verfahren-regeln.mjs";
 
 export const HILFE = `leifui atelier – mehrere Designs entwerfen, vergleichen, durchklicken und verbessern
 
@@ -11,6 +12,7 @@ export const HILFE = `leifui atelier – mehrere Designs entwerfen, vergleichen,
   leifui atelier neu "Einkaufsliste für WGs"         Projekt anlegen und 4 Stilrichtungen entwerfen
          [--anzahl 4] [--seiten "Start,Listen,Profil"] [--stil "ruhig, viel Weiß"] [--geraet handy|desktop]
          [--kriterium "Geht es einhändig?"] [--app http://localhost:3000 --seiten "Start=/,Profil=/profil"] [--runden 1] [--bild skizze.png]
+  leifui verfahren "Einkaufsliste für WGs"           dasselbe nach festem Ablauf mit Messung, Jury und Protokoll
   leifui atelier stand                               Stammbaum, offene Kommentare, laufende Aufträge
   leifui atelier richtungen [--anzahl 4]             weitere Stilrichtungen
   leifui atelier varianten 2 [--anzahl 4]            Varianten im Stil von Design 2
@@ -27,7 +29,7 @@ export const HILFE = `leifui atelier – mehrere Designs entwerfen, vergleichen,
 
 Überall möglich: --projekt <name>, --wunsch "…", --ohne-warten`;
 
-const SCHALTER = new Set(["ohne-warten", "hilfe"]), MEHRFACH = new Set(["kriterium", "bild"]);
+const SCHALTER = new Set(["ohne-warten", "hilfe", "nur-plan", "json", "installieren", "entfernen", "ohne-fenster"]), MEHRFACH = new Set(["kriterium", "bild"]);
 /** Zerlegt Argumente in Befehl, Werte und Optionen. */
 export function argumenteLesen(argv) {
   const werte = [], o = {};
@@ -75,7 +77,7 @@ export function standText({ projekt: p, projekte, baum, jobs }) {
   if (!p) return 'Noch kein Projekt. Anfangen mit: leifui atelier neu "Was soll die App können?"';
   const offen = p.kommentare.filter((c) => !c.erledigt), laeuft = jobs.filter((j) => !j.ende), nr = (id) => p.knoten.find((k) => k.id === id)?.nr;
   return [
-    `${p.titel} (${p.id})`, p.seiten.length ? `Seiten: ${p.seiten.map((s) => s.id).join(", ")}` : null, "", baum,
+    `${p.titel} (${p.id})`, p.seiten.length ? `Seiten: ${p.seiten.map((s) => s.id).join(", ")}` : null, ...verfahrenZeilen(p), "", baum,
     ...p.bereichsrunden.slice(-3).filter((r) => r.uebernommen == null).map((r) => `\nFassungen für „${r.bereich || r.selektor}“ in Design ${nr(r.knoten)}, Runde ${r.id}:\n${r.vorschlaege.map((v, i) => `  ${i + 1}  ${v.titel}: ${v.idee}`).join("\n")}`),
     offen.length ? `\nOffene Kommentare:\n${offen.map((c) => `  Design ${nr(c.knoten)}${c.bereich || c.selektor ? `, ${c.bereich || c.selektor}` : ""}: ${c.text || "(Bild)"}${c.bilder.length ? ` [${c.bilder.length} Bild(er)]` : ""}`).join("\n")}` : null,
     laeuft.length ? `\nLäuft gerade:\n${laeuft.map((j) => `  ${j.titel}: ${j.schritt}`).join("\n")}` : null,
