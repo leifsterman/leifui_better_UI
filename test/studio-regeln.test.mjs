@@ -100,9 +100,9 @@ test("Android: startbare Apps aus der Paketabfrage", () => {
 });
 
 /** Adresse und Cookie der App-Vorschau: eigener Server neben der Oberfläche. */
-async function vorschauVon(srv) {
+async function vorschauVon(srv, app = null) {
   await srv.vorschau.bereit;
-  const { basis, cookie } = srv.vorschau.zugang();
+  const { basis, cookie } = app ? await srv.vorschau.appZugang({ origin: `http://127.0.0.1:${app.address().port}` }) : srv.vorschau.zugang();
   return { basis, port: Number(new URL(basis).port), cookie: `${cookie.name}=${cookie.value}` };
 }
 
@@ -179,7 +179,7 @@ test("UI-Server: Entwurf-CRUD, Übernahme/Rollback und Reverse-Proxy mit Bridge"
 
     // Die Vorschau leitet MockApp weiter und injiziert die Bridge
     await fetch(`${base}/api/studio/ziel`, { method: "POST", headers: hdr, body: JSON.stringify({ url: `http://127.0.0.1:${appPort}/app` }) });
-    const appHtml = await (await fetch(`${v.basis}/app`, zugang)).text();
+    const appHtml = await (await fetch(`${(await vorschauVon(srv, appSrv)).basis}/app`, zugang)).text();
     assert.match(appHtml, /<title>MockApp<\/title>/);
     assert.match(appHtml, /\/studio-bridge\.js/);
 
@@ -225,7 +225,7 @@ test("UI-Server: WebSockets der App laufen durch den Proxy, fremde Herkunft nich
   const port = srv.address().port, appOrigin = `http://127.0.0.1:${appSrv.address().port}`;
   try {
     await fetch(`http://127.0.0.1:${port}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify({ url: appOrigin }) });
-    const v = await vorschauVon(srv);
+    const v = await vorschauVon(srv, appSrv);
     let gesetzt;
     const verbinden = (origin) => new Promise((ok) => {
       const a = http.request({ host: "127.0.0.1", port: v.port, path: "/hmr", headers: { connection: "Upgrade", upgrade: "websocket", origin, cookie: `${v.cookie}; s=1` } });
@@ -258,7 +258,7 @@ test("UI-Server: Abbruch mitten in der Antwort der App lässt den Server weiterl
   const base = `http://127.0.0.1:${srv.address().port}`, kopf = { "x-leifui-token": TOKEN };
   try {
     await fetch(`${base}/api/studio/ziel`, { method: "POST", headers: { ...kopf, "content-type": "application/json" }, body: JSON.stringify({ url: `http://127.0.0.1:${appSrv.address().port}` }) });
-    const v = await vorschauVon(srv), zugang = { cookie: v.cookie };
+    const v = await vorschauVon(srv, appSrv), zugang = { cookie: v.cookie };
     assert.equal((await fetch(`${v.basis}/reisst`, { headers: zugang })).status, 502);
     await assert.rejects(fetch(`${v.basis}/langsam`, { headers: zugang, signal: AbortSignal.timeout(200) }));
     await new Promise((r) => setTimeout(r, 100));
@@ -283,7 +283,7 @@ test("UI-Server: eigene /api-Adressen der App gehen an die App, LeifUIs Aufrufe 
   const base = `http://127.0.0.1:${srv.address().port}`;
   try {
     await fetch(`${base}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify({ url: `http://127.0.0.1:${appSrv.address().port}` }) });
-    const v = await vorschauVon(srv), cookie = { cookie: `${v.cookie}; s=1` };
+    const v = await vorschauVon(srv, appSrv), cookie = { cookie: `${v.cookie}; s=1` };
     const app = async (pfad, mehr = {}) => (await fetch(v.basis + pfad, { headers: cookie, ...mehr })).json();
     assert.deepEqual(await app("/api/geraete?t=123"), { app: "/api/geraete?t=123", methode: "GET", inhalt: "", cookie: "s=1" });
     assert.equal((await app("/api/emulator", { method: "POST", body: "x=1" })).inhalt, "x=1");
@@ -351,7 +351,7 @@ test("UI-Server: Vorschau lässt Zeichensatz, Kompression und nachgeladene HTML-
   await new Promise((r) => appSrv.listen(0, "127.0.0.1", r));
   const srv = uiServer();
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  const port = srv.address().port, v = await vorschauVon(srv);
+  const port = srv.address().port, v = await vorschauVon(srv, appSrv);
   const holen = (pfad, dest) => new Promise((ok, nein) => http.request({ host: "127.0.0.1", port: v.port, path: pfad, headers: { cookie: v.cookie, "sec-fetch-dest": dest } }, (a) => {
     const teile = [];
     a.on("data", (d) => teile.push(d));

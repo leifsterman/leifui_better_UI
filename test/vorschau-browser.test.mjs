@@ -45,7 +45,7 @@ async function mitStudio(app, f, aufUpgrade = null) {
       await page.click("#studioUrlLaden");
       return page.frameLocator("iframe.st-frame");
     };
-    await f({ page, srv, ui, appUrl, vorschau: srv.vorschau.zugang().basis, oeffnen, fehler });
+    await f({ page, srv, ui, appUrl, vorschau: (await srv.vorschau.appZugang({ origin: appUrl })).basis, oeffnen, fehler });
   } finally {
     await browser?.close();
     await srv.atelier.beenden();
@@ -212,7 +212,7 @@ test("Atelier: laufende App als klickbare Vorschau mit Entwurfs-CSS, Aufnahme ü
     assert.equal((await fetch(`${ui}/api/studio/ziel`, { method: "POST", headers: { "x-leifui-token": TOKEN }, body: JSON.stringify({ url: "http://127.0.0.1:1/" }) })).status, 200);
     await page.reload();
     await titel.filter({ hasText: "Garten /beete" }).waitFor();
-    const gelesen = await appLesen({ quelle: { ...srv.vorschau.zugang(), css: "" }, seite: { pfad: "/beete" } });
+    const gelesen = await appLesen({ quelle: { ...(await srv.vorschau.appZugang({ origin: appUrl })), css: "" }, seite: { pfad: "/beete" } });
     assert.ok(gelesen.tokens.some((t) => t.name === "--akzent"));
     assert.match(gelesen.selektoren.join(), /Garten \/beete/);
     assert.deepEqual(fehler, []);

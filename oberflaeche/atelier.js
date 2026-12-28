@@ -1,8 +1,8 @@
 // LeifUI Atelier – Oberfläche. Zustand kommt vom lokalen Server (/api/atelier/stand), hier liegt nur die Ansicht.
 (() => {
   const TOKEN = document.querySelector('meta[name="leifui-token"]').content;
-  // Die laufende App liegt auf einem eigenen Port: Ihre Skripte kommen so nicht an diese Seite und den Schlüssel.
-  const VORSCHAU = document.querySelector('meta[name="leifui-vorschau"]'), APP = `http://${location.hostname}:${VORSCHAU.content}`;
+  // Jede laufende App liegt auf einem eigenen Port: Ihre Skripte kommen so nicht an diese Seite, den Schlüssel oder andere Apps.
+  const VORSCHAU = document.querySelector('meta[name="leifui-vorschau"]'), appAdresse = () => `http://${location.hostname}:${S.vorschauPort || VORSCHAU.content}`;
   const $ = (s) => document.querySelector(s);
   const S = { version: 0, p: null, projekte: [], jobs: [], max: {}, ansicht: "vergleich", gruppe: null, wahl: null, seite: null, pc: false, waehlen: false, bereich: null, runde: null, nr: null, stand: null, tafel: "varianten", neu: false, info: null, infoKey: "", gemeldet: new Set(), f: {} };
 
@@ -109,7 +109,7 @@
   }
   function uebernehmenStand(z) {
     const vorher = S.p;
-    Object.assign(S, { version: z.version, projekte: z.projekte, jobs: z.jobs, max: z.max, bildgenerator: z.bildgenerator, standardKriterien: z.standardKriterien });
+    Object.assign(S, { version: z.version, projekte: z.projekte, jobs: z.jobs, vorschauPort: z.vorschauPort, max: z.max, bildgenerator: z.bildgenerator, standardKriterien: z.standardKriterien });
     S.p = z.projekt;
     if (vorher?.id !== S.p?.id) { Object.assign(S, { wahl: S.p?.gewaehlt || null, gruppe: null, seite: null, bereich: null, runde: null, nr: null, stand: null, pc: S.p?.geraet === "desktop", infoKey: "" }); for (const j of S.jobs) if (j.ende) S.gemeldet.add(j.id); }
     if (S.p && !design()) { S.wahl = (S.p.knoten.find((k) => !k.verworfen) || S.p.knoten[0])?.id || null; S.gruppe = gruppeVon(design()); }
@@ -136,7 +136,7 @@
   const rahmen = new Map();
   const standVon = (k) => S.stand != null && k.id === S.wahl && S.ansicht === "einzeln" ? S.stand : k.stand;
   function adresse(k, { runde = null, nr = null } = {}) {
-    if (istApp()) { const pfad = S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/"; return `${APP}${pfad.startsWith("/") ? "" : "/"}${pfad}${S.pc ? "" : `${pfad.includes("?") ? "&" : "?"}studio-touch=1`}`; }
+    if (istApp()) { const pfad = S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/"; return `${appAdresse()}${pfad.startsWith("/") ? "" : "/"}${pfad}${S.pc ? "" : `${pfad.includes("?") ? "&" : "?"}studio-touch=1`}`; }
     const q = new URLSearchParams({ projekt: S.p.id, design: k.id, stand: standVon(k), b: Object.values(k.bilder).join(".") });
     if (runde) { q.set("runde", runde); q.set("nr", nr); }
     return `/atelier/entwurf?${q}`;
@@ -216,7 +216,7 @@
       if (t.src === src && t.rahmen) t.rahmen.srcdoc = html;
     } catch (e) { if (t.src === src) { t.src = ""; melden(e.message); } }
   }
-  const senden = (t, d) => t.rahmen?.contentWindow?.postMessage(d, istApp() ? APP : "*");
+  const senden = (t, d) => t.rahmen?.contentWindow?.postMessage(d, istApp() ? appAdresse() : "*");
   /** Überträgt, was der Rahmen wissen muss: Auswahlmodus, Kommentarpunkte, bei Apps das CSS. */
   async function rahmenLage(t) {
     const { k, r, nr, v } = t.x, aktiv = S.ansicht === "einzeln" && (t.x.einzeln || r);
@@ -232,7 +232,7 @@
   }
   addEventListener("message", (e) => {
     const t = [...rahmen.values()].find((x) => x.rahmen && x.rahmen.contentWindow === e.source), d = e.data;
-    if (!t || typeof d?.typ !== "string" || (istApp() && e.origin !== APP)) return;
+    if (!t || typeof d?.typ !== "string" || (istApp() && e.origin !== appAdresse())) return;
     if (d.typ === "atelier:bereit" || d.typ === "leifui:bereit") { t.bereit = true; t.seite = S.seite; t.css = null; if (!istApp() && S.seite) senden(t, { typ: "atelier:geh", seite: S.seite }); rahmenLage(t); if (t.x.r?.bereich) senden(t, { typ: "atelier:zeige", bereich: t.x.r.bereich }); }
     else if (d.typ === "atelier:seite") { if (!t.bereit) return; t.seite = d.seite; if (S.ansicht === "einzeln" && t.x.einzeln && d.seite !== S.seite) { S.seite = d.seite; S.bereich = null; malen(); } }
     else if (d.typ === "atelier:fehlt") { const s = S.p.seiten.find((x) => x.id === d.seite); if (s && S.ansicht === "einzeln") { S.tafel = "varianten"; malen(); } }

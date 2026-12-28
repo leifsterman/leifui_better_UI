@@ -182,11 +182,38 @@ export function htmlBereinigen(html, max = 120000) {
     .replace(/[\s/]+src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (_, a, b, c) => { const v = wert(a, b, c); return /^bild:[a-z0-9-]{1,40}$/.test(v) || /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? ` src="${v}"` : ""; })).trim();
 }
 
+/**
+ * Schreibt CSS so um, wie der Browser es liest: ohne Kommentare, umschriebene Buchstaben ausgeschrieben („u\72l(“ ist
+ * „url(“). Andere Umschreibungen („.sm\:flex“, „\201C“) bleiben, Hex-Werte sechsstellig: Sonst ergäbe „\6“ mit einem
+ * ausgeschriebenen „c“ dahinter einen neuen Buchstaben.
+ */
+const cssKlartext = (css) => css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "").replace(/\\(?:([0-9a-f]{1,6})(?:\r\n|[ \t\r\n\f])?|([^\r\n\f]))/gi, (voll, hex, zeichen) => {
+  if (!hex) return /[g-z-]/i.test(zeichen) ? (zeichen === "-" ? voll : zeichen) : voll;
+  const nr = parseInt(hex, 16), z = nr < 128 ? String.fromCharCode(nr) : "";
+  return /[a-z]/i.test(z) ? z : `\\${hex.toLowerCase().padStart(6, "0")} `;
+}).replace(/\\(?:-|00002d )(?=[a-z\\-])/gi, "-");
+
+// Alles, womit CSS etwas nachlädt oder ausführt. Eine offene Klammer schließt der Browser am Ende selbst.
+const CSS_VERWEIS = /(?:url|src)\(\s*(?!["']?(?:data:image\/(?:png|jpeg|webp|svg\+xml)|#))[^)]*(?:\)|$)/gi;
+const CSS_NACHLADEN = [[/@(?:import|charset|namespace)[^;]*;?/gi, ""], [CSS_VERWEIS, "none"], [/image-set\([^)]*(?:\)|$)/gi, "none"], [/expression\s*\(|-moz-binding|behavior\s*:/gi, ""]];
+
 export function cssBereinigen(css, max = 90000) {
-  return String(css || "").slice(0, max).replace(/<\/?[a-z!][^>]*>?/gi, "").replace(/@(?:import|charset|namespace)[^;]*;?/gi, "")
-    .replace(/url\(\s*(?!["']?(?:data:image\/(?:png|jpeg|webp|svg\+xml)|#))[^)]*\)/gi, "none").replace(/image-set\([^)]*\)/gi, "none").replace(/expression\s*\(|-moz-binding|behavior\s*:/gi, "")
-    // Zuletzt: Was die Ersetzungen oben erst zusammensetzen, darf kein Tag mehr ergeben („width<600px“ bleibt).
-    .replace(/<(?=[/!a-z?])/gi, "\\3c ").trim();
+  let c = String(css || "").slice(0, max);
+  // Bis sich nichts mehr ändert: Was eine Ersetzung erst zusammensetzt, fängt der nächste Durchgang.
+  for (let i = 0, vorher = null; vorher !== c; i++) {
+    if (i > 20) return ""; // so verschachtelt ist kein echtes CSS
+    vorher = c;
+    c = cssKlartext(c).replace(/<\/?[a-z!][^>]*>?/gi, "");
+    for (const [muster, ersatz] of CSS_NACHLADEN) c = c.replace(muster, ersatz);
+    c = c.replace(/<(?=[/!a-z?])/gi, "\\00003c "); // „width<600px“ bleibt
+  }
+  return c.trim();
+}
+
+/** Lädt dieses CSS etwas von einer fremden Adresse? Bilder der App selbst („/bild.png“) und eingebettete sind erlaubt. */
+export function cssLaedtFremdes(css) {
+  const klar = cssKlartext(String(css || "")).replace(/url\(\s*(["']?)\/?[\w.-][\w./-]*\1\s*\)/gi, "none");
+  return /<[/!a-z?]/i.test(klar) || CSS_NACHLADEN.some(([muster]) => klar.search(muster) >= 0);
 }
 
 /** Gleicht fehlende und überzählige Klammern aus, damit ein CSS-Stück das nächste nicht verschluckt. */
@@ -201,7 +228,16 @@ export function cssAusgleichen(css) {
   }
   return aus + (zitat || "") + "}".repeat(tiefe);
 }
-export const cssSauber = (css) => cssAusgleichen(cssBereinigen(css));
+/** Bereinigt und ausgeglichen. Beides bis zum Stillstand: Fällt in „@im}port“ die Klammer weg, stünde sonst ein „@import“ da. */
+export function cssSauber(css) {
+  let c = String(css || "");
+  for (let i = 0; i < 20; i++) {
+    const neu = cssAusgleichen(cssBereinigen(c));
+    if (neu === c) return c;
+    c = neu;
+  }
+  return "";
+}
 /** CSS auf ein Element beschränken (natives Nesting). */
 export const cssEinhegen = (selektor, css) => { const c = cssSauber(css).replace(/:root\b/g, "&"); return c.trim() ? `${selektor}{${c}}` : ""; };
 

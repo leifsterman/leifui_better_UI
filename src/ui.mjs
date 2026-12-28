@@ -30,6 +30,7 @@ import { lernen, lernbar, seitenName, standLaden, urteilSpeichern as ausrichtung
 import { variantenBewerten } from "./mission-regeln.mjs";
 import { atelierServer, seiteFuellen, serverMerken, serverVergessen } from "./atelier-server.mjs";
 import { vorschauServer } from "./vorschau-server.mjs";
+import { cssLaedtFremdes } from "./atelier-regeln.mjs";
 import { missionLaden, missionSpeichern, vorschlaegeLaden, vorschlaegeSpeichern, auswahlSpeichern, auswahlLaden } from "./mission.mjs";
 
 const arg = (n, std) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] !== undefined && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : std; };
@@ -262,16 +263,17 @@ function jsonAusTextLesen(roh) {
   return null;
 }
 
-async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bilder, wurzel, onProzess }) {
-  if (provider === "claude") {
-    const { prozess, antwortPromise } = claudeProzessStarten(args, kiNachricht(prompt, bilder), wurzel, claudeUmgebung(process.env));
-    onProzess?.(prozess);
-    return antwortPromise;
-  }
+/** Fragt eine lokale KI-CLI. Sie läuft in einem leeren Ordner: Im Projekt lüde sie dessen Einstellungen, Hooks und MCP-Server. */
+async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bilder, onProzess }) {
   const tmp = await mkdtemp(path.join(os.tmpdir(), `leifui-studio-${provider}-`));
   const bildPfade = [];
   let codexHome = null;
   try {
+    if (provider === "claude") {
+      const { prozess, antwortPromise } = claudeProzessStarten(args, kiNachricht(prompt, bilder), tmp, claudeUmgebung(process.env));
+      onProzess?.(prozess);
+      return await antwortPromise;
+    }
     for (let i = 0; i < bilder.length; i++) {
       const b = bilder[i];
       const ext = /jpe?g/i.test(b.media_type || "") ? ".jpg" : /webp/i.test(b.media_type || "") ? ".webp" : ".png";
@@ -287,7 +289,7 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
       const cArgs = ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "--color", "never", "-c", 'model_reasoning_effort="low"', "--output-schema", schemaDatei, "-o", ausDatei];
       for (const p of bildPfade) cArgs.push("-i", p);
       cArgs.push("-");
-      const r = await cliStarten("codex", cArgs, { stdinText: `${system}\n\n${prompt}`, cwd: wurzel, env: codexHome.env, zeitMs: 120000 });
+      const r = await cliStarten("codex", cArgs, { stdinText: `${system}\n\n${prompt}`, cwd: tmp, env: codexHome.env, zeitMs: 120000 });
       const inhalt = await readFile(ausDatei, "utf8").catch(() => r.aus);
       const parsed = jsonAusTextLesen(inhalt);
       if (parsed) return parsed;
@@ -296,7 +298,7 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
     const bildHinweise = bildPfade.map((p, i) => `Referenzbild ${i + 1}: @${p}`).join("\n");
     const gPrompt = `${system}\n\n${prompt}${bildHinweise ? `\n\n${bildHinweise}` : ""}\n\nAntworte ausschließlich als gültiges JSON gemäß diesem Schema (kein Markdown):\n${JSON.stringify(schema)}`;
     // Der Prompt enthält Seitentext: nur über die Standardeingabe, nie als Argument (Windows startet notfalls über eine Shell).
-    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: gPrompt, cwd: wurzel, zeitMs: 120000 });
+    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: gPrompt, cwd: tmp, zeitMs: 120000 });
     const parsed = jsonAusTextLesen(r.aus);
     if (parsed) return parsed;
     throw new Error(`gemini endete mit ${r.code}: ${(r.fehler || r.aus || "").trim().slice(-300)}`);
@@ -341,7 +343,7 @@ function claudeProzessStarten(args, stdinText, cwd, env, timeoutMs = 120000) {
 }
 
 /** Oberfläche samt eigenem Server für die Vorschau (srv.vorschau). vorschauPort 0 = irgendein freier. */
-export function server({ vorschauPort = 0 } = {}) {
+export function server({ vorschauPort = 0, beiApp } = {}) {
   const status = {
     proxyZiel: null,
     appKind: null,
@@ -371,7 +373,7 @@ export function server({ vorschauPort = 0 } = {}) {
     const ziel = proxyZielPruefen(s.url);
     if (s.server?.bereit && await warteAufBereit(s.server.bereit, 600)) {
       status.proxyZiel = ziel;
-      return senden(res, 200, { ok: true, bereitsAktiv: true, url: ziel.voll, pfad: ziel.pfad });
+      return senden(res, 200, { ok: true, bereitsAktiv: true, url: ziel.voll, pfad: ziel.pfad, vorschauPort: await appVorschauPort() });
     }
     if (!s.server?.befehl?.length) return senden(res, 400, { fehler: "Kein Serverbefehl in leifui.json → sitzung.server." });
     await appBeenden(); // das alte Programm hält sonst noch den Port
@@ -387,18 +389,21 @@ export function server({ vorschauPort = 0 } = {}) {
       return senden(res, 502, { fehler: `App-Server antwortet nicht: ${bereitUrl}\n${ausgabeEnde(app)}`.trim() });
     }
     status.proxyZiel = ziel;
-    return senden(res, 200, { ok: true, gestartet: true, url: ziel.voll, pfad: ziel.pfad });
+    return senden(res, 200, { ok: true, gestartet: true, url: ziel.voll, pfad: ziel.pfad, vorschauPort: await appVorschauPort() });
   }
 
   const vorschau = vorschauServer({
     token: TOKEN,
-    ziel: async () => { await zielInitialisieren(); return status.proxyZiel; },
+    kennung: () => (win ? projektWurzel().toLowerCase() : projektWurzel()),
     projekt: async () => { const wurzel = projektWurzel(), { sitzung = null } = await leifuiKonfig(wurzel) || {}; return { sitzung, initDatei: sitzung?.init ? sicherInnerhalb(wurzel, sitzung.init) : null }; },
     oberflaechePort: () => srv.address()?.port,
     demoHtml: STUDIO_DEMO_HTML,
     senden,
     beiAnfrage: () => { srv.letzteAnfrage = Date.now(); },
+    beiApp,
   });
+  /** Port, unter dem die Vorschau die geöffnete App zeigt (null: keine offen). */
+  const appVorschauPort = async () => (status.proxyZiel ? Number(new URL((await vorschau.appZugang(status.proxyZiel)).basis).port) : null);
   const atelier = atelierServer({ token: TOKEN, vorschau, proxySetzen: (ziel) => { status.proxyZiel = ziel; } });
   const srv = http.createServer(async (req, res) => {
     srv.letzteAnfrage = Date.now();
@@ -442,6 +447,7 @@ export function server({ vorschauPort = 0 } = {}) {
           seiten: await studioSeitenFinden(wurzel, k),
           kiLaeuft: Boolean(status.kiKind),
           proxyZiel: status.proxyZiel?.voll || null,
+          vorschauPort: await appVorschauPort(),
           appUrl: s?.url || null,
           appBereit,
           hatSitzung: Boolean(s?.server?.befehl?.length && s?.url),
@@ -452,7 +458,7 @@ export function server({ vorschauPort = 0 } = {}) {
       if (u.pathname === "/api/studio/ziel" && req.method === "POST") {
         const b = await body(req);
         status.proxyZiel = proxyZielPruefen(b?.url);
-        return senden(res, 200, { ok: true, proxyZiel: status.proxyZiel.voll, pfad: status.proxyZiel.pfad });
+        return senden(res, 200, { ok: true, proxyZiel: status.proxyZiel.voll, pfad: status.proxyZiel.pfad, vorschauPort: await appVorschauPort() });
       }
       if (u.pathname === "/api/studio/app-starten" && req.method === "POST") {
         // Nur ein Start zur Zeit: ein Doppelklick ließe sonst beide am selben Port scheitern.
@@ -621,7 +627,7 @@ export function server({ vorschauPort = 0 } = {}) {
             const provider = kette[i];
             try {
               antwort = await studioKiMitAnbieter(provider, {
-                args, system, prompt, schema, bilder, wurzel,
+                args, system, prompt, schema, bilder,
                 onProzess: (p) => { status.kiKind = p; },
               });
               genutzterAnbieter = provider;
@@ -634,18 +640,20 @@ export function server({ vorschauPort = 0 } = {}) {
             }
           }
           if (!antwort) throw letzterFehler || new Error("Keine KI-Antwort erhalten.");
+          // Die Vorschau der App hat keine Sperre fürs Nachladen (CSP): Regeln mit fremden Adressen gar nicht erst übernehmen.
+          const sicher = (regeln) => (Array.isArray(regeln) ? regeln : []).filter((r) => !cssLaedtFremdes(regelnAnwenden("", [r]).css));
           if (art === "aendern") {
-            const neu = regelnAnwenden(altCss, antwort.regeln || []);
+            const neu = regelnAnwenden(altCss, sicher(antwort.regeln));
             if (neu.gesetzt > 0) await writeFile(entwurfPfad, neu.css);
             return senden(res, 200, { ok: true, art: "aendern", anbieter: genutzterAnbieter, satz: antwort.satz || "Änderungen angewendet.", css: neu.css, gesetzt: neu.gesetzt });
           }
           const varianten = (antwort.varianten || []).map((v, i) => {
-            const resCss = regelnAnwenden(altCss, v.regeln || []);
+            const regeln = sicher(v.regeln), resCss = regelnAnwenden(altCss, regeln);
             return {
               id: `ki-v${i + 1}`,
               titel: String(v.titel || `Variante ${i + 1}`).slice(0, 60),
               beschreibung: String(v.beschreibung || "").slice(0, 140),
-              regeln: v.regeln || [],
+              regeln,
               css: resCss.css,
             };
           });
@@ -853,13 +861,13 @@ export { TOKEN };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const portRoh = arg("port", "4177");
   const port = portRoh === "auto" ? 0 : (Number.isFinite(Number(portRoh)) ? Number(portRoh) : 4177);
-  // Fester Nachbarport: Speicher und Anmeldungen der App in der Vorschau überstehen so einen Neustart.
-  const s = server({ vorschauPort: port && port < 65535 ? port + 1 : 0 });
+  // Feste Ports (Nachbarport, je App ein eigener): Speicher und Anmeldungen in der Vorschau überstehen so einen Neustart.
+  const s = server({ vorschauPort: port && port < 65535 ? port + 1 : 0, beiApp: (app, basis) => console.log(`${app} erscheint in der Vorschau unter ${basis}`) });
   s.listen(port, "127.0.0.1", () => {
     const echtPort = s.address()?.port || port;
     const adresse = `http://127.0.0.1:${echtPort}/?t=${TOKEN}`;
     console.log(`LeifUI Oberfläche: ${adresse}\n(nur auf diesem Rechner erreichbar; Strg+C beendet)`);
-    s.vorschau.bereit.then((p) => console.log(`Vorschau der App: http://127.0.0.1:${p} (eigene Adresse, damit die App nicht an LeifUI kommt)`), (e) => console.error(`Vorschau startet nicht: ${e.message}`));
+    s.vorschau.bereit.then((p) => console.log(`Vorschau: http://127.0.0.1:${p} (jede App bekommt eine eigene Adresse, damit sie weder an LeifUI noch an andere Apps kommt)`), (e) => console.error(`Vorschau startet nicht: ${e.message}`));
     serverMerken({ port: echtPort, token: TOKEN }).catch(() => {});
     // Gestartete Apps laufen unter Linux/macOS in eigener Prozessgruppe: beim Beenden mitnehmen.
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => s.appBeenden().then(() => process.exit(0)));

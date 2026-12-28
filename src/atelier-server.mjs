@@ -32,11 +32,14 @@ export const seiteFuellen = (html, { token, vorschau }) => html.replaceAll("__TO
 
 export function atelierServer({ token, vorschau, proxySetzen, teile = {} }) {
   let a = null, aktuell = null;
+  /** Adresse der Vorschau, unter der die App eines Projekts läuft. */
+  const appZugang = (p) => { const ziel = proxyZielPruefen(p.appUrl); proxySetzen(ziel); return vorschau.appZugang(ziel); };
+  const appPort = async (p) => (p?.art === "app" ? Number(new URL((await vorschau.appZugang(proxyZielPruefen(p.appUrl))).basis).port) : null);
   const bereit = async () => (a ??= (async () => {
     const s = teile.speicher || speicher();
     return Object.assign(ablauf({
       speicher: s, ki: kiFragen, bildErzeugen, aufnehmen, appLesen, tafel, juror: jurorVergleich, bridge: await oberflaeche("atelier-bridge.js"),
-      appZugang: (p) => { proxySetzen(proxyZielPruefen(p.appUrl)); return vorschau.zugang(); }, ...teile,
+      appZugang, ...teile,
     }), { speicher: s });
   })());
   const waehleProjekt = async (at, wunsch) => wunsch || aktuell || (await at.speicher.liste())[0]?.id || null;
@@ -60,7 +63,7 @@ export function atelierServer({ token, vorschau, proxySetzen, teile = {} }) {
     einreichen: async (at, id, d) => ({ design: (await at.einreichen(id, d)).nr }),
     ausgeben: async (at, id, d) => at.ausgeben(id, d.design),
     stoppen: async (at, _, d) => ({ gestoppt: at.stoppen(d.job) }),
-    oeffnen: async (at, id) => { const p = await at.holen(id); aktuell = id; if (p.art === "app") proxySetzen(proxyZielPruefen(p.appUrl)); return {}; },
+    oeffnen: async (at, id) => { const p = await at.holen(id); aktuell = id; if (p.art === "app") await appZugang(p); return {}; },
     loeschen: async (at, id) => { await at.loeschen(id); if (aktuell === id) aktuell = null; return {}; },
   };
 
@@ -90,7 +93,7 @@ export function atelierServer({ token, vorschau, proxySetzen, teile = {} }) {
     if (req.method === "GET" && aktion === "stand") {
       if (q.get("v")) await at.warten(Number(q.get("v")), 20000);
       const id = await waehleProjekt(at, q.get("projekt")), p = id ? await at.sicht(id).catch(() => null) : null;
-      senden(res, 200, { version: at.version(), projekte: await at.speicher.liste(), projekt: p, baum: p ? baumText(p) : "", jobs: p ? at.jobs(id) : [], bildgenerator: bildgeneratorBereit(), standardKriterien: STANDARD_KRITERIEN, max: MAX });
+      senden(res, 200, { version: at.version(), projekte: await at.speicher.liste(), projekt: p, vorschauPort: await appPort(p).catch(() => null), baum: p ? baumText(p) : "", jobs: p ? at.jobs(id) : [], bildgenerator: bildgeneratorBereit(), standardKriterien: STANDARD_KRITERIEN, max: MAX });
       return true;
     }
     if (req.method === "GET" && aktion === "job") { senden(res, 200, at.job(q.get("id"))); return true; }
