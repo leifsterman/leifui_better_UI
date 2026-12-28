@@ -21,6 +21,6 @@ export function leifuiFinden({ hier = path.dirname(fileURLToPath(import.meta.url
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const ordner = leifuiFinden();
   if (!ordner) { console.error("LeifUI ist auf diesem Rechner nicht zu finden. Einmal „leifui app“ starten, dann kennt der Mod den Ort. Oder den Ordner in den Einstellungen des Mods eintragen."); process.exit(3); }
-  spawn(process.execPath, [path.join(ordner, "src", "cli.mjs"), ...process.argv.slice(2)], { stdio: "inherit", windowsHide: true })
+  spawn(process.execPath, [path.join(ordner, "src", "cli.mjs"), ...process.argv.slice(2)], { cwd: process.env.LEIFUI_SITZUNG || process.cwd(), stdio: "inherit", windowsHide: true })
     .on("error", (e) => { console.error(e.message); process.exit(1); }).on("exit", (code) => process.exit(code ?? 1));
 }

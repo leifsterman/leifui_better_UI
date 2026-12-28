@@ -54,9 +54,11 @@ export async function kiAttrappen(ordner, { aus = "" } = {}) {
 }
 
 export async function starten(ki) {
-  const { readFile, writeFile: schreiben } = await import("node:fs/promises");
+  const { appendFile, readFile, writeFile: schreiben } = await import("node:fs/promises");
   const args = process.argv.slice(2), wert = (n) => args[args.indexOf(n) + 1];
   let ein = ""; for await (const t of process.stdin) ein += t;
+  // Für die Frage, in welchem Ordner die KI läuft und welche Bilder sie von dort aus lesen soll.
+  if (process.env.LEIFUI_ATTRAPPE_ORTE) await appendFile(process.env.LEIFUI_ATTRAPPE_ORTE, `${JSON.stringify({ ki, ort: process.cwd(), bilder: [...ein.matchAll(/: @(\S.*)$/gm)].map((m) => m[1]) })}\n`);
   const scheitern = (t) => { console.error(t); process.exit(1); };
   if (process.env.LEIFUI_ATTRAPPE_AUS === ki) scheitern("You have hit your limit: quota exceeded");
   if (ki === "gemini" && (process.env.GEMINI_API_KEY !== "frei-test" || wert("-m") !== "flash")) scheitern(`falscher Zugang: ${process.env.GEMINI_API_KEY} ${wert("-m")}`);

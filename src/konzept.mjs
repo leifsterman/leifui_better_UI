@@ -24,11 +24,11 @@ export function dateiPruefen(datei, wurzel = projektWurzel()) {
   return abs;
 }
 
-async function bewerten(text, { ohneKi, modell, app, cwd, urteile = 1, ebenen = null }) {
+async function bewerten(text, { ohneKi, modell, app, urteile = 1, ebenen = null }) {
   const struktur = strukturPruefen(text);
   const gesammelt = []; let kiFehler = null;
   if (!ohneKi) {
-    const einzel = async () => { for (let versuch = 0; versuch < 2; versuch++) { try { const { system, prompt } = bewerterAuftrag(text, { app }); const antwort = await claudeStruktur(system, prompt, KONZEPT_SCHEMA, { modell, cwd }); const vollstaendig = ["design", "benutzer", "charakter", "konsequenz"].every((id) => antwort?.ebenen?.some((x) => x.id === id && Number.isFinite(x.note))); if (!vollstaendig) throw new Error("KI-Urteil unvollständig (nicht alle vier Ebenen benotet)"); return antwort; } catch (e) { kiFehler = e.message; } } return null; };
+    const einzel = async () => { for (let versuch = 0; versuch < 2; versuch++) { try { const { system, prompt } = bewerterAuftrag(text, { app }); const antwort = await claudeStruktur(system, prompt, KONZEPT_SCHEMA, { modell }); const vollstaendig = ["design", "benutzer", "charakter", "konsequenz"].every((id) => antwort?.ebenen?.some((x) => x.id === id && Number.isFinite(x.note))); if (!vollstaendig) throw new Error("KI-Urteil unvollständig (nicht alle vier Ebenen benotet)"); return antwort; } catch (e) { kiFehler = e.message; } } return null; };
     const alle = await Promise.all(Array.from({ length: Math.max(1, Math.min(5, urteile)) }, einzel));
     gesammelt.push(...alle.filter(Boolean)); if (gesammelt.length) kiFehler = null;
   }
@@ -57,7 +57,7 @@ async function ablegen(name, nr, text, erg, entscheidung) {
 export async function runde(datei, { ohneKi = false, modell = "sonnet", ziel = 4, urteile = 1, ebenen = null } = {}) {
   const abs = dateiPruefen(datei); const name = konzeptName(abs); const text = await readFile(abs, "utf8");
   const s = await stand(name); const nr = s.runden.length;
-  const erg = await bewerten(text, { ohneKi, modell, app: name, cwd: path.dirname(abs), urteile, ebenen });
+  const erg = await bewerten(text, { ohneKi, modell, app: name, urteile, ebenen });
   let entscheidung = null, beste = s.runden.length ? s.runden.filter((r) => r.entscheidung?.angenommen !== false).at(-1) : null;
   if (beste) { const vorText = await readFile(path.join(zustandsOrdner(name), `runde-${beste.nr}.md`), "utf8").catch(() => null); entscheidung = rundeEntscheiden(beste.ergebnis, erg, { ziel, verlauf: s.runden.slice(1).map((r) => r.entscheidung?.gesamtDiff ?? 0), schutz: vorText ? inhaltsSchutz(vorText, text) : null }); }
   await ablegen(name, nr, text, erg, entscheidung);
@@ -70,14 +70,14 @@ export async function runde(datei, { ohneKi = false, modell = "sonnet", ziel = 4
 export async function autonom(datei, { runden = 3, ziel = 4, modell = "sonnet", ohneKi = false, urteile = 2, ebenen = null, protokoll = () => {} } = {}) {
   const abs = dateiPruefen(datei); const name = konzeptName(abs); let text = await readFile(abs, "utf8");
   const ordner = zustandsOrdner(name); await mkdir(ordner, { recursive: true });
-  let aktuell = await bewerten(text, { ohneKi, modell, app: name, cwd: path.dirname(abs), urteile, ebenen });
+  let aktuell = await bewerten(text, { ohneKi, modell, app: name, urteile, ebenen });
   await ablegen(name, 0, text, aktuell, null); protokoll(`Runde 0: Gesamt ${aktuell.gesamt} (${Object.entries(aktuell.ebenen).map(([k, v]) => `${k} ${v.note}`).join(", ")})${aktuell.kiFehler ? ` · KI-Fehler: ${aktuell.kiFehler.slice(0, 80)}` : ""}`);
   let beste = { text, ergebnis: aktuell, nr: 0 }; const verlauf = [];
   for (let r = 1; r <= runden; r++) {
     if (EBENEN_OK(aktuell, ziel)) { protokoll(`Ziel erreicht.`); break; }
     const { system, prompt } = ueberarbeiterAuftrag(beste.text, aktuell.schwaechen.slice(0, 14), aktuell.widersprueche);
-    let neu; try { neu = await claudeStruktur(system, prompt, UEBERARBEITUNG_SCHEMA, { modell, cwd: path.dirname(abs), aufwand: "medium" }); } catch (e) { protokoll(`Überarbeitung fehlgeschlagen: ${e.message.slice(0, 100)}`); break; }
-    const erg = await bewerten(neu.text, { ohneKi, modell, app: name, cwd: path.dirname(abs), urteile, ebenen });
+    let neu; try { neu = await claudeStruktur(system, prompt, UEBERARBEITUNG_SCHEMA, { modell, aufwand: "medium" }); } catch (e) { protokoll(`Überarbeitung fehlgeschlagen: ${e.message.slice(0, 100)}`); break; }
+    const erg = await bewerten(neu.text, { ohneKi, modell, app: name, urteile, ebenen });
     const e = rundeEntscheiden(beste.ergebnis, erg, { ziel, verlauf, schutz: inhaltsSchutz(beste.text, neu.text) });
     await ablegen(name, r, neu.text, erg, { ...e, aenderungen: neu.aenderungen, offen: neu.offen });
     protokoll(`Runde ${r}: Gesamt ${erg.gesamt} (${e.gesamtDiff >= 0 ? "+" : ""}${e.gesamtDiff}) – ${e.angenommen ? "angenommen" : "verworfen"}: ${e.grund}${neu.offen?.length ? ` · ${neu.offen.length} offene Entscheidung(en)` : ""}`);

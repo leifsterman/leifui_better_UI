@@ -1,6 +1,6 @@
 // LeifUI – gemeinsamer, Windows-fester CLI-Starter und isolierte Codex-Konfiguration.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +10,20 @@ export function shellArg(a) {
   return s === "" || /[\s()&|<>^"{}]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
 }
 
+const KI_PROGRAMME = new Set(["claude", "codex", "gemini"]);
+let leer = "";
+/**
+ * Leerer, eigener Ordner für KI-Programme, bis zum Ende dieses Prozesses. Im geprüften Projekt gestartet würden sie dessen
+ * Einstellungen laden (.claude, .gemini, .codex), und die dürfen Befehle ausführen. Ein fremdes Projekt darf das nicht.
+ */
+export function leererOrdner() {
+  if (!leer || !existsSync(leer)) {
+    const neu = leer = mkdtempSync(path.join(os.tmpdir(), "leifui-ki-"));
+    process.once("exit", () => { try { rmSync(neu, { recursive: true, force: true }); } catch { /* bleibt im Temp-Ordner */ } });
+  }
+  return leer;
+}
+
 /**
  * Sucht unter Windows nach `<cmd>.cmd` im PATH und löst daraus direkt das JS-Einstiegsskript
  * (z. B. `node_modules/@openai/codex/bin/codex.js`), damit Node ohne `cmd.exe` startet
@@ -17,7 +31,7 @@ export function shellArg(a) {
  */
 export function npmCmdEinstieg(cmd, { pathEnv = process.env.PATH, platform = process.platform } = {}) {
   if (platform !== "win32") return null;
-  const dirs = String(pathEnv || "").split(path.delimiter).filter(Boolean);
+  const dirs = String(pathEnv || "").split(path.delimiter).filter((d) => path.isAbsolute(d)); // „.“ im PATH wäre das Projekt
   for (const d of dirs) {
     const cmdPfad = path.join(d, `${cmd}.cmd`);
     if (!existsSync(cmdPfad)) continue;
@@ -34,8 +48,8 @@ export function npmCmdEinstieg(cmd, { pathEnv = process.env.PATH, platform = pro
   return null;
 }
 
-/** Startet ein CLI-Werkzeug robust (Windows-`.cmd` über direktes `node`, sonst `spawn` mit Timeout). */
-export function cliStarten(cmd, args, { stdinText = "", cwd = process.cwd(), env = process.env, zeitMs = 180000, beiStart = null } = {}) {
+/** Startet ein CLI-Werkzeug robust (Windows-`.cmd` über direktes `node`, sonst `spawn` mit Timeout). KI-Programme laufen ohne `cwd` im leeren Ordner. */
+export function cliStarten(cmd, args, { stdinText = "", cwd = KI_PROGRAMME.has(cmd) ? leererOrdner() : process.cwd(), env = process.env, zeitMs = 180000, beiStart = null } = {}) {
   const jsEinstieg = npmCmdEinstieg(cmd, { pathEnv: env.PATH || process.env.PATH });
   const versuch = (mitShell) => new Promise((ok, fehlschlag) => {
     const p = !mitShell && jsEinstieg

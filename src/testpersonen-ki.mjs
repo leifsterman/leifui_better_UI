@@ -35,7 +35,7 @@ async function claudeFragen(system, text, bilder) {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--model", MODELL, "--effort", "low",
     "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
     "--system-prompt", system, "--json-schema", JSON.stringify(KI_SCHEMA)];
-  const r = await cliStarten("claude", args, { stdinText: kiNachricht(text, bilder), cwd: ausgabe, env: claudeUmgebung(process.env) });
+  const r = await cliStarten("claude", args, { stdinText: kiNachricht(text, bilder), env: claudeUmgebung(process.env) });
   const ende = r.aus.split("\n").map((z) => { try { return JSON.parse(z); } catch { return null; } }).filter((e) => e?.type === "result").at(-1);
   if (!ende) throw new Error(`claude endete mit ${r.code}: ${r.fehler.slice(0, 300)}`);
   if (ende.is_error) throw new Error(`claude Fehler: ${String(ende.result || "").slice(0, 300)}`);

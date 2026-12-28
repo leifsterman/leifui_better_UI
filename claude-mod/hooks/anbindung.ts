@@ -19,11 +19,14 @@ export function projektSetzen(ordner: string) {
 
 const letzteZeile = (text: string) => text.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? ''
 
-/** Ruft einen LeifUI-Befehl auf; ohne Shell, der Text des Auftrags bleibt ein einzelnes Argument. */
+/**
+ * Ruft einen LeifUI-Befehl auf; ohne Shell, der Text des Auftrags bleibt ein einzelnes Argument.
+ * „node“ startet nie im offenen Projekt, sonst könnte dort ein gleichnamiges Programm liegen. Den Ordner gibt die Brücke weiter.
+ */
 export async function befehl($: EngineInterface, args: string[], timeoutMs = 90_000): Promise<string> {
   const r = await $.process.run(['node', `${$.plugin.root}/bruecke.mjs`, ...args], {
-    ...(projekt ? { cwd: projekt } : {}),
-    env: ort ? { LEIFUI_ORT: ort } : {},
+    cwd: $.plugin.root,
+    env: { ...(ort ? { LEIFUI_ORT: ort } : {}), ...(projekt ? { LEIFUI_SITZUNG: projekt } : {}) },
     timeoutMs,
   })
   if (r.exitCode !== 0 && !r.stdout.trim()) throw new Error(letzteZeile(r.stderr) || `LeifUI endete mit ${r.exitCode}.`)

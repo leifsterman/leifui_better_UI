@@ -15,7 +15,7 @@ import { auftragBauen, zugriffErlaubt, feedbackAuftrag } from "./ui-regeln.mjs";
 import { GERAET_PRESETS, STUDIO_FORMEN, STUDIO_KI_AENDERN_SCHEMA, STUDIO_KI_VARIANTEN_SCHEMA, STUDIO_SCHRIFT_PAARE, androidAktionPruefen, entwurfName, startbarePakete, kiBilderPruefen, proxyZielPruefen, regelnAnwenden, regelnLesen, studioKiAuftrag, tokensAnwenden } from "./studio-regeln.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
 import { geminiUmgebung } from "./ki-zugang.mjs";
-import { cliStarten, codexFehler, codexStarten, npmCmdEinstieg, shellArg } from "./cli-start.mjs";
+import { cliStarten, codexFehler, codexStarten, leererOrdner, npmCmdEinstieg, shellArg } from "./cli-start.mjs";
 import { anbieterKette, istFatalerJurorFehler, schemaStrikt } from "./juror-regeln.mjs";
 import { adbGeraete } from "./doctor-regeln.mjs";
 import { zieleLaden } from "./ziele.mjs";
@@ -263,9 +263,9 @@ function jsonAusTextLesen(roh) {
   return null;
 }
 
-async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bilder, wurzel, onProzess }) {
+async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bilder, onProzess }) {
   if (provider === "claude") {
-    const { prozess, antwortPromise } = claudeProzessStarten(args, kiNachricht(prompt, bilder), wurzel, claudeUmgebung(process.env));
+    const { prozess, antwortPromise } = claudeProzessStarten(args, kiNachricht(prompt, bilder), claudeUmgebung(process.env));
     onProzess?.(prozess);
     return antwortPromise;
   }
@@ -286,7 +286,7 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
       const cArgs = ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "--color", "never", "-c", 'model_reasoning_effort="low"', "--output-schema", schemaDatei, "-o", ausDatei];
       for (const p of bildPfade) cArgs.push("-i", p);
       cArgs.push("-");
-      const r = await codexStarten(cArgs, { stdinText: `${system}\n\n${prompt}`, cwd: wurzel, zeitMs: 120000 });
+      const r = await codexStarten(cArgs, { stdinText: `${system}\n\n${prompt}`, cwd: tmp, zeitMs: 120000 });
       const inhalt = await readFile(ausDatei, "utf8").catch(() => r.aus);
       const parsed = jsonAusTextLesen(inhalt);
       if (parsed) return parsed;
@@ -295,7 +295,7 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
     const bildHinweise = bildPfade.map((p, i) => `Referenzbild ${i + 1}: @${p}`).join("\n");
     const gPrompt = `${system}\n\n${prompt}${bildHinweise ? `\n\n${bildHinweise}` : ""}\n\nAntworte ausschließlich als gültiges JSON gemäß diesem Schema (kein Markdown):\n${JSON.stringify(schema)}`;
     // Der Prompt enthält Seitentext: nur über die Standardeingabe, nie als Argument (Windows startet notfalls über eine Shell).
-    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: gPrompt, cwd: wurzel, env: geminiUmgebung(process.env), zeitMs: 120000 });
+    const r = await cliStarten("gemini", ["--skip-trust", "-o", "json", "-p", "Bearbeite den Auftrag aus der Standardeingabe."], { stdinText: gPrompt, cwd: tmp, env: geminiUmgebung(process.env), zeitMs: 120000 });
     const parsed = jsonAusTextLesen(r.aus);
     if (parsed) return parsed;
     throw new Error(`gemini endete mit ${r.code}: ${(r.fehler || r.aus || "").trim().slice(-300)}`);
@@ -304,7 +304,8 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
   }
 }
 
-function claudeProzessStarten(args, stdinText, cwd, env, timeoutMs = 120000) {
+function claudeProzessStarten(args, stdinText, env, timeoutMs = 120000) {
+  const cwd = leererOrdner(); // nie im Projekt: Claude würde dessen Einstellungen samt Hooks laden
   const jsEinstieg = npmCmdEinstieg("claude", { pathEnv: env.PATH || process.env.PATH });
   const p = jsEinstieg
     ? spawn(process.execPath, [jsEinstieg, ...args], { cwd, shell: false, windowsHide: true, env })
@@ -619,7 +620,7 @@ export function server({ vorschauPort = 0, selbstBeenden = null } = {}) {
             const provider = kette[i];
             try {
               antwort = await studioKiMitAnbieter(provider, {
-                args, system, prompt, schema, bilder, wurzel,
+                args, system, prompt, schema, bilder,
                 onProzess: (p) => { status.kiKind = p; },
               });
               genutzterAnbieter = provider;

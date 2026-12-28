@@ -15,11 +15,11 @@ const jsonLesen = (roh) => {
   return null;
 };
 
-async function mitAnbieter(anbieter, { system, text, schema, bilder, modell, aufwand, beiStart, zeitMs, cwd }) {
+async function mitAnbieter(anbieter, { system, text, schema, bilder, modell, aufwand, beiStart, zeitMs }) {
   if (anbieter === "claude") {
     const args = ["-p", "--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--model", modell, "--effort", aufwand, "--tools", "", "--strict-mcp-config",
       "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system, "--json-schema", JSON.stringify(schema)];
-    const r = await cliStarten("claude", args, { stdinText: kiNachricht(text, bilder), cwd, env: claudeUmgebung(process.env), zeitMs, beiStart });
+    const r = await cliStarten("claude", args, { stdinText: kiNachricht(text, bilder), env: claudeUmgebung(process.env), zeitMs, beiStart });
     const ende = r.aus.split("\n").map((z) => { try { return JSON.parse(z); } catch { return null; } }).filter((e) => e?.type === "result").at(-1);
     if (!ende) throw new Error(`claude endete mit ${r.code}: ${r.fehler.slice(0, 300)}`);
     if (ende.is_error) throw new Error(`claude: ${String(ende.result || "Fehler").slice(0, 300)}`);
@@ -52,7 +52,7 @@ export async function kiFragen({ system, text, schema, bilder = [], anbieter = p
   const kette = anbieterKette(anbieter);
   for (let i = 0; ; i++) {
     try {
-      const a = await mitAnbieter(kette[i], { system, text, schema, bilder, modell, aufwand, beiStart, zeitMs, cwd: os.tmpdir() });
+      const a = await mitAnbieter(kette[i], { system, text, schema, bilder, modell, aufwand, beiStart, zeitMs });
       if (!a) throw new Error("Keine lesbare Antwort der KI.");
       return a;
     } catch (e) { if (i >= kette.length - 1 || !istFatalerJurorFehler(e.message)) throw e; }

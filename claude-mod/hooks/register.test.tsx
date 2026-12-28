@@ -16,14 +16,14 @@ const plaene = (n: number) => Object.fromEntries(['schnell', 'normal', 'gruendli
 
 const RUF = { command: 'leifui', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } } as const
 function welt(on: On, { isPlaced = true } = {}) {
-  const w = { status: 'läuft', phase: 'entwerfen', gewaehlt: null as string | null, rufe: [] as string[], fehler: 0, toasts: [] as string[], prompts: [] as string[], statuszeile: '' as string | undefined, befehle: [] as string[][] }
+  const w = { status: 'läuft', phase: 'entwerfen', gewaehlt: null as string | null, rufe: [] as string[], fehler: 0, toasts: [] as string[], prompts: [] as string[], statuszeile: '' as string | undefined, befehle: [] as string[][], orte: [] as unknown[] }
   on('command.register', () => ({ value: { command: 'leifui' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.open', () => ({ value: isPlaced ? { isPlaced: true } : { isPlaced: false, reason: 'keine Fläche' } }))
   on('ui.toast', (_, e) => { w.toasts.push(String(e.text)); return { value: undefined } })
   on('ui.status', (_, e) => { w.statuszeile = e.text; return { value: undefined } })
   on('prompt.submit', (_, e) => { w.prompts.push(e.text); return { text: e.text } })
-  on('process.run', (_, e) => { w.befehle.push([...e.argv]); return { value: { exitCode: 0, stdout: e.argv.includes('verbindung') ? '{"basis":"http://127.0.0.1:9","token":"t"}\n' : 'Bericht: /projekt/basis.md\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } })
+  on('process.run', (_, e) => { w.befehle.push([...e.argv]); w.orte.push({ cwd: e.init?.cwd, sitzung: e.init?.env?.LEIFUI_SITZUNG }); return { value: { exitCode: 0, stdout: e.argv.includes('verbindung') ? '{"basis":"http://127.0.0.1:9","token":"t"}\n' : 'Bericht: /projekt/basis.md\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } })
   on('fs.read', () => ({ value: '# Bericht\nzwei Funde' }))
   on('http.fetch', (_, e) => {
     const [pfad = '', frage = ''] = e.url.split('/api/atelier/')[1]!.split('?')
@@ -88,6 +88,8 @@ test('vom Auftrag über die blinde Wahl zur Umsetzung, auf jeder Oberfläche', a
     await ui.press({ key: 'umsetzen' })
     expect(w.prompts.length).toBe(1)
     expect(w.prompts[0]).toContain('/projekt/auftrag.md')
+    expect(w.prompts[0]).toContain('Design 2')
+    expect(w.prompts[0]).not.toContain('Gießen') // Der Titel kann aus einem fremden Projekt stammen
     const vorher = w.rufe.length
     await uhr.advance(10_000)
     expect(w.rufe.length).toBe(vorher) // Nach dem Ende fragt der Mod nicht weiter
@@ -109,6 +111,8 @@ test('ohne Fenster geht derselbe Weg als Text', async ($, on) => {
   expect(await ruf('nehmen 2')).toContain('Gewählt: Name 2')
   expect(await ruf('pruefen seite.html')).toContain('zwei Funde')
   expect(w.befehle.at(-1)?.slice(-2)).toEqual(['basis', 'seite.html'])
+  // „node“ startet neben dem Mod, nicht im offenen Projekt; LeifUI arbeitet trotzdem dort.
+  expect(w.orte.every(o => (o as { sitzung: string; cwd: string }).sitzung === '/projekt' && (o as { cwd: string }).cwd !== '/projekt')).toBe(true)
   expect(await ruf('hilfe')).toContain('/leifui los')
 })
 

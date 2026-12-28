@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -14,7 +14,7 @@ async function kopie(ordner, name) {
   const o = path.join(ordner, name);
   await mkdir(path.join(o, "src"), { recursive: true });
   await writeFile(path.join(o, "package.json"), '{"name":"leifui-tools","type":"module"}');
-  await writeFile(path.join(o, "src", "cli.mjs"), `console.log(${JSON.stringify(name)}, JSON.stringify(process.argv.slice(2))); process.exitCode = 4;`);
+  await writeFile(path.join(o, "src", "cli.mjs"), `console.log(${JSON.stringify(name)}, JSON.stringify(process.argv.slice(2)), process.env.LEIFUI_SITZUNG ? process.cwd() : ""); process.exitCode = 4;`);
   return o;
 }
 
@@ -36,6 +36,8 @@ test("Claude-Mod: findet LeifUI in fester Reihenfolge und reicht Text unverände
     const r = await ruf({ LEIFUI_ORT: eingestellt });
     assert.equal(r.code, 4); // Der Endcode von LeifUI kommt an
     assert.equal(r.stdout.trim(), `eingestellt ${JSON.stringify(["verfahren", 'Ein "Plan" & mehr; $(x)'])}`);
+    // Die Brücke startet anderswo, LeifUI arbeitet im Ordner der Sitzung.
+    assert.ok((await ruf({ LEIFUI_ORT: eingestellt, LEIFUI_SITZUNG: await realpath(daneben) })).stdout.trim().endsWith(await realpath(daneben)));
   } finally { await rm(t, { recursive: true, force: true, maxRetries: 3 }); }
 });
 
