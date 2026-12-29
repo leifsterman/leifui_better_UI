@@ -7,6 +7,11 @@ import path from "node:path";
 import { SRC, skriptArgumente } from "./orte.mjs";
 
 export const BEFEHLE = {
+  ablauf: ["ablauf.mjs", "Fester Ablauf durch alle Prüfungen: zeigt den Stand, schlägt den nächsten Schritt vor, Kostenloses läuft auf Wunsch allein (--weiter, --alle)"],
+  flackern: ["flackern.mjs", "Start einer App auf Handy/Emulator oder im Browser aufnehmen und Flackern finden (--paket … | --url … | --video …, --dunkel)"],
+  gedaechtnis: ["gedaechtnis.mjs", "Testagent mit Ortsgedächtnis: merkt sich Knopfplätze, rechnet Umlernzeit, nennt schwer Verständliches (--url … | --sitzung)"],
+  optimieren: ["optimieren.mjs", "Optimierungskreislauf: eine kleine Änderung, --pruefen nimmt sie nur ohne Verlust und mit mehr Verständlichkeit an"],
+  autopilot: ["autopilot.mjs", "Verbessert eine App von allein in einer Kopie: Auftrag, Programmier-Agent, Sperre; nur Bestandenes landet im Patch [kostet KI]"],
   konzept: ["konzept.mjs", "Programmkonzept auf Design, Benutzer, Charakter, Konsequenz prüfen und in Runden verbessern (<datei.md> [--autonom])"],
   soll: ["soll.mjs", "Gebaute Oberfläche gegen die Sollwerte eines Konzepts messen (<konzept.md> --url <adresse> | --sitzung)"],
   basis: ["basis.mjs", "Erst Impeccable (Paul Bakaus, Apache-2.0, lädt das Original von npm), darüber LeifUI, ein Bericht ([dateien|ordner] --url …)"],
@@ -53,6 +58,11 @@ export const BEFEHLE = {
 // Kurze Optionen je Befehl. Befehle mit eigener Hilfe (parseArgs „hilfe“, Atelier) erklären sich selbst.
 const SELBST_HILFE = new Set(["app", "verfahren", "atelier", "abgleich", "entdecken", "schwarm", "verbesserung", "vergleich"]);
 const OPTIONEN = {
+  autopilot: '[--runden 3] [--sitzung | --seite index.html] [--modell haiku] [--urteil] [--test "npm test"] [--neu]',
+  gedaechtnis: "--url <adresse> | --sitzung   [--nur-lesen] [--json]",
+  optimieren: '--url <adresse> | --sitzung   [--pruefen] [--datei <geändert> …] [--urteil [--modell <ollama-modell>]] [--umbau] [--test "npm test"] [--neu]',
+  ablauf: "[--url <adresse>] [--paket <android-paket>]   [--weiter | --alle | --schritt <id> | --neu]",
+  flackern: "--paket <paket> | --url <adresse> | --video <datei>   [--dunkel] [--sekunden 6] [--geraet-id <id>] [--json] [--ausgabe <ordner>]",
   basis: `[dateien|ordner …] [--url <a,b>] [--nur-basis] [--json] [--ausgabe <ordner>]
   Weitere Schalter (--persona, --geraet, --aufgabe …) gehen an „pruefen“.
   Ohne Angabe gilt leifui.json „lokal“. Impeccable selbst einrichten: npx impeccable install`,
@@ -96,8 +106,8 @@ export function paketVersion() {
 }
 
 const GRUPPEN = [
-  ["Start & Oberfläche", ["app", "init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
+  ["Start & Oberfläche", ["ablauf", "app", "init", "atelier", "ui", "doctor", "profil", "anmelden"]],
+  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden", "flackern", "gedaechtnis", "optimieren", "autopilot"]],
   ["Design, Varianten & Konzept", ["verfahren", "ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];

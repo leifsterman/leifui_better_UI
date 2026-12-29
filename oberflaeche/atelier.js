@@ -114,7 +114,7 @@
   }
   function uebernehmenStand(z) {
     const vorher = S.p;
-    Object.assign(S, { version: z.version, projekte: z.projekte, jobs: z.jobs, vorschauPort: z.vorschauPort, max: z.max, bildgenerator: z.bildgenerator, standardKriterien: z.standardKriterien, phasen: z.phasen || [] });
+    Object.assign(S, { version: z.version, projekte: z.projekte, jobs: z.jobs, vorschauPort: z.vorschauPort, max: z.max, bildgenerator: z.bildgenerator, standardKriterien: z.standardKriterien, bibliotheken: z.bibliotheken || [], phasen: z.phasen || [] });
     S.p = z.projekt;
     if (vorher?.id !== S.p?.id) { Object.assign(S, { wahl: S.p?.gewaehlt || null, gruppe: null, seite: null, bereich: null, runde: null, nr: null, stand: null, pc: S.p?.geraet === "desktop", infoKey: "" }); for (const j of S.jobs) if (j.ende) S.gemeldet.add(j.id); }
     const v = lauf(), alt = vorher?.id === S.p?.id ? vorher?.verfahren?.at(-1) : null;
@@ -466,11 +466,20 @@
     if (feld) { const e = t.querySelector(`[data-feld="${feld}"]`); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(...sel); } catch {} } }
   }
 
+  /** Echte React-Apps sind immer eine bewusste Wahl: ohne Haken bleibt alles HTML. */
+  function reactWahl() {
+    const f = (S.f.react ||= { an: false, ids: ["base-ui"] });
+    const haken = (text, an, beim, mehr) => el("label", { class: "haken-zeile" }, el("input", { type: "checkbox", checked: an, onchange: (e) => beim(e.target.checked) }), el("span", {}, el("b", {}, text), mehr && el("span", { class: "klein" }, mehr)));
+    const liste = el("div", { class: "haken-liste", hidden: !f.an }, (S.bibliotheken || []).map((b) => haken(b.titel, f.ids.includes(b.id), (an) => { f.ids = an ? [...f.ids, b.id] : f.ids.filter((x) => x !== b.id); }, b.zweck)));
+    return el("div", { class: "react-wahl" }, haken("Mit echten React-Bibliotheken bauen", f.an, (an) => { f.an = an; liste.hidden = !an; }, "Dauert länger. Beim ersten Mal lädt npm die Pakete."), liste);
+  }
+  const reactDaten = () => (S.f.react?.an ? { react: true, bibliotheken: S.f.react.ids } : {});
+
   function tafelVarianten(k) {
     const kann = k?.seiten.length, ziel = S.f.ziel === "stil" || !kann ? "stil" : "variante";
     const n = zaehler("anzahl", 4, 1, 8, "Anzahl"), runden = zaehler("runden", 0, 0, S.max.runden || 5, "Neue Designs gleich nachbessern, Runden");
     const los = knopf("", async (e) => {
-      const f = feldVon("wunsch"), d = { anzahl: n.wert(), runden: runden.wert(), wunsch: f.text, bilder: f.bilder };
+      const f = feldVon("wunsch"), d = { anzahl: n.wert(), runden: runden.wert(), wunsch: f.text, bilder: f.bilder, ...(ziel === "stil" && !istApp() ? reactDaten() : {}) };
       if (await tun(ziel === "stil" ? "richtungen" : "varianten", { ...d, design: k?.id }, e)) { feldLeeren("wunsch"); S.ansicht = "vergleich"; S.gruppe = ziel === "stil" ? null : k.id; S.runde = null; tafelZeigen(false); $("#tafel").dataset.key = ""; malen(); }
     }, "haupt breit");
     const text = () => { los.textContent = ziel === "stil" ? `${mehrzahl(n.wert(), "Stilrichtung", "Stilrichtungen")} entwerfen` : `${mehrzahl(n.wert(), "Variante", "Varianten")} von ${k.nr} entwerfen`; };
@@ -482,7 +491,8 @@
       abschnitt(null,
         kann && segment("Was entstehen soll", [["variante", `Im Stil von ${k.nr}`], ["stil", "Neue Stile"]], ziel, (v) => { S.f.ziel = v; malen(); }),
         zaehlerZeile("Anzahl", n), zaehlerZeile("Neue gleich nachbessern (Runden)", runden),
-        bilderFeld("wunsch", { beschriftung: "Wunsch (freiwillig)", platzhalter: ziel === "stil" ? "z. B. wärmer, mehr wie ein Notizzettel" : "z. B. Einkaufsliste wichtiger machen" }), los),
+        bilderFeld("wunsch", { beschriftung: "Wunsch (freiwillig)", platzhalter: ziel === "stil" ? "z. B. wärmer, mehr wie ein Notizzettel" : "z. B. Einkaufsliste wichtiger machen" }),
+        ziel === "stil" && !istApp() && reactWahl(), los),
       abschnitt("Nach festem Verfahren", el("p", {}, "Mehrere KIs, Messung mit Impeccable, blinde Wahl, Protokoll."), knopf("Verfahren starten", verfahrenDialog, "breit", { disabled: gebunden() })),
       k && kann && abschnitt(istApp() ? "Seiten der App" : `Ganze App in Design ${k.nr}`,
         !istApp() && el("p", {}, fehlend.length ? `Fehlt noch: ${fehlend.map((s) => s.titel).join(", ")}.` : "Alle Seiten sind entworfen und durchklickbar."),
@@ -503,6 +513,11 @@
       istApp() && name && el("p", { class: "klein" }, "Geändert wird alles, was in der App umrandet ist."),
       !name && auswahl.length > 0 && el("div", {}, el("p", { class: "beschriftung" }, `Oder hier wählen, Seite „${seitenTitel(S.seite)}“`), el("div", { class: "reihe", id: "bereich-wahl" }, auswahl.map((x) => knopf(schoen(x), () => waehle(x))))));
     if (!name) return [kopf];
+    if (k.react) {
+      const f = () => feldVon("bereichWunsch");
+      return [kopf, abschnitt(null, el("p", {}, "React-Entwurf: Wunsch als Kommentar speichern, dann unter „Kommentare“ umsetzen."), bilderFeld("bereichWunsch", { beschriftung: "Was soll hier anders werden?" }),
+        knopf("Als Kommentar speichern", async (e) => { if (await tun("kommentar", { design: k.id, seite: b.seite === "alle" ? null : b.seite, bereich: b.bereich, stelle: b.stelle, text: f().text, bilder: f().bilder }, e)) { feldLeeren("bereichWunsch"); $("#tafel").dataset.key = ""; malen(); } }, "haupt breit"))];
+    }
     const n = zaehler("bereichAnzahl", 3, 1, S.max.bereich || 10, "Anzahl"), ort = { design: k.id, seite: b.seite === "alle" ? null : b.seite, bereich: b.bereich, selektor: b.selektor }, f = () => feldVon("bereichWunsch");
     const los = knopf("", async (e) => { if (await tun("bereich", { ...ort, anzahl: n.wert(), wunsch: f().text, bilder: f().bilder }, e)) { feldLeeren("bereichWunsch"); $("#tafel").dataset.key = ""; malen(); } }, "haupt breit", { disabled: Boolean(laufend("bereich", k.id)) });
     const text = () => { los.textContent = laufend("bereich", k.id) ? "Neue Fassungen entstehen" : `${mehrzahl(n.wert(), "neue Fassung", "neue Fassungen")} entwerfen`; };
@@ -595,7 +610,7 @@
       const b = feldVon("neuAuftrag");
       los.disabled = true;
       try {
-        const x = await ruf("neu", { auftrag: b.text, bilder: b.bilder, art: f.art, appUrl: f.appUrl, geraet: f.geraet, seiten: f.seiten, stil: f.stil, kriterien: S.f.kriterien || undefined, ...(fest ? { verfahren: { umfang: f.umfang, anbieter: f.kis } } : { anzahl: n.wert(), runden: r.wert() }) });
+        const x = await ruf("neu", { auftrag: b.text, bilder: b.bilder, art: f.art, appUrl: f.appUrl, geraet: f.geraet, seiten: f.seiten, stil: f.stil, kriterien: S.f.kriterien || undefined, ...(fest ? { verfahren: { umfang: f.umfang, anbieter: f.kis } } : { anzahl: n.wert(), runden: r.wert(), ...(f.art !== "app" ? reactDaten() : {}) }) });
         feldLeeren("neuAuftrag"); S.f.neu = null; S.f.kriterien = null; S.neu = false; S.ansicht = "vergleich"; melden("");
         $("#start").replaceChildren();
         uebernehmenStand(await ruf(`stand?projekt=${encodeURIComponent(x.projekt)}`));
@@ -608,6 +623,7 @@
     bilderFeld("neuAuftrag", { beschriftung: f.art === "app" ? "Wofür ist die App da, und was stört heute?" : "Beschreibung", platzhalter: "z. B. Haushalts-App für eine WG: wer putzt wann, gemeinsame Einkaufsliste, Ausgaben teilen", klasse: "haupttext" }),
     el("div", { class: "paar" }, el("div", {}, el("span", { class: "beschriftung" }, "Gerät"), segment("Gerät", [["handy", "Handy"], ["desktop", "PC"]], f.geraet, (v) => { f.geraet = v; neuMalen(); })), el("div", {}, el("span", { class: "beschriftung" }, "Weg"), segment("Weg", [["verfahren", "Festes Verfahren"], ["frei", "Frei probieren"]], f.weg, (v) => { f.weg = v; neuMalen(); })),
       !fest && [el("div", {}, el("span", { class: "beschriftung" }, "Stilrichtungen"), n), el("div", {}, el("span", { class: "beschriftung" }, "Gleich nachbessern (Runden)"), r)]),
+    !fest && f.art !== "app" && reactWahl(),
     el("details", { open: Boolean(f.auf), ontoggle: (e) => { f.auf = e.target.open; } }, el("summary", {}, "Seiten, Stil und Kriterien festlegen"), el("div", {},
       f.art !== "app" && eingabe("seiten", "Seiten", "Start, Einkauf, Putzplan, Ausgaben", "Mit Komma trennen. Leer gelassen schlägt die KI Seiten vor."), eingabe("stil", "Stilwunsch", "z. B. ruhig, viel Weiß, kräftige Schrift"),
       el("div", {}, el("span", { class: "beschriftung" }, "Daran misst sich jedes Design"), kriterienFeld(S.standardKriterien || [], null)))),

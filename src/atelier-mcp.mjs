@@ -18,6 +18,7 @@ export const ATELIER_WERKZEUG = {
       auftrag: { ...T, description: "neu: was die App können soll" }, appUrl: { ...T, description: "neu: Adresse einer laufenden lokalen App, die umgestaltet wird" },
       geraet: { type: "string", enum: ["handy", "desktop"] }, seiten: { type: "array", items: T, description: "neu: Seitennamen, bei laufender App mit Adresse, z. B. „Profil=/profil“; tafel: genau eine Seiten-Kennung" }, stil: T, kriterien: { type: "array", items: T, description: "neu: eigene Kriterien als Fragen" },
       design: { ...N, description: "Nummer des Designs aus „stand“" }, designs: { type: "array", items: N, description: "tafel: welche Designs" },
+      react: { type: "boolean", description: "neu, richtungen: echte React-Apps statt HTML. Nur setzen, wenn der Mensch das ausdrücklich will; lädt beim ersten Mal Pakete mit npm." }, bibliotheken: { type: "array", items: { type: "string", enum: ["base-ui", "sonner", "cmdk", "number-flow", "motion"] }, description: "mit react: welche Bibliotheken" },
       anzahl: N, runden: { ...N, description: "Runden Selbstkritik (0–5)" }, wunsch: T,
       seite: T, bereich: { ...T, description: "data-bereich, z. B. kopf" }, selektor: { ...T, description: "CSS-Selektor, nur bei laufender App" },
       runde: { ...T, description: "uebernehmen: Kennung der Runde" }, nr: { ...N, description: "uebernehmen: Nummer der Fassung ab 1" }, stand: N, text: T, platz: T, job: T, fenster: { type: "boolean" },

@@ -247,3 +247,10 @@ textarea.feld{display:block;resize:vertical;min-height:88px;line-height:1.4}
   .start{padding-top:28px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.react-wahl,.haken-liste{display:flex;flex-direction:column;gap:4px}
+.haken-liste{padding-left:28px}
+.haken-liste[hidden]{display:none}
+.haken-zeile{display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:6px 0;cursor:pointer}
+.haken-zeile input{width:20px;height:20px;margin:2px 0 0;flex:none}
+.haken-zeile>span{display:flex;flex-direction:column}

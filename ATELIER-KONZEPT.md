@@ -100,6 +100,19 @@ entfernt, der Rahmen ist abgeschottet (`sandbox`, CSP mit Einmalkennung, kein Ne
 **Bestehende App:** Statt HTML zu erzeugen, legt das Atelier CSS über die echte, lokal laufende App (Vorschau des Studios, eigene Adresse).
 Man klickt in der echten App; Varianten, Bereiche, Kommentare und Selbstkritik funktionieren gleich.
 
+## Echte React-Entwürfe (nur auf Wahl)
+
+Ohne Haken bleibt alles HTML wie oben. Mit „Mit echten React-Bibliotheken bauen“ (oder `react: true` im MCP) schreibt
+die KI je Design ein JSX-Modul, das mit esbuild gebaut wird. Wählbar: Base UI, Sonner, cmdk, NumberFlow, Motion.
+
+- **Pakete** liegen in `~/.leifui/baukasten`, nie im geprüften Projekt. Geladen werden sie erst bei der ersten Wahl,
+  mit festen Fassungen und ohne Installationsskripte.
+- **Skript der KI läuft hier** (anders als bei HTML-Entwürfen), im selben abgeschotteten Rahmen: `sandbox` ohne eigene
+  Herkunft, CSP mit Einmalkennung, kein Netz außer Schriften.
+- **Beim Bauen** sind nur React und die gewählten Bibliotheken importierbar; jede Datei außerhalb der Pakete wird abgelehnt.
+- **Grenzen:** Fassungen einzelner Bereiche (Kommentare gehen), Bilder, Impeccable-Messung und das feste Verfahren
+  gibt es für React-Entwürfe noch nicht.
+
 ## Bilder vom Bildgenerator
 
 Nur auf Knopfdruck und nur dort, wo ein Bild die Entscheidung trägt:

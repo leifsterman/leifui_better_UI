@@ -90,7 +90,7 @@ function seiteVermessen() {
     if (!sichtbar(e)) continue;
     const r = (e.matches("input[type=checkbox],input[type=radio]") ? e.closest("label") || e : e).getBoundingClientRect();
     if (r.height < 43.5 || r.width < 43.5) aus.push({ art: "tippflaeche", bereich: bereich(e), text: `${bereich(e)}: „${name(e)}“ ist ${Math.round(r.width)}×${Math.round(r.height)} px, nötig sind 44×44` });
-    if (e.tagName === "BUTTON" && !e.disabled && document.querySelector("[data-bildschirm]") && !e.matches("[data-geh],[data-schalter],[data-wahl],[data-haken],[data-anlegen]")) aus.push({ art: "tot", bereich: bereich(e), text: `${bereich(e)}: Knopf „${name(e)}“ tut nichts` });
+    if (e.tagName === "BUTTON" && !e.disabled && document.querySelector("[data-bildschirm]") && !document.querySelector("[data-react]") && !e.matches("[data-geh],[data-schalter],[data-wahl],[data-haken],[data-anlegen]")) aus.push({ art: "tot", bereich: bereich(e), text: `${bereich(e)}: Knopf „${name(e)}“ tut nichts` });
   }
   const klein = new Set();
   const geher = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

@@ -25,6 +25,8 @@ import { ariaBaumFormatieren, zustaendePruefen } from "./aria-regeln.mjs";
 import { layoutDiff, layoutDiffBericht } from "./layout-diff-regeln.mjs";
 import { variantenBewerten } from "./mission-regeln.mjs";
 import { ATELIER_WERKZEUG, atelierAufrufen } from "./atelier-mcp.mjs";
+import { ablaufLaufen } from "./ablauf.mjs";
+import { optimierenLauf } from "./gedaechtnis.mjs";
 import { gelerntMd } from "./ausrichtung-lernen-regeln.mjs";
 import { standLaden as ausrichtungLaden, urteilSpeichern as ausrichtungUrteil } from "./ausrichtung-lernen.mjs";
 import { missionStarten, vorschlaegeLaden, vorschlaegeSpeichern, auswahlLaden } from "./mission.mjs";
@@ -60,6 +62,16 @@ function skript(datei, argumente, { zeitMs = 20 * 60 * 1000 } = {}) {
 }
 
 export const WERKZEUGE = [
+  {
+    name: "leifui_optimieren",
+    description: "App verständlicher machen, ohne etwas zu zerstören. 1) Ohne „pruefen“: merkt den Ausgangsstand und nennt die schwächsten Stellen. 2) Du änderst genau EINE Sache im Code (Beschriftung, sichtbarer Text am Symbol, Größe; Knopfplätze bleiben, nichts entfernen). 3) pruefen=true: ANGENOMMEN oder ABGELEHNT. Beim Prüfen „dateien“ mit den von dir geänderten Dateien mitgeben: Bei Ablehnung werden genau diese zurückgesetzt. Nach zwei Ablehnungen aufhören. Umbauten (umbau=true) nur, wenn der Mensch es verlangt.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { url: { type: "string" }, sitzung: { type: "boolean", description: "Adresse und Start aus leifui.json" }, pruefen: { type: "boolean" }, urteil: { type: "boolean", description: "Neue Beschriftungen von einem lokalen Ollama-Modell gegenprüfen lassen (kostenlos)" }, umbau: { type: "boolean" }, neu: { type: "boolean" }, dateien: { type: "array", items: { type: "string" }, description: "Von dir geänderte Dateien: werden bei Ablehnung zurückgesetzt" } } },
+  },
+  {
+    name: "leifui_ablauf",
+    description: "Hier anfangen, wenn eine App geprüft oder überarbeitet werden soll. Fester Ablauf durch alle LeifUI-Prüfungen (AI-Slop, Formulare, Sehen, Flackern am Handy …). Ohne „weiter“/„schritt“ nur Stand und Vorschlag. Ablauf: weiter=true, die kurze Ausgabe lesen, die Befunde im Code beheben, denselben Schritt erneut mit schritt=<id>, dann weiter. So wenig wie möglich lesen: volle Ausgaben nur bei Bedarf aus .leifui/ablauf/<id>.txt. Schritte mit [kostet KI] nur auf Wunsch des Menschen.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { url: { type: "string" }, paket: { type: "string", description: "Android-Paket für die Handy-Schritte" }, weiter: { type: "boolean" }, schritt: { type: "string" } } },
+  },
   ATELIER_WERKZEUG,
   {
     name: "leifui_mission",
@@ -245,6 +257,18 @@ export const WERKZEUGE = [
 
 export async function werkzeugAufrufen(name, a = {}) {
   if (name === "leifui_atelier") return atelierAufrufen(a);
+  if (name === "leifui_optimieren") {
+    const { url, sitzung, pruefen, umbau, neu, dateien, urteil } = a;
+    try { return text((await optimierenLauf(projektWurzel(), { url, sitzung, pruefen, umbau, neu, urteil, datei: dateien })).text); }
+    catch (e) { return fehler(e.message); }
+  }
+  if (name === "leifui_ablauf") {
+    const zeilen = [];
+    try {
+      const r = await ablaufLaufen(projektWurzel(), { url: a.url, paket: a.paket, weiter: a.weiter, schritt: a.schritt, melden: (t) => zeilen.push(t) });
+      return text([...zeilen, r.text].join("\n"));
+    } catch (e) { return fehler(e.message); }
+  }
   if (name === "leifui_mission") {
     try { return text(await missionStarten({ ...a, wurzel: projektWurzel() })); }
     catch (e) { return fehler(e.message); }

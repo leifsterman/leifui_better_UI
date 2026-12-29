@@ -36,7 +36,10 @@ export function mitVorschlag(dateien, { seite, bereich, html, css }) {
 export function dokumentBauen({ titel, sprache = "de", dna, dateien, reihenfolge, bilder = new Map(), bridge, kennwort = randomBytes(12).toString("hex") }) {
   const schrift = schriftenAdresse(dna);
   const da = reihenfolge.filter((id) => dateien.seiten[id] != null);
-  const inhalt = [...da.map((id, i) => `<div data-bildschirm="${esc(id)}"${i ? " hidden" : ""}>\n${dateien.seiten[id]}\n</div>`), dateien.navigation || ""].join("\n");
+  // React-Entwürfe bringen Seiten und Navigation selbst mit; ihr Skript läuft unter demselben Kennwort vor der Simulation.
+  const inhalt = dateien.paket
+    ? `<div id="app" data-react></div>\n<script nonce="${kennwort}">${dateien.paket}</script>`
+    : bilderEinsetzen([...da.map((id, i) => `<div data-bildschirm="${esc(id)}"${i ? " hidden" : ""}>\n${dateien.seiten[id]}\n</div>`), dateien.navigation || ""].join("\n"), bilder, dna?.farben);
   return `<!doctype html>
 <html lang="${esc(sprache)}">
 <head>
@@ -51,7 +54,7 @@ ${schrift ? `<link rel="stylesheet" href="${esc(schrift)}">` : ""}
 <style>${SCHLUSS}</style>
 </head>
 <body data-seite="${esc(da[0] || "")}">
-${bilderEinsetzen(inhalt, bilder, dna?.farben)}
+${inhalt}
 <script nonce="${kennwort}">${bridge}</script>
 </body>
 </html>`;

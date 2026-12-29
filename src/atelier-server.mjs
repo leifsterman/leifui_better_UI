@@ -8,6 +8,7 @@ import { jurorVergleich } from "./juror.mjs";
 import { VORSCHAU_RECHTE, proxyZielPruefen } from "./studio-regeln.mjs";
 import { ablauf } from "./atelier-ablauf.mjs";
 import { richtlinie } from "./atelier-dokument.mjs";
+import { BIBLIOTHEKEN, baukastenEinrichten, reactBauen } from "./atelier-react.mjs";
 import { appLesen, aufnehmen, bildErzeugen, bildgeneratorBereit, browserHolen, browserSchliessen, kiFragen, tafel } from "./atelier-ki.mjs";
 import { abgenutzteSchriften, impeccableHtml, impeccableVorladen } from "./impeccable-lauf.mjs";
 import { kiZugaenge } from "./ki-zugang.mjs";
@@ -51,6 +52,7 @@ export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = nu
     return Object.assign(ablauf({
       speicher: s, ki: kiFragen, bildErzeugen, aufnehmen, appLesen, tafel, juror: jurorVergleich, bridge: await oberflaeche("atelier-bridge.js"),
       appZugang,
+      reactBauer: { einrichten: (ids) => baukastenEinrichten(ids), bauen: (code, ids) => reactBauen(code, ids) },
       impeccable: impeccableHtml, merkmale: merkmaleMessen, vorschau: vorschauBild, kiStand: kiZugaenge,
       // Vor der ersten KI-Anfrage: Ohne Browser hätte das Verfahren nichts zu messen. Ohne Impeccable geht es mit Hinweis weiter.
       vorab: async ({ app }) => {
@@ -116,7 +118,7 @@ export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = nu
     if (req.method === "GET" && aktion === "stand") {
       if (q.get("v")) await at.warten(Number(q.get("v")), 20000);
       const id = await waehleProjekt(at, q.get("projekt")), p = id ? await at.sicht(id).catch(() => null) : null;
-      senden(res, 200, { version: at.version(), projekte: await at.speicher.liste(), projekt: p, vorschauPort: await appPort(p).catch(() => null), baum: p ? baumText(p) : "", phasen: PHASEN, jobs: p ? at.jobs(id) : [], bildgenerator: bildgeneratorBereit(), standardKriterien: STANDARD_KRITERIEN, max: MAX });
+      senden(res, 200, { version: at.version(), projekte: await at.speicher.liste(), projekt: p, vorschauPort: await appPort(p).catch(() => null), baum: p ? baumText(p) : "", phasen: PHASEN, jobs: p ? at.jobs(id) : [], bildgenerator: bildgeneratorBereit(), standardKriterien: STANDARD_KRITERIEN, max: MAX, bibliotheken: Object.entries(BIBLIOTHEKEN).map(([id, b]) => ({ id, titel: b.titel, zweck: b.zweck })) });
       return true;
     }
     if (req.method === "GET" && aktion === "job") { senden(res, 200, at.job(q.get("id"))); return true; }

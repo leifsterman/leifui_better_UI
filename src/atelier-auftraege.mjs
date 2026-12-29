@@ -1,4 +1,5 @@
 // LeifUI Atelier – Aufträge an die KI: Schemas und Texte. Reine Logik, kein Netz, keine Dateien.
+import { BIBLIOTHEKEN } from "./atelier-react.mjs";
 import { FARB_NAMEN, SCHRIFTEN, kurz, offeneKommentare } from "./atelier-regeln.mjs";
 
 const objekt = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
@@ -15,6 +16,8 @@ export const SCHEMA = {
   bereich: objekt({ vorschlaege: liste(objekt({ titel: T, idee: T, html: T, css: T })) }),
   kritik: objekt({ kriterien: liste(objekt({ id: T, note: { type: "number" }, grund: T })), staerke: T, befunde: liste(objekt({ seite: T, bereich: T, problem: T, vorschlag: T })) }),
   ueberarbeiten: objekt({ satz: T, css: T, bereiche: liste(objekt({ seite: T, bereich: T, html: T })) }),
+  reactEntwurf: objekt({ titel: T, idee: T, css: T, code: T }),
+  reactUeberarbeiten: objekt({ satz: T, css: T, code: T }),
   appStile: objekt({ designs: liste(objekt({ titel: T, idee: T, regeln: REGELN })) }),
   appUeberarbeiten: objekt({ satz: T, regeln: REGELN }),
 };
@@ -42,6 +45,15 @@ const TECHNIK = `Technik:
 - Zustände [aria-pressed="true"], [aria-checked="true"] und [aria-current="page"] sichtbar gestalten. Elemente mit hidden bleiben unsichtbar (kein display dafür setzen).
 - Jeder sichtbare Knopf tut etwas davon. Keine toten Knöpfe.
 - Bilder nur, wo sie tragen: <img src="bild:kennung" alt="…" data-auftrag="genaue Bildbeschreibung">, Größe per CSS festlegen.`;
+
+const technikReact = (ids) => `Technik (echtes React, wird mit esbuild gebaut):
+- code: genau ein JSX-Modul mit \`export default function App()\`. Importieren darfst du nur "react"${ids.length ? " und die unten genannten Bibliotheken" : ""}. Keine anderen Pakete, keine Dateien, kein dynamisches import().
+${ids.length ? `- Bibliotheken, vom Menschen ausgewählt. Nutze sie dort, wo sie wirklich helfen:\n${ids.map((i) => `  - ${BIBLIOTHEKEN[i].titel}: ${BIBLIOTHEKEN[i].zweck}. ${BIBLIOTHEKEN[i].hinweis}`).join("\n")}` : ""}
+- Alle Seiten werden immer gerendert, jede als <div data-bildschirm="seiten-id">. Nie selbst ausblenden, nie \`hidden\` darauf setzen, nie bedingt rendern: Den Wechsel übernimmt die Simulation.
+- Eine gemeinsame Navigation außerhalb dieser Seiten in einem Element mit data-bereich="navigation", je Seite ein <button type="button" data-geh="seiten-id">. Der aktive Eintrag bekommt aria-current="page".
+- Jeder Abschnitt einer Seite hat data-bereich="kennung" (a–z, 0–9, Bindestrich), 3 bis 6 je Seite.
+- Alles Bedienbare funktioniert mit React-Zustand. Kein Netz, kein localStorage, kein sessionStorage, keine Cookies, keine Adressen, keine Bilddateien (Symbole als Inline-SVG mit currentColor).
+- css: das gesamte Stylesheet. Die Bibliotheken bringen keines mit, auch Dialoge, Schubladen und Listen brauchst du selbst. Farben und Schriften nur über var(--grund), var(--flaeche), var(--tinte), var(--gedimmt), var(--akzent), var(--akzent-tinte), var(--titel), var(--text).`;
 
 const APP = "Du gestaltest eine bestehende App nur über CSS-Regeln um. Ihr HTML und ihre Funktionen bleiben. Nutze zuerst ihre CSS-Variablen (selektor „:root“ oder der Selektor, der sie setzt), dann Selektoren aus der Liste. Keine Adressen, kein @import.";
 
@@ -110,6 +122,24 @@ export const auftrag = {
 - titel und idee: wie vorgegeben, gern geschärft.`),
   }),
 
+  reactEntwurf: (p, k, { wunsch = "", bilder = 0 } = {}) => ({
+    schema: SCHEMA.reactEntwurf, system: `${HANDWERK}\n\n${technikReact(k.react.bibliotheken)}`,
+    text: zusammen(projektText(p), dnaText(k), wunschText(wunsch), bildText(bilder), `Baue die ganze App mit allen Seiten, Startseite „${p.seiten[0].id}“ zuerst.\ntitel und idee: wie vorgegeben, gern geschärft.`),
+  }),
+
+  reactVariante: (p, k, achse, quelle, { wunsch = "", kommentare = [], bilder = 0 } = {}) => ({
+    schema: SCHEMA.reactEntwurf, system: `${HANDWERK}\n\n${technikReact(k.react.bibliotheken)}`,
+    text: zusammen(projektText(p), dnaText(k), geschmackText(p), kommentarText(kommentare), bildText(bilder), `CSS des Designs:\n${quelle.css}`, `Code des Designs:\n${quelle.code}`,
+      `Baue eine Variante im selben Stil. Nur diese Achse ändert sich, dafür deutlich sichtbar: ${achse.titel}. ${achse.auftrag}`, wunschText(wunsch),
+      "Gib css und code vollständig zurück. titel: 2–3 Wörter, die den Unterschied nennen. idee: ein Satz, was anders ist und wem das hilft."),
+  }),
+
+  reactUeberarbeiten: (p, k, quelle, { kritik, messung = [], kommentare = [], bilder = 0, abgelehnt = [] }) => ({
+    schema: SCHEMA.reactUeberarbeiten, system: `${HANDWERK}\n\n${technikReact(k.react.bibliotheken)}`,
+    text: zusammen(projektText(p), dnaText(k), ...befundText({ kritik, messung, kommentare, bilder, abgelehnt }), `CSS des Designs:\n${quelle.css}`, `Code des Designs:\n${quelle.code}`,
+      "Überarbeite gezielt, was genannt ist; alles andere bleibt. Gib css und code vollständig zurück. satz: ein bis zwei kurze Sätze (höchstens 200 Zeichen), was sich für den Nutzer ändert."),
+  }),
+
   variante: (p, k, achse, quelle, { wunsch = "", kommentare = [], bilder = 0 } = {}) => ({
     schema: SCHEMA.entwurf, system: `${HANDWERK}\n\n${TECHNIK}`,
     text: zusammen(projektText(p), dnaText(k), geschmackText(p), kommentarText(kommentare), bildText(bilder), ...quellText(quelle), `Startseite (id ${p.seiten[0].id}):\n${quelle.html}`,
@@ -175,12 +205,14 @@ function befundText({ kritik, messung, kommentare, bilder, abgelehnt }) {
 }
 
 /** Auftragstext für die KI, die das gewählte Design im echten Code umsetzt. */
-export function uebergabeText(p, k, { datei = null, css = "" } = {}) {
+export function uebergabeText(p, k, { datei = null, css = "", code = "" } = {}) {
   const offen = offeneKommentare(p, k.id);
   return [
     `# Design „${k.titel}“ umsetzen`,
     [`App: ${p.titel}`, `Idee: ${k.idee}`, datei && `Klickbare Vorlage: ${datei}`].filter(Boolean).join("\n"),
     k.dna && `## Gestaltung\n\n${dnaText(k)}`,
+    k.react && `## Umsetzung mit React\n\nDie Vorlage ist echtes React.${k.react.bibliotheken.length ? ` Bibliotheken: ${k.react.bibliotheken.map((i) => `${BIBLIOTHEKEN[i].paket}@${BIBLIOTHEKEN[i].version}`).join(", ")}.` : ""} Den Code als Vorlage nehmen, nicht blind übernehmen.`,
+    code && `\`\`\`jsx\n${code}\n\`\`\``,
     `## Kriterien\n\n${aufzaehlen(p.kriterien.map((x) => x.frage))}`,
     offen.length && `## Offene Kommentare\n\n${aufzaehlen(offen.map((c) => `${ort(c)}: ${c.text || "(siehe Bild)"}${c.bilder.length ? ` (Bilder: ${c.bilder.join(", ")})` : ""}`))}`,
     p.art === "app" && css && `## CSS über der bestehenden App\n\n\`\`\`css\n${css}\n\`\`\``,

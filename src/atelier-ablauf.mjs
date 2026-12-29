@@ -8,6 +8,7 @@ import {
   kennungOk, klemme, knotenAnlegen, knotenFinden, kommentarNeu, kriterienBereinigen, kritikLesen, kurz, offeneKommentare, projektNeu, rundeAnnehmen, seitenBereinigen, zuAehnlich,
 } from "./atelier-regeln.mjs";
 import { auftrag, uebergabeText } from "./atelier-auftraege.mjs";
+import { bibliothekenBereinigen } from "./atelier-react.mjs";
 import { dokumentBauen, mitVorschlag } from "./atelier-dokument.mjs";
 import { GLEICHES_THEMA } from "./basis-regeln.mjs";
 import { blindMachen, verdeckt, verfahrenAblauf } from "./verfahren-ablauf.mjs";
@@ -29,7 +30,7 @@ export function fehlerZahlen(a, b) {
 }
 const messungVon = (a) => ({ fehler: a.fehler.slice(0, 60), anzahl: a.fehler.length, impeccable: a.impeccable ? { ok: a.impeccable.ok, anzahl: a.fehler.filter((f) => f.quelle === "impeccable").length, grund: a.impeccable.grund } : null, zeit: jetzt() });
 
-export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel, juror, bridge, appZugang = () => null, impeccable = null, merkmale = null, vorschau = null, kiStand = () => [], vorab = null, gleichzeitig = Number(process.env.LEIFUI_ATELIER_GLEICHZEITIG) || 4 }) {
+export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel, juror, bridge, appZugang = () => null, impeccable = null, merkmale = null, vorschau = null, kiStand = () => [], vorab = null, reactBauer = null, gleichzeitig = Number(process.env.LEIFUI_ATELIER_GLEICHZEITIG) || 4 }) {
   const projekte = new Map(), jobs = new Map(), schlangen = new Map();
   let version = 1, jobNr = 0, wartende = [];
   const geaendert = () => { version++; const w = wartende; wartende = []; w.forEach((f) => f()); };
@@ -124,7 +125,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   async function aufnahme(id, k, { seiten = null, dateien = null, messen = true, ganz = true } = {}) {
     const p = await holen(id), liste = p.seiten.filter((s) => k.seiten.includes(s.id) && (!seiten || seiten.includes(s.id)));
     const quelle = await quelleVon(id, k, dateien);
-    const [a, i] = await Promise.all([aufnehmen({ quelle, seiten: liste, geraet: p.geraet, messen, ganz }), messen && impeccable && quelle.html ? impeccable(quelle.html) : null]);
+    const [a, i] = await Promise.all([aufnehmen({ quelle, seiten: liste, geraet: p.geraet, messen, ganz }), messen && impeccable && quelle.html && !k.react ? impeccable(quelle.html) : null]);
     return i ? { ...a, fehler: [...a.fehler, ...impeccableFehler(i)], impeccable: { ok: i.ok && i.vollstaendig, grund: i.grund } } : a;
   }
   /** Woher Browser und Messung ein Design bekommen: als Dokument oder als CSS über der laufenden App. */
@@ -145,6 +146,21 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
     if (navigation && !bereichFinden(navigation, "navigation")) navigation = `<nav data-bereich="navigation" aria-label="Hauptnavigation">${navigation}</nav>`;
     await speicher.entwurfSchreiben(id, kid, { css: cssSauber(roh.css), navigation, seiten: { [start]: html } });
     await aendern(id, (x) => { const k = knotenFinden(x, kid); k.seiten = [start]; k.status = "fertig"; if (roh.titel) k.titel = kurz(roh.titel, 60); if (roh.idee) k.idee = kurz(roh.idee, 600); });
+  }
+  // ---- Echte React-Entwürfe: nur auf ausdrückliche Wahl
+  const reactBereit = async (j, ids) => { schritt(j, "Richtet den React-Baukasten ein (beim ersten Mal lädt npm die Pakete)"); await reactBauer.einrichten(ids); };
+  /** Fragt die KI, baut den Code und gibt ihr bei einem Baufehler genau einen zweiten Versuch. */
+  async function reactAntwort(a, ids, frage) {
+    let r = await frage(a);
+    try { return { ...r, paket: await reactBauer.bauen(r.code, ids) }; }
+    catch (e) {
+      r = await frage({ ...a, text: `${a.text}\n\nDein letzter Code ließ sich nicht bauen: ${kurz(e.message, 500)}\nCode:\n${String(r.code).slice(0, 100000)}\nGib die korrigierte Fassung vollständig zurück.` });
+      return { ...r, paket: await reactBauer.bauen(r.code, ids) };
+    }
+  }
+  async function reactSpeichern(id, kid, r) {
+    await speicher.entwurfSchreiben(id, kid, { css: cssSauber(r.css), code: r.code, paket: r.paket });
+    await aendern(id, (x) => { const k = knotenFinden(x, kid); k.seiten = x.seiten.map((s) => s.id); k.status = "fertig"; if (r.titel) k.titel = kurz(r.titel, 60); if (r.idee) k.idee = kurz(r.idee, 600); });
   }
   async function messenMerken(id, kid) {
     const p = await holen(id), k = knotenFinden(p, kid);
@@ -187,24 +203,29 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
 
   // ---- Richtungen und Varianten
-  function richtungen(id, { anzahl, wunsch = "", bilder = [], runden = 0, seed = Date.now() } = {}) {
+  function richtungen(id, { anzahl, wunsch = "", bilder = [], runden = 0, seed = Date.now(), react = false, bibliotheken = [] } = {}) {
+    const echt = react === true && reactBauer ? { bibliotheken: bibliothekenBereinigen(bibliotheken) } : null;
+    if (react === true && !echt) throw new Error("React-Entwürfe sind hier nicht verfügbar.");
     const n = klemme(anzahl, 1, MAX.richtungen, 4), r = klemme(runden, 0, MAX.runden, 0), eigene = kiBilderPruefen(bilder, MAX.anhaenge);
     return job(id, "richtungen", `${n} Stilrichtung${n > 1 ? "en" : ""}`, async (j) => {
       await seitenSichern(id, j);
       const p = await holen(id), karten = kartenAusteilen(n, seed);
+      if (echt && p.art === "app") throw new Error("React-Entwürfe gehen nur bei neuen Entwürfen, nicht über einer laufenden App.");
+      if (echt) await reactBereit(j, echt.bibliotheken);
       if (p.art === "app") return appDesigns(id, j, karten, { wunsch, eigene, stufe: "stil", runden: r });
       schritt(j, "Sucht Ideen im Thema");
       const roh = (await fragen(j, auftrag.richtungen(p, karten, { wunsch, bilder: eigene.length }), { bilder: eigene, aufwand: "medium" })).richtungen || [];
       if (!roh.length) throw new Error("Die KI hat keine Richtungen geliefert.");
       const neue = await aendern(id, (x) => {
-        const ks = roh.slice(0, n).map((d, i) => Object.assign(knotenAnlegen(x, { stufe: "stil", titel: d.titel, idee: d.idee, dna: dnaBereinigen(d), karte: karten[i] }), { job: j.id }));
+        const ks = roh.slice(0, n).map((d, i) => Object.assign(knotenAnlegen(x, { stufe: "stil", titel: d.titel, idee: d.idee, dna: dnaBereinigen(d), karte: karten[i] }), { job: j.id, ...(echt ? { react: echt } : {}) }));
         for (const [a, b] of zuAehnlich(ks.map((k) => k.dna))) ks[b].hinweis = `Farben liegen nah an Design ${ks[a].nr}.`;
         return ks;
       });
       j.gesamt = neue.length;
-      schritt(j, "Baut die Startseiten");
+      schritt(j, echt ? "Baut die React-Apps" : "Baut die Startseiten");
       await alle(j, neue, async (k) => {
-        await entwurfSpeichern(id, k.id, { ...(await fragen(j, auftrag.entwurf(p, k, { wunsch, bilder: eigene.length }), { bilder: eigene, aufwand: "medium" })), titel: k.titel });
+        if (echt) await reactSpeichern(id, k.id, await reactAntwort(auftrag.reactEntwurf(p, k, { wunsch, bilder: eigene.length }), echt.bibliotheken, (a) => fragen(j, a, { bilder: eigene, aufwand: "medium" })));
+        else await entwurfSpeichern(id, k.id, { ...(await fragen(j, auftrag.entwurf(p, k, { wunsch, bilder: eigene.length }), { bilder: eigene, aufwand: "medium" })), titel: k.titel });
         await nachbereiten(id, k.id, j, r);
       });
     }, { gesamt: n });
@@ -217,6 +238,15 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       const kommentare = offeneKommentare(p, basis.id);
       if (p.art === "app") return appDesigns(id, j, achsen, { basis, wunsch, kommentare, eigene, stufe: "variante", runden: r });
       const d = await speicher.entwurfLesen(id, basis.id), anhang = await bilderVon(id, kommentare, eigene);
+      if (basis.react) {
+        await reactBereit(j, basis.react.bibliotheken);
+        const neue = await aendern(id, (x) => achsen.map((a) => Object.assign(knotenAnlegen(x, { eltern: basis.id, stufe: "variante", titel: a.titel, idee: a.auftrag, dna: basis.dna, achse: a.id }), { job: j.id, react: basis.react })));
+        schritt(j, "Baut die Varianten");
+        return alle(j, neue, async (k, i) => {
+          await reactSpeichern(id, k.id, await reactAntwort(auftrag.reactVariante(p, k, achsen[i], d, { wunsch, kommentare, bilder: anhang.length }), k.react.bibliotheken, (a) => fragen(j, a, { bilder: anhang, aufwand: "medium" })));
+          await nachbereiten(id, k.id, j, r);
+        });
+      }
       const quelle = { css: d.css, navigation: d.navigation, html: d.seiten[p.seiten[0].id] };
       const neue = await aendern(id, (x) => achsen.map((a) => Object.assign(knotenAnlegen(x, { eltern: basis.id, stufe: "variante", titel: a.titel, idee: a.auftrag, dna: basis.dna, achse: a.id }), { job: j.id })));
       schritt(j, "Baut die Varianten");
@@ -236,6 +266,16 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
     if (p.art === "app") throw new Error("Bei einer bestehenden App gilt das Design schon für alle Seiten.");
     const fehlend = p.seiten.filter((s) => !k.seiten.includes(s.id) && (!seiten?.length || seiten.includes(s.id)));
     if (!fehlend.length) throw new Error("Alle Seiten sind schon entworfen. Neue Seiten zuerst anlegen.");
+    if (k.react) return job(id, "ausbauen", `Ganze App aus ${k.nr}`, async (j) => {
+      await reactBereit(j, k.react.bibliotheken);
+      const d = await speicher.entwurfLesen(id, k.id), neu = fehlend.map((s) => `${s.id} (${s.titel})`).join(", ");
+      schritt(j, `Ergänzt ${fehlend.map((s) => s.titel).join(", ")}`);
+      const r = await reactAntwort(auftrag.reactUeberarbeiten(p, k, d, { kritik: { befunde: [{ seite: "alle", bereich: "app", problem: "Seiten fehlen", vorschlag: `Ergänze diese Seiten vollständig und in der Navigation: ${neu}` }] } }), k.react.bibliotheken, (a) => fragen(j, a, { aufwand: "medium" }));
+      await neuerStand(id, k, { css: cssSauber(r.css), code: r.code, paket: r.paket }, { art: "ausbauen", text: kurz(r.satz, 300) });
+      await aendern(id, (x) => { k.seiten = x.seiten.map((s) => s.id); });
+      j.fertig = 1;
+      await nachbereiten(id, k.id, j, klemme(runden, 0, MAX.runden, 0));
+    }, { knoten: k.id });
     return job(id, "ausbauen", `Ganze App aus ${k.nr}`, async (j) => {
       const d = await speicher.entwurfLesen(id, k.id);
       schritt(j, `Baut ${fehlend.map((s) => s.titel).join(", ")}`);
@@ -259,6 +299,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   // ---- Einzelne Bereiche
   async function bereich(id, wer, { seite, bereich: name, selektor = null, anzahl, wunsch = "", bilder = [] } = {}) {
     const p = await holen(id), k = freiesDesign(p, wer), n = klemme(anzahl, 1, MAX.bereich, 3), eigene = kiBilderPruefen(bilder, MAX.anhaenge), app = p.art === "app";
+    if (k.react) throw new Error("Einzelne Bereichs-Fassungen gibt es bei React-Entwürfen noch nicht. Speichere den Wunsch als Kommentar und lass ihn umsetzen.");
     if (app ? !selektor : !kennungOk(name)) throw new Error("Bitte zuerst einen Bereich auswählen.");
     const s = name === "navigation" && !app ? { id: "alle", titel: "alle Seiten" } : seiteVon(p, seite || p.seiten[0].id);
     const d = await speicher.entwurfLesen(id, k.id);
@@ -332,6 +373,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   /** Lässt ein Design überarbeiten und baut daraus die neuen Dateien. frage: stellt den Auftrag an eine KI. */
   async function ueberarbeitet(p, k, d, lage, frage) {
     if (p.art === "app") { const r = await frage(auftrag.appUeberarbeiten(p, k, d.css, lage)); return { neu: { css: `${d.css}\n${regelCss(r.regeln)}`, navigation: "", seiten: {} }, satz: kurz(r.satz, 300) }; }
+    if (k.react) { const r = await reactAntwort(auftrag.reactUeberarbeiten(p, k, d, lage), k.react.bibliotheken, frage); return { neu: { css: cssSauber(r.css), navigation: "", seiten: {}, code: r.code, paket: r.paket }, satz: kurz(r.satz, 300) }; }
     const r = await frage(auftrag.ueberarbeiten(p, k, { ...d, seiten: p.seiten.filter((s) => d.seiten[s.id]).map((s) => ({ id: s.id, html: d.seiten[s.id] })) }, lage));
     const neu = { css: r.css?.trim() ? `${d.css}\n${cssSauber(r.css)}` : d.css, navigation: d.navigation, seiten: { ...d.seiten } };
     for (const b of r.bereiche || []) {
@@ -343,6 +385,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   const fehlerText = (f) => [...new Set(f.map((x) => `${x.seite}: ${x.text}`))].slice(0, 24);
   async function verbessernLauf(id, kid, j, runden) {
     const p = await holen(id), k = knotenFinden(p, kid), app = p.art === "app";
+    if (k.react) await reactBereit(j, k.react.bibliotheken);
     let alt = await aufnahme(id, k), abgelehnt = [], hintereinander = 0;
     for (let i = 1; i <= runden && !j.stopp && hintereinander < 2; i++) {
       const d = await speicher.entwurfLesen(id, k.id), kommentare = offeneKommentare(p, k.id), anhang = await bilderVon(id, kommentare);
@@ -391,6 +434,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   // ---- Bilder
   async function bild(id, wer, { platz: name = null } = {}) {
     const p = await holen(id), k = freiesDesign(p, wer);
+    if (k.react) throw new Error("Bilder gibt es bei React-Entwürfen noch nicht.");
     let text;
     if (name) {
       const d = await speicher.entwurfLesen(id, k.id);
@@ -503,9 +547,9 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
     },
     async ausgeben(id, wer) {
       const p = await holen(id), k = freiesDesign(p, wer || p.gewaehlt || ""), basis = `${id}-design-${k.nr}`;
-      const css = (await speicher.entwurfLesen(id, k.id)).css;
+      const { css, code } = await speicher.entwurfLesen(id, k.id);
       const datei = p.art === "app" ? await speicher.ausgabe(id, `${basis}.css`, css) : await speicher.ausgabe(id, `${basis}.html`, await dokument(id, k.id));
-      const text = uebergabeText(p, k, { datei, css });
+      const text = uebergabeText(p, k, { datei, css, code });
       return { datei, auftrag: await speicher.ausgabe(id, `${basis}-auftrag.md`, text), text };
     },
     /** Projekt ohne die HTML-Texte der Vorschläge, dafür mit Bereichen und Bildplätzen je Design. */

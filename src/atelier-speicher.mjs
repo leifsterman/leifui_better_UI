@@ -59,19 +59,22 @@ export function speicher(wurzel = projektWurzel()) {
       const lesen = (f) => readFile(path.join(dir, f), "utf8").catch(() => "");
       const seiten = {};
       for (const f of await readdir(dir).catch(() => [])) { const m = /^seite-([a-z0-9-]+)\.html$/.exec(f); if (m) seiten[m[1]] = await lesen(f); }
-      return { css: await lesen("stil.css"), navigation: await lesen("navigation.html"), seiten };
+      const code = await lesen("app.jsx");
+      return { css: await lesen("stil.css"), navigation: await lesen("navigation.html"), seiten, ...(code ? { code, paket: await lesen("paket.js") } : {}) };
     },
-    async entwurfSchreiben(id, knoten, { css, navigation, seiten = {} }) {
+    async entwurfSchreiben(id, knoten, { css, navigation, seiten = {}, code, paket }) {
       const dir = ordner(id, knoten);
       if (css != null) await ersetzen(path.join(dir, "stil.css"), css);
       if (navigation != null) await ersetzen(path.join(dir, "navigation.html"), navigation);
+      if (code != null) await ersetzen(path.join(dir, "app.jsx"), code);
+      if (paket != null) await ersetzen(path.join(dir, "paket.js"), paket);
       for (const [seite, html] of Object.entries(seiten)) if (kennungOk(seite)) await ersetzen(path.join(dir, `seite-${seite}.html`), html);
     },
     /** Legt den jetzigen Stand ab, bevor er geändert wird. */
     async standAblegen(id, knoten, nr) {
       const ziel = ordner(id, knoten, "staende", String(nr));
       await mkdir(ziel, { recursive: true });
-      for (const f of await readdir(ordner(id, knoten)).catch(() => [])) if (/^(?:stil\.css|navigation\.html|seite-[a-z0-9-]+\.html)$/.test(f)) await cp(path.join(ordner(id, knoten), f), path.join(ziel, f));
+      for (const f of await readdir(ordner(id, knoten)).catch(() => [])) if (/^(?:stil\.css|app\.jsx|paket\.js|navigation\.html|seite-[a-z0-9-]+\.html)$/.test(f)) await cp(path.join(ordner(id, knoten), f), path.join(ziel, f));
     },
     async standZurueck(id, knoten, nr) {
       const quelle = ordner(id, knoten, "staende", String(nr));

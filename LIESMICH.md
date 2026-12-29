@@ -307,6 +307,22 @@ nichts anzeigen, bleiben leer (LeifUI weist darauf hin).
 Unter **Android** zeigt das Studio das Bild eines Geräts oder Emulators zum Antippen, Wischen und Tippen. „App
 prüfen“ unter „Prüfen & Android“ prüft ein Paket aus der Liste oder den sichtbaren Bildschirm.
 
+## Fester Ablauf und Handy-Flackern
+
+`leifui ablauf` führt durch die Prüfungen in fester Reihenfolge (Vorbereiten, Messen, Handy, mit KI, Absichern), zeigt den Stand und schlägt den nächsten Schritt vor. `--weiter` oder `--alle` führt aus, was nichts kostet; KI-Schritte startest du selbst. Ausgaben liegen unter `.leifui/ablauf/`. Für KI-Agenten gibt es dasselbe als MCP-Werkzeug `leifui_ablauf`.
+
+`leifui flackern --paket <android-paket>` (Handy oder Emulator), `--url <adresse>` oder `--video <datei>` nimmt den Start auf und meldet kurzes Aufblitzen und Zurückspringen. `--dunkel` prüft mit dunklem System. Braucht ffmpeg.
+
+## Agent mit Gedächtnis und Optimierungskreislauf
+
+`leifui gedaechtnis --url …` (oder `--sitzung`) geht Startansicht und Navigation durch und merkt sich jeden Knopf. Beim nächsten Lauf rechnet er wie ein geübter Mensch: Wandert ein Knopf, greift er erst zum alten Platz und sucht dann; je eingeübter der Platz war, desto teurer. Die Sekunden sind ein Modell, keine Messung an Menschen.
+
+`leifui optimieren` ist der Kreislauf dazu: Ausgangsstand merken, eine kleine Änderung machen, `--pruefen`. Angenommen wird sie nur, wenn kein Bedienelement verschwindet, keines wandert und weniger schwer Verständliches bleibt (Symbol ohne Text, vage oder doppelte Beschriftung, kleine Fläche); mit `--test "npm test"` muss auch der Test bestehen. Abgelehnt wird auch, wenn irgendeine Stelle schlechter wird (kleinere Fläche, abgeschnittener oder verdeckter Text, weniger Kontrast, seitliches Schieben, neuer Programmfehler), und ein Gewinn muss sich in einem zweiten Messlauf wiederholen. Mit `--datei <pfad>` werden bei Ablehnung genau diese Dateien auf den letzten angenommenen Stand zurückgesetzt; ohne die Angabe ändert LeifUI nichts an deinem Code. Jede Runde bekommt genau einen Auftrag; gescheiterte Versuche stehen in `.leifui/fehlversuche.json`, nach zwei wird die Stelle übersprungen. Eine Runde darf höchstens 250 Zeilen ändern und weder Tests noch `leifui.json`, `package.json` oder `leifui.verfassung.md` anfassen; letztere Datei enthält die festen Regeln des Projekts und steht in jedem Auftrag. Mit `--urteil` prüft zusätzlich ein Modell auf deinem Rechner (Ollama, Standard `qwen3-vl:4b-instruct`, anderes mit `--modell`), ob jede neue Beschriftung verständlicher ist als die alte; das Urteil kann nur ablehnen. Es ist ein kleines Modell, lies neue Wörter trotzdem selbst.
+
+### Autopilot
+
+`leifui autopilot --runden 3` fährt die Runden von allein, in jedem Git-Projekt mit `leifui.json` „sitzung“ (statische Seiten: `--seite index.html`). Er legt `<projekt>-autopilot` mit deinem jetzigen Stand an, lässt Claude (Standard Haiku, nur lesen, suchen und ändern, ohne Befehle und ohne Einstellungen des Projekts) genau ein Problem beheben und behält es nur, wenn die Sperre es annimmt. Nach zwei Absagen hintereinander hört er auf. Dein Projekt ändert er nie: Das Ergebnis liegt als `.leifui/autopilot.patch` bereit. Er verbraucht Anfragen aus deinem Abo. Nur für eigene Projekte verwenden, denn zum Messen wird deren Server gestartet. `--test` braucht in der Kopie ggf. erst installierte Abhängigkeiten.
+
 ## Atelier: mehrere Designs entwerfen und durchklicken
 
 ```powershell
@@ -326,6 +342,8 @@ leifui atelier
 **In der PowerShell** geht alles auch als Befehl: `leifui atelier --hilfe`.
 
 Eine laufende App umgestalten: `leifui atelier neu "Was die App macht" --app http://localhost:3000 --seiten "Start=/,Profil=/profil"`. Dabei ändert sich nur die Ansicht im Atelier, nie der Code der App.
+
+**Echte React-Bibliotheken (auf Wunsch):** Unter „Frei probieren“ oder „Neue Stile“ den Haken „Mit echten React-Bibliotheken bauen“ setzen und Base UI, Sonner, cmdk, NumberFlow oder Motion wählen. Ohne Haken bleibt alles HTML. Beim ersten Mal lädt npm die Pakete nach `~/.leifui/baukasten`; in dein Projekt wird nichts installiert. Fassungen einzelner Bereiche, Bilder und das feste Verfahren gibt es für React-Entwürfe noch nicht.
 
 Entworfen wird mit der angemeldeten Claude-, Codex- oder Gemini-App, ohne eigenen Schlüssel. Bilder vom Bildgenerator gibt es nur auf Knopfdruck und nur mit `GEMINI_API_KEY`; sonst stehen gezeichnete Platzhalter. Alles liegt im Projekt unter `.leifui/atelier`. Wie es aufgebaut ist: [ATELIER-KONZEPT.md](ATELIER-KONZEPT.md).
 
