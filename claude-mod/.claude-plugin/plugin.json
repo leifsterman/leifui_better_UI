@@ -1,0 +1,16 @@
+{
+  "name": "leifui",
+  "version": "0.1.0",
+  "description": "LeifUI neben dem Chat: Claude, GPT und Gemini entwerfen, Browser und Impeccable messen, du wählst blind.",
+  "author": { "name": "Leif Jesse", "url": "https://github.com/leifsterman/leifui_better_UI" },
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "ordner": {
+      "type": "string",
+      "title": "LeifUI-Ordner",
+      "description": "Nur nötig, wenn der Mod LeifUI nicht selbst findet: der Ordner, in dem LeifUI liegt.",
+      "default": ""
+    }
+  }
+}

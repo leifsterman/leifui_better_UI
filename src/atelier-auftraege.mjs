@@ -82,16 +82,23 @@ export const auftrag = {
     text: `Auftrag: ${p.auftrag}\n\nNenne einen kurzen App-Titel (höchstens 4 Wörter) und die 4 bis 5 Seiten, die diese App wirklich braucht, die Startseite zuerst. Je Seite ein kurzer Titel (1 Wort, wie er in der Navigation steht) und ein Satz, was man dort tut.`,
   }),
 
-  richtungen: (p, karten, { wunsch = "", bilder = 0 } = {}) => {
+  richtungen: (p, karten, { wunsch = "", bilder = 0, ohneSchriften = [] } = {}) => {
     const da = p.knoten.filter((k) => k.stufe === "stil" && k.dna);
     return {
-      schema: SCHEMA.richtungen, system: HANDWERK,
+      schema: ohneSchriften.length ? JSON.parse(JSON.stringify(SCHEMA.richtungen), (_, w) => (Array.isArray(w) && w.includes(SCHRIFT.enum[0]) ? w.filter((s) => !ohneSchriften.includes(s)) : w)) : SCHEMA.richtungen, system: HANDWERK,
       text: zusammen(projektText(p), geschmackText(p), wunschText(wunsch), bildText(bilder),
         `Entwirf genau ${karten.length} Stilrichtungen, die ein Laie auf einen Blick unterscheiden kann. Jede bekommt eine Karte, die du einhältst, außer sie widerspricht dem Auftrag oder dem Stilwunsch:\n${karten.map((k, i) => `Karte ${i + 1}: Aufbau: ${k.aufbau}. Schrift: ${k.schrift}. Farbe: ${k.farbe}. Form: ${k.form}. Dichte: ${k.dichte}.`).join("\n")}`,
         da.length && `Schon vorhanden, nicht wiederholen: ${da.map((k) => `${k.titel} (${k.dna.farben.grund}, ${k.dna.farben.akzent})`).join("; ")}`,
         "Je Richtung: titel (2–3 Wörter, konkret), idee (ein Satz: welches Ding aus dem Thema wird zu welchem Gestaltungsmittel), farben als #rrggbb (gedimmt muss auf grund lesbar sein, akzentTinte auf akzent), Schriften aus der Liste, aufbau, form, dichte, bildsprache, stimme, besonderes (ein Element, das nur diese App hat), verzicht (was bewusst fehlt), bildauftrag (englische Beschreibung eines Stimmungsbildes ohne Text und ohne Bildschirme)."),
     };
   },
+
+  /** Vergleichspunkt für das Verfahren: die Lösung, die jeder erwartet. */
+  kontrolle: (p) => ({
+    schema: SCHEMA.richtungen, system: HANDWERK,
+    text: zusammen(projektText(p), "Entwirf genau eine Richtung: die übliche, erwartbare Gestaltung, die Menschen von bekannten Apps dieser Art kennen. Sorgfältig und gut benutzbar, aber ohne eigene Idee; die Regel zur Idee aus dem Thema gilt hier nicht. Sie dient als Vergleichspunkt für eigenständige Entwürfe.",
+      "titel (2–3 Wörter), idee (ein Satz: woran sie sich anlehnt), farben als #rrggbb (gedimmt muss auf grund lesbar sein, akzentTinte auf akzent), Schriften aus der Liste, aufbau, form, dichte, bildsprache, stimme; besonderes und verzicht bleiben leer; bildauftrag (englische Beschreibung eines Stimmungsbildes ohne Text und ohne Bildschirme)."),
+  }),
 
   entwurf: (p, k, { wunsch = "", bilder = 0 } = {}) => ({
     schema: SCHEMA.entwurf, system: `${HANDWERK}\n\n${TECHNIK}`,

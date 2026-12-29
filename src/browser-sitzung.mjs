@@ -14,9 +14,23 @@ export async function sitzungsProfil(wurzel = projektWurzel()) {
   return p.sitzung || null;
 }
 
-async function warteAuf(url, ms = 15000) {
-  for (let i = 0; i < ms / 250; i++) { if (await fetch(url).then((r) => r.ok, () => false)) return true; await new Promise((r) => setTimeout(r, 250)); }
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+async function warteAuf(url, kind, ms = 15000) {
+  for (let i = 0; i < ms / 250; i++) {
+    if (await fetch(url).then((r) => r.ok, () => false)) return true;
+    if (kind.startFehler) throw new Error(`Der Server aus dem Profil startet nicht: ${kind.startFehler}`);
+    if (kind.exitCode) throw new Error(`Der Server aus dem Profil hat sich mit Code ${kind.exitCode} beendet, bevor er bereit war.`);
+    await pause(250);
+  }
   return false;
+}
+/** Antwortet dort schon jemand, würde LeifUI unbemerkt eine fremde App prüfen. Ein gerade beendeter Vorgänger bekommt kurz Zeit. */
+async function adresseFrei(url) {
+  for (let i = 0; ; i++) {
+    if (!(await fetch(url, { signal: AbortSignal.timeout(2000) }).then(() => true, (e) => e.name === "TimeoutError"))) return;
+    if (i >= 8) throw new Error(`Unter ${url} antwortet schon ein anderes Programm. Bitte erst beenden: LeifUI startet den Server aus leifui.json selbst.`);
+    await pause(250);
+  }
 }
 
 /**
@@ -27,9 +41,11 @@ export async function browserSitzung(o, wurzel = projektWurzel()) {
   const { chromium, devices } = await import("@playwright/test");
   let kind = null;
   if (o.server) {
+    await adresseFrei(o.server.bereit);
     const [exe, ...args] = o.server.befehl;
     kind = spawn(exe === "node" ? process.execPath : exe, args, { cwd: wurzel, env: { ...process.env, ...(o.server.env || {}) }, stdio: "ignore", windowsHide: true });
-    if (!(await warteAuf(o.server.bereit))) { kind.kill(); throw new Error(`Server aus dem Profil antwortet nicht: ${o.server.bereit}`); }
+    kind.on("error", (e) => { kind.startFehler = e.message; });
+    if (!(await warteAuf(o.server.bereit, kind))) { kind.kill(); throw new Error(`Server aus dem Profil antwortet nicht: ${o.server.bereit}`); }
   }
   let browser = null, context = null;
   const zu = () => (o.browser ? context?.close() : browser?.close())?.catch(() => {});

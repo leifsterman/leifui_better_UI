@@ -2,16 +2,18 @@
 import { readFile } from "node:fs/promises";
 import { atelierVerbinden, fensterOeffnen } from "./atelier-client.mjs";
 import { standText } from "./atelier.mjs";
+import { planText } from "./verfahren.mjs";
 import { speicher } from "./atelier-speicher.mjs";
 
 const T = { type: "string" }, N = { type: "number" };
 export const ATELIER_WERKZEUG = {
   name: "leifui_atelier",
-  description: `Mehrere App-Designs entwerfen, vergleichen, durchklicken und verbessern. Ablauf: „neu“ legt ein Projekt an und entwirft Stilrichtungen; danach „varianten“, „ausbauen“ (ganze App klickbar), „bereich“ (neue Fassungen einer Stelle), „verbessern“ (Selbstkritik). „oeffnen“ nennt die Adresse: in einer KI-App mit eingebautem Browser dort öffnen, damit der Mensch klicken und kommentieren kann; sonst fenster=true. „stand“ zeigt Stammbaum und offene Kommentare, „kommentare“ liefert sie samt Screenshots, „tafel“ zeigt die Designs als Bild im Chat. KI-Schritte laufen im Hintergrund und dauern Minuten: mit „stand“ nachsehen. „einreichen“ nimmt ein von dir selbst entworfenes Design an, ohne weiteren KI-Aufruf. Bilder kosten Geld: „bild“ nur, wenn der Mensch es will.`,
+  description: `Mehrere App-Designs entwerfen, vergleichen, durchklicken und verbessern. Am besten „verfahren“: Claude, GPT und Gemini entwerfen unabhängig, Browser und Impeccable messen, Fehler werden behoben, eine blinde Jury vergleicht; dann wählt der Mensch mit „entscheiden“ (nie selbst wählen, immer fragen) und bekommt ein Protokoll. „plan“ nennt vorher die Zahl der KI-Anfragen. Freier Ablauf: „neu“ legt ein Projekt an und entwirft Stilrichtungen; danach „varianten“, „ausbauen“ (ganze App klickbar), „bereich“ (neue Fassungen einer Stelle), „verbessern“ (Selbstkritik). „oeffnen“ nennt die Adresse: in einer KI-App mit eingebautem Browser dort öffnen, damit der Mensch klicken und kommentieren kann; sonst fenster=true. „stand“ zeigt Stammbaum und offene Kommentare, „kommentare“ liefert sie samt Screenshots, „tafel“ zeigt die Designs als Bild im Chat. KI-Schritte laufen im Hintergrund und dauern Minuten: mit „stand“ nachsehen. „einreichen“ nimmt ein von dir selbst entworfenes Design an, ohne weiteren KI-Aufruf. Bilder kosten Geld: „bild“ nur, wenn der Mensch es will.`,
   inputSchema: {
     type: "object", additionalProperties: false, required: ["aktion"],
     properties: {
-      aktion: { type: "string", enum: ["oeffnen", "stand", "neu", "richtungen", "varianten", "ausbauen", "bereich", "uebernehmen", "verbessern", "waehlen", "zurueck", "kommentar", "kommentare", "tafel", "bild", "einreichen", "export", "stoppen"] },
+      aktion: { type: "string", enum: ["oeffnen", "stand", "neu", "richtungen", "varianten", "ausbauen", "bereich", "uebernehmen", "verbessern", "waehlen", "zurueck", "kommentar", "kommentare", "tafel", "bild", "einreichen", "export", "stoppen", "verfahren", "plan", "weiter", "entscheiden", "aufdecken", "protokoll"] },
+      umfang: { type: "string", enum: ["schnell", "normal", "gruendlich"], description: "verfahren, plan: Zahl der Entwürfe, Reparaturen und Urteile" }, ki: { type: "array", items: { type: "string", enum: ["claude", "codex", "gemini"] }, description: "verfahren, plan: welche KIs mitmachen (codex = GPT); ohne Angabe alle bereiten" },
       projekt: { ...T, description: "Kennung des Projekts; ohne Angabe das zuletzt benutzte" },
       auftrag: { ...T, description: "neu: was die App können soll" }, appUrl: { ...T, description: "neu: Adresse einer laufenden lokalen App, die umgestaltet wird" },
       geraet: { type: "string", enum: ["handy", "desktop"] }, seiten: { type: "array", items: T, description: "neu: Seitennamen, bei laufender App mit Adresse, z. B. „Profil=/profil“; tafel: genau eine Seiten-Kennung" }, stil: T, kriterien: { type: "array", items: T, description: "neu: eigene Kriterien als Fragen" },
@@ -54,6 +56,16 @@ export async function atelierAufrufen(a = {}, { verbinden = atelierVerbinden } =
       }
       return { content: aus.length ? aus : [text("Keine offenen Kommentare.")] };
     }
+    case "plan": return { content: [text(planText(await c.holen("plan", { umfang: a.umfang, ki: a.ki?.join(","), art: a.appUrl ? "app" : null, seiten: a.seiten?.length ? "da" : null })))] };
+    case "verfahren": {
+      const { aktion, umfang, ki, auftrag, ...d } = a, v = { umfang, anbieter: ki };
+      const r = auftrag ? await c.tun("neu", { ...d, auftrag, art: d.appUrl ? "app" : "prototyp", verfahren: v }) : await c.tun("verfahren", { projekt, ...v });
+      return lage("Das Verfahren läuft im Hintergrund. Mit aktion „stand“ nachsehen. Am Ende wählt der Mensch, nicht die KI: Finalisten mit „tafel“ zeigen oder „oeffnen“.", r.projekt || projekt);
+    }
+    case "weiter": await c.tun("verfahren-fortsetzen", { projekt }); return lage("Läuft weiter.");
+    case "entscheiden": { const r = await c.tun("entscheiden", { projekt, design: a.design }); return { content: [text(r.text)] }; }
+    case "aufdecken": await c.tun("aufdecken", { projekt }); return lage("Aufgedeckt. Die Wahl gilt jetzt nicht mehr als unabhängig.");
+    case "protokoll": return { content: [text((await c.tun("protokoll", { projekt })).text)] };
     case "uebernehmen": await c.tun("uebernehmen", { projekt, runde: a.runde, nr: Number(a.nr) - 1 }); return lage("Übernommen.");
     case "einreichen": { const { seitenHtml, ...e } = a.entwurf || {}; const r = await c.tun("einreichen", { projekt, ...e, seiten: seitenHtml, eltern: a.design }); return lage(`Eingereicht als Design ${r.design}.`); }
     case "export": { const r = await c.tun("ausgeben", { projekt, design: a.design }); return { content: [text(`Vorlage: ${r.datei}\nAuftrag: ${r.auftrag}\n\n${await readFile(r.auftrag, "utf8")}`)] }; }

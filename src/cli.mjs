@@ -37,6 +37,8 @@ export const BEFEHLE = {
   erkunden: ["erkunder.mjs", "App durchklicken: Bildschirme, Wege, Inkonsistenzen (--url … | --android <paket>)"],
   varianten: ["varianten.mjs", "10–20 Entwürfe bewerten und einordnen (<ordner> | --urls a,b,c; --ziel …, --anbieter auto, --schweizer)"],
   stelle: ["stelle.mjs", "Punkt im Bild (--x --y in %) → Element, Selektor, Stil (--url … | --android <paket>)"],
+  app: ["app.mjs", "LeifUI als eigenes Fenster öffnen, Projekte in ~/LeifUI (--installieren: Startsymbol)"],
+  verfahren: ["verfahren.mjs", "Design nach festem Ablauf: Claude, GPT und Gemini entwerfen, Browser und Impeccable messen, blinde Jury, du wählst"],
   atelier: ["atelier.mjs", "Mehrere Designs entwerfen, vergleichen, durchklicken, mit Selbstkritik verbessern (ohne Angabe: Fenster; hilfe: alle Befehle)"],
   ui: ["ui.mjs", "LeifUI Studio starten: Dual-Emulator (390 Touch + 1280 Desktop), Live-Audit, KI-Varianten (--port, --offen)"],
   mission: ["mission.mjs", "Autonome KI-Mission starten (Zweck, Zielgruppe, Aufgaben -> Tester-Flotte + Dashboard)"],
@@ -49,7 +51,7 @@ export const BEFEHLE = {
 };
 
 // Kurze Optionen je Befehl. Befehle mit eigener Hilfe (parseArgs „hilfe“, Atelier) erklären sich selbst.
-const SELBST_HILFE = new Set(["atelier", "abgleich", "entdecken", "schwarm", "verbesserung", "vergleich"]);
+const SELBST_HILFE = new Set(["app", "verfahren", "atelier", "abgleich", "entdecken", "schwarm", "verbesserung", "vergleich"]);
 const OPTIONEN = {
   basis: `[dateien|ordner …] [--url <a,b>] [--nur-basis] [--json] [--ausgabe <ordner>]
   Weitere Schalter (--persona, --geraet, --aufgabe …) gehen an „pruefen“.
@@ -94,9 +96,9 @@ export function paketVersion() {
 }
 
 const GRUPPEN = [
-  ["Start & Oberfläche", ["init", "atelier", "ui", "doctor", "profil", "anmelden"]],
+  ["Start & Oberfläche", ["app", "init", "atelier", "ui", "doctor", "profil", "anmelden"]],
   ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden"]],
-  ["Design, Varianten & Konzept", ["ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
+  ["Design, Varianten & Konzept", ["verfahren", "ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];
 
@@ -124,6 +126,7 @@ export function hilfe() {
   zeilen.push(
     "",
     "Beispiele:",
+    "  leifui verfahren \"Einkaufsliste für WGs\"",
     "  leifui init --mcp",
     "  leifui ui --offen",
     "  leifui pruefen --url https://example.org --persona alle",

@@ -329,6 +329,54 @@ Eine laufende App umgestalten: `leifui atelier neu "Was die App macht" --app htt
 
 Entworfen wird mit der angemeldeten Claude-, Codex- oder Gemini-App, ohne eigenen Schlüssel. Bilder vom Bildgenerator gibt es nur auf Knopfdruck und nur mit `GEMINI_API_KEY`; sonst stehen gezeichnete Platzhalter. Alles liegt im Projekt unter `.leifui/atelier`. Wie es aufgebaut ist: [ATELIER-KONZEPT.md](ATELIER-KONZEPT.md).
 
+## Verfahren: ein Design nach festem Ablauf
+
+```powershell
+leifui verfahren "Gießplan für Zimmerpflanzen"
+```
+
+Statt einer einzelnen Anfrage läuft immer derselbe Weg:
+
+| Schritt | Was passiert | Warum |
+|---|---|---|
+| 1. Plan | Ziel, Kriterien, Startwert und Entscheidungsregeln stehen fest und bekommen eine Prüfsumme | Nachträgliches Zurechtbiegen fällt auf |
+| 2. Entwerfen | Claude, GPT und Gemini entwerfen getrennt, der Code teilt verschiedene Aufbauten, Schriften und Farben aus. Dazu kommt ein bewusst üblicher Entwurf als Vergleich | Mehrere Entwürfe nebeneinander, ohne voneinander abzuschreiben |
+| 3. Messen | Echter Browser und [Impeccable](#impeccable-als-basis) prüfen jeden Entwurf | Messwerte statt Meinung |
+| 4. Reparieren | Gemessene Fehler werden behoben. Bleiben darf nur, was messbar besser ist | Kein Verschlimmbessern |
+| 5. Jury | Die KIs vergleichen je zwei Entwürfe, doppelt mit vertauschter Reihenfolge, möglichst nie den eigenen | Bekannte Verzerrungen von KI-Urteilen |
+| 6. Du entscheidest | Du wählst, bevor du Urheber und Jury siehst | Deine Wahl bleibt unbeeinflusst |
+
+Am Ende steht ein Protokoll: ● gemessen, ○ Meinung einer KI, ◆ deine Entscheidung. Liegen Entwürfe zu dicht beieinander, sagt LeifUI das, statt einen Sieger zu erfinden.
+**Eigenart** heißt: gemessener Abstand zum üblichen Entwurf in Farbe, Aufbau, Schrift und Form. Anders ist nicht automatisch besser.
+
+**Umfang** (`--umfang schnell|normal|gruendlich`): Der Plan nennt vor dem Start, wie viele KI-Anfragen es ungefähr werden (`--nur-plan`). Ein echter Lauf im Umfang „Normal“ mit Claude und GPT brauchte 32 Anfragen und 12 Minuten, auf einem gleichzeitig stark ausgelasteten Rechner. Sie laufen über deine Anmeldungen und zählen dort zum Kontingent. Mit `--ki claude,gpt` bestimmst du, wer mitmacht; eine KI genügt, dann ist die Jury aber nicht unabhängig, und das steht im Ergebnis. Gemini läuft nur mit kostenlosem Zugang oder Google-Anmeldung, nie über einen bezahlten Schlüssel; im kostenlosen Zugang darf Google Eingaben zur Verbesserung nutzen.
+
+Fällt eine KI aus, übernehmen die anderen, und das Protokoll nennt es. Kennt die installierte Codex-CLI das Modell aus ihrer Einstellung nicht, nimmt LeifUI eines, das sie kann; dauerhaft hilft `npm install -g @openai/codex@latest`. Nach einem Abbruch macht `leifui verfahren weiter` dort weiter, wo der Lauf stand.
+
+### Als eigene App
+
+```powershell
+leifui app
+```
+
+Dasselbe Atelier als eigenes Fenster, unabhängig von einem Projekt; Entwürfe liegen in `~/LeifUI`. Unter Windows legt `leifui app --installieren` Startsymbole auf Desktop und im Startmenü an, `--entfernen` nimmt sie wieder weg. Gebraucht werden Node.js und Edge oder Chrome.
+
+### Als Claude-Mod
+
+`/leifui Gießplan für Zimmerpflanzen` öffnet ein Fenster neben dem Chat: Plan mit Anfragenzahl, Fortschritt, blinde Wahl mit Bildern, Ergebnis. Danach gibt „Claude umsetzen lassen“ das gewählte Design direkt in den Chat. `/leifui pruefen <Datei oder Adresse>` prüft eine vorhandene Oberfläche mit Impeccable und LeifUI.
+
+Einrichten aus dem Ordner von LeifUI:
+
+```powershell
+claude plugin marketplace add .
+```
+
+```powershell
+claude plugin install leifui@leifui
+```
+
+Der Mod enthält LeifUI nicht, er steuert das installierte. Findet er es nicht, hilft einmal `leifui app` oder der Ordner in den Einstellungen des Mods. Geprüft mit Claude Code 2.1.358.
+
 ## Gestaltung prüfen
 
 Jeder Lauf prüft die ganze Seite: gleiche Knöpfe, eine Schattenrichtung, bündige Kanten,

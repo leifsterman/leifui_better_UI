@@ -1,4 +1,5 @@
 // LeifUI Tools – Claude Code als Kommandozeile ansprechen (KI-Stufe des Live-Testers, KI-Werkstatt).
+import { cliStarten } from "./cli-start.mjs";
 
 /**
  * Umgebung für Claude als Helfer: ohne die Variablen einer umgebenden Claude-Sitzung.
@@ -30,30 +31,17 @@ export const kiNachricht = (text, bilder = []) => JSON.stringify({
  * Nutzt die lokale Claude-Code-Anmeldung, keinen API-Schlüssel. Gibt das Ergebnis-Objekt zurück
  * (`structured_output`, sonst aus `result` gelesen) und die Kosten, soweit Claude Code sie meldet.
  */
-export async function claudeFragen({ system, text, bilder = [], schema, modell = "sonnet", aufwand = "low", cwd = process.cwd() }) {
-  const { spawn } = await import("node:child_process");
+export async function claudeFragen({ system, text, bilder = [], schema, modell = "sonnet", aufwand = "low" }) {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--model", modell, "--effort", aufwand,
     "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
     "--system-prompt", system, ...(schema ? ["--json-schema", JSON.stringify(schema)] : [])];
-  const versuch = (mitShell) => new Promise((ok, fehlschlag) => {
-    const teile = mitShell ? args.map((a) => (a === "" || /[\s()&|<>^"{}]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)) : args;
-    const p = spawn("claude", teile, { cwd, shell: mitShell, windowsHide: true, env: claudeUmgebung(process.env) });
-    let aus = "", fehler = "";
-    p.on("spawn", () => p.stdin.end(kiNachricht(text, bilder)));
-    p.stdout.on("data", (d) => { aus += d; });
-    p.stderr.on("data", (d) => { fehler += d; });
-    p.on("error", fehlschlag);
-    p.on("close", (code) => {
-      const ende = aus.split("\n").map((z) => { try { return JSON.parse(z); } catch { return null; } }).filter((e) => e?.type === "result").at(-1);
-      if (!ende) return fehlschlag(new Error(`claude endete mit ${code}: ${fehler.slice(0, 300)}`));
-      let antwort = ende.structured_output ?? null;
-      if (!antwort && typeof ende.result === "string") {
-        const m = ende.result.match(/\{[\s\S]*\}/);
-        try { antwort = m ? JSON.parse(m[0]) : null; } catch { antwort = null; }
-      }
-      ok({ antwort, kostenUsd: ende.total_cost_usd ?? null, roh: ende });
-    });
-  });
-  // Unter Windows ist „claude“ oft ein .cmd-Skript, das nur über die Shell startet.
-  return versuch(false).catch((e) => (e.code === "ENOENT" || e.code === "EINVAL" ? versuch(true) : Promise.reject(e)));
+  const r = await cliStarten("claude", args, { stdinText: kiNachricht(text, bilder), env: claudeUmgebung(process.env), zeitMs: 0 });
+  const ende = r.aus.split("\n").map((z) => { try { return JSON.parse(z); } catch { return null; } }).filter((e) => e?.type === "result").at(-1);
+  if (!ende) throw new Error(`claude endete mit ${r.code}: ${r.fehler.slice(0, 300)}`);
+  let antwort = ende.structured_output ?? null;
+  if (!antwort && typeof ende.result === "string") {
+    const m = ende.result.match(/\{[\s\S]*\}/);
+    try { antwort = m ? JSON.parse(m[0]) : null; } catch { antwort = null; }
+  }
+  return { antwort, kostenUsd: ende.total_cost_usd ?? null, roh: ende };
 }

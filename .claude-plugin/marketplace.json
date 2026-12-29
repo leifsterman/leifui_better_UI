@@ -1,0 +1,5 @@
+{
+  "name": "leifui",
+  "owner": { "name": "Leif Jesse" },
+  "plugins": [{ "name": "leifui", "source": "./claude-mod", "description": "LeifUI neben dem Chat: entwerfen, messen, blind wählen" }]
+}

@@ -10,6 +10,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { PAKET, berichtBasis, projektWurzel } from "./orte.mjs";
 import { browserStartenMitQuelle } from "./browser-start.mjs";
+import { leererOrdner } from "./cli-start.mjs";
 import { anzeigen, bericht, exitCode, versionAb, adbGeraete } from "./doctor-regeln.mjs";
 
 const flag = (n) => process.argv.includes(`--${n}`);
@@ -18,7 +19,8 @@ const win = process.platform === "win32";
 const lauf = (cmd, args, ms = 15000) => new Promise((ok) => {
   const fertig = (e, aus, err) => ok({ ok: !e, aus: String(aus || ""), err: String(err || ""), e });
   // „claude“, „codex“ und „gemini“ sind unter Windows teils .cmd-Skripte und starten über die Shell; Argumente sind feste Texte.
-  if (win && ["claude", "codex", "gemini"].includes(cmd)) exec(`${cmd} ${args.join(" ")}`, { encoding: "utf8", timeout: ms, windowsHide: true }, fertig);
+  // Die Shell sucht zuerst im aktuellen Ordner, deshalb nie im Projekt.
+  if (win && ["claude", "codex", "gemini"].includes(cmd)) exec(`${cmd} ${args.join(" ")}`, { cwd: leererOrdner(), encoding: "utf8", timeout: ms, windowsHide: true }, fertig);
   else execFile(cmd, args, { encoding: "utf8", timeout: ms, windowsHide: true }, fertig);
 });
 const require = createRequire(import.meta.url);

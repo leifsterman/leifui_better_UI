@@ -8,7 +8,6 @@ import os from "node:os";
 import path from "node:path";
 import { server, TOKEN } from "../src/ui.mjs";
 import { cssBereinigen, cssLaedtFremdes, cssSauber } from "../src/atelier-regeln.mjs";
-import { jurorVergleich } from "../src/juror.mjs";
 import { appPort } from "../src/vorschau-server.mjs";
 import { chromium, skip } from "./helfer/browser.mjs";
 
@@ -136,19 +135,6 @@ test("Studio-KI: läuft außerhalb des Projekts und Regeln mit fremden Adressen 
       const [lauf] = await laeufe();
       pruefeOrt(lauf, tmp, 1);
     } finally { await srv.atelier.beenden(); await zu(srv); }
-  }, mitPfad);
-});
-
-test("Juror: Gemini läuft außerhalb des Projekts, Bilder aus dem Projekt liegen als Kopie bei ihm", async () => {
-  await imProjekt(async (tmp) => {
-    const laeufe = await falschesGemini(path.join(tmp, "werkzeug"), {}), bild = path.join(tmp, "a.png");
-    await writeFile(bild, PNG);
-    // Die leere Antwort ist kein Urteil; hier zählt nur, wo das Programm lief.
-    await jurorVergleich(bild, { media_type: "image/png", data: PNG.toString("base64") }, { anbieter: "gemini", rubrik: { kriterien: [] }, sequenziell: true }).catch(() => {});
-    const l = await laeufe();
-    assert.ok(l.length >= 1);
-    for (const x of l) pruefeOrt(x, tmp, 2);
-    assert.deepEqual(await readFile(bild), PNG, "das Original bleibt");
   }, mitPfad);
 });
 

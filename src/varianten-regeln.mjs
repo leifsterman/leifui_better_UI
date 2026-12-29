@@ -12,11 +12,10 @@ export function paarungen(n, { gegner = 4, seed = 7 } = {}) {
 }
 
 /**
- * Bradley-Terry-Stärke (MM-Algorithmus nach Hunter 2004 mit schwacher Glättung):
- * berechnet aus paarweisen Siegen eine global konsistente Stärke (0–100) – besonders wichtig bei
- * 10–20 Varianten, wo nicht jeder gegen jeden spielt (Siege gegen starke Gegner zählen mehr).
+ * Rohe Bradley-Terry-Stärken p (MM-Algorithmus nach Hunter 2004 mit schwacher Glättung): i schlägt j mit p[i] / (p[i] + p[j]).
+ * Ohne gespieltes Paar steht null.
  */
-export function bradleyTerry(n, ergebnisse, { schritte = 60, glaettung = 0.25 } = {}) {
+export function btStaerken(n, ergebnisse, { schritte = 60, glaettung = 0.25 } = {}) {
   if (n <= 0) return [];
   const w = Array.from({ length: n }, () => Array(n).fill(0));
   const spieleJe = Array(n).fill(0);
@@ -32,7 +31,7 @@ export function bradleyTerry(n, ergebnisse, { schritte = 60, glaettung = 0.25 } 
   const ergebnis = Array(n).fill(null);
   const m = aktiv.length;
   if (m === 0) return ergebnis;
-  if (m === 1) { ergebnis[aktiv[0]] = 50; return ergebnis; }
+  if (m === 1) { ergebnis[aktiv[0]] = 1; return ergebnis; }
 
   const p = Array(m).fill(1);
   for (let s = 0; s < schritte; s++) {
@@ -53,12 +52,18 @@ export function bradleyTerry(n, ergebnisse, { schritte = 60, glaettung = 0.25 } 
     const geo = Math.exp(neu.reduce((s, x) => s + Math.log(Math.max(x, 1e-9)), 0) / m);
     for (let ai = 0; ai < m; ai++) p[ai] = neu[ai] / geo;
   }
-  const logs = p.map((x) => Math.log(Math.max(x, 1e-9)));
-  const min = Math.min(...logs), max = Math.max(...logs);
-  for (let ai = 0; ai < m; ai++) {
-    ergebnis[aktiv[ai]] = max - min < 1e-6 ? 50 : Math.round(((logs[ai] - min) / (max - min)) * 100);
-  }
+  for (let ai = 0; ai < m; ai++) ergebnis[aktiv[ai]] = Math.max(p[ai], 1e-9);
   return ergebnis;
+}
+
+/**
+ * Bradley-Terry-Stärke auf 0–100 (schwächster bis stärkster) – besonders wichtig bei 10–20 Varianten,
+ * wo nicht jeder gegen jeden spielt (Siege gegen starke Gegner zählen mehr).
+ */
+export function bradleyTerry(n, ergebnisse, optionen) {
+  const logs = btStaerken(n, ergebnisse, optionen).map((x) => (x == null ? null : Math.log(x))), da = logs.filter((x) => x != null);
+  const min = Math.min(...da), max = Math.max(...da);
+  return logs.map((x) => (x == null ? null : max - min < 1e-6 ? 50 : Math.round(((x - min) / (max - min)) * 100)));
 }
 
 export const ACHSEN_ZUORDNUNG = {
