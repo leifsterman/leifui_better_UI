@@ -4,7 +4,8 @@
 //   leifui optimieren --url … | --sitzung  [--pruefen] [--umbau] [--test "npm test"] [--neu]
 // Keine KI, keine Kosten. Es werden nur Navigationsknöpfe angetippt; geändert wird an deinem Code nichts.
 import { execFile, spawn } from "node:child_process";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -117,16 +118,22 @@ const git = (wurzel, args) => new Promise((ok) => execFile("git", args, { cwd: w
 const istStand = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(String(s));
 const gitStreng = (wurzel, args) => new Promise((ok, nein) => execFile("git", ["--literal-pathspecs", ...args], { cwd: wurzel, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (e, aus) => (e ? nein(e) : ok(aus))));
 const liste = (aus) => aus.split("\0").filter(Boolean);
+/** Fingerabdruck jeder unverfolgten Datei: Zeitstempel ließen sich fälschen, der Inhalt nicht. */
+async function unverfolgte(wurzel) {
+  const aus = {};
+  for (const f of liste(await gitStreng(wurzel, ["ls-files", "--others", "--exclude-standard", "-z"]))) if (!f.startsWith(".leifui/")) aus[f] = createHash("sha256").update(await readFile(path.join(wurzel, f))).digest("hex");
+  return aus;
+}
 
 /** Was sich seit dem Ausgangsstand wirklich geändert hat, von git selbst, samt neuer Dateien. Wirft, wenn git das nicht sagen kann. */
 async function aenderungen(wurzel, z) {
-  const dateien = liste(await gitStreng(wurzel, ["diff", "--name-only", "--relative", "-z", "--end-of-options", z.stand, "--"]));
-  let zeilen = (await gitStreng(wurzel, ["diff", "--numstat", "--relative", "--end-of-options", z.stand, "--"])).split("\n").reduce((s, l) => s + (Number(l.split("\t")[0]) || 0) + (Number(l.split("\t")[1]) || 0), 0);
-  // Schon vorher unverfolgte Dateien zählen nur, wenn sie seither angefasst wurden.
-  for (const f of liste(await gitStreng(wurzel, ["ls-files", "--others", "--exclude-standard", "-z"]))) {
-    if (f.startsWith(".leifui/") || (await stat(path.join(wurzel, f))).mtimeMs <= (z.zeit || 0)) continue;
+  const dateien = liste(await gitStreng(wurzel, ["diff", "--no-renames", "--name-only", "--relative", "-z", "--end-of-options", z.stand, "--"]));
+  let zeilen = (await gitStreng(wurzel, ["diff", "--no-renames", "--numstat", "--relative", "--end-of-options", z.stand, "--"])).split("\n").reduce((s, l) => s + (Number(l.split("\t")[0]) || 0) + (Number(l.split("\t")[1]) || 0), 0);
+  const davor = z.unverfolgt || {}, jetzt = await unverfolgte(wurzel);
+  for (const f of new Set([...Object.keys(davor), ...Object.keys(jetzt)])) {
+    if (davor[f] === jetzt[f] || dateien.includes(f)) continue;
     dateien.push(f);
-    zeilen += (await readFile(path.join(wurzel, f), "utf8")).split("\n").length;
+    if (jetzt[f]) zeilen += (await readFile(path.join(wurzel, f), "utf8")).split("\n").length;
   }
   return { dateien, zeilen };
 }
@@ -162,15 +169,18 @@ export async function optimierenLauf(wurzel, o, { holen = messen, urteilen = bes
   if (!o.pruefen || !z) {
     const { elemente, zustand } = await holen(o, wurzel);
     const t = await ticket(wurzel, elemente);
-    await schreiben(datei, { basis: elemente, zustand, ziel: t.ziel, zeit: Date.now(), stand: await stand(), runden: 0, abgelehnt: 0 });
+    await schreiben(datei, { basis: elemente, zustand, ziel: t.ziel, stand: await stand(), unverfolgt: await unverfolgte(wurzel).catch(() => ({})), runden: 0, abgelehnt: 0 });
     return { angenommen: null, text: [`Ausgangsstand gemerkt: ${verstaendlichkeit(elemente).punkte} Punkte.`, ...t.zeilen].join("\n") };
   }
   if (z.abgelehnt >= 2) return { angenommen: false, text: "Zweimal nacheinander abgelehnt: Hier aufhören und den Menschen fragen (--neu beginnt neu)." };
   // Zuerst die Dateien, dann messen: Messen führt den Server des Projekts aus.
   let geaendert = [], eingriff = [];
   if (istStand(z.stand)) {
-    try { const a = await aenderungen(wurzel, z); geaendert = a.dateien; eingriff = eingriffPruefen(a.dateien, a.zeilen); }
+    try { const a = await aenderungen(wurzel, z); geaendert = a.dateien; eingriff = eingriffPruefen([...new Set([...a.dateien, ...(o.datei || [])])], a.zeilen); }
     catch { eingriff = ["Änderungen nicht feststellbar (git)"]; }
+  } else if (o.sitzung) {
+    // Ohne prüfbaren Stand wird nie ein Server des Projekts gestartet.
+    eingriff = ["Kein prüfbarer Ausgangsstand (git-Projekt mit Commit nötig, sonst --neu mit --url)"];
   }
   const vergleich = (m) => runde(z.basis, m.elemente, { umbau: o.umbau, vorherZustand: z.zustand, zustand: m.zustand });
   const messung = eingriff.length ? null : await holen(o, wurzel), { elemente, zustand } = messung || {};
@@ -193,7 +203,7 @@ export async function optimierenLauf(wurzel, o, { holen = messen, urteilen = bes
     return { angenommen: false, text: [`ABGELEHNT. ${r.gruende.join(" · ")}`, zurueck, !zurueck && geaendert.length && `Seit dem letzten angenommenen Stand geändert: ${geaendert.join(", ")}. Nimm deine Änderung dort zurück (nicht die anderer).`].filter(Boolean).join("\n") };
   }
   const t = await ticket(wurzel, elemente);
-  await schreiben(datei, { basis: elemente, zustand, ziel: t.ziel, zeit: Date.now(), stand: await stand(), runden: z.runden + 1, abgelehnt: 0 });
+  await schreiben(datei, { basis: elemente, zustand, ziel: t.ziel, stand: await stand(), unverfolgt: await unverfolgte(wurzel).catch(() => ({})), runden: z.runden + 1, abgelehnt: 0 });
   const g = path.join(wurzel, ".leifui", "gedaechtnis.json");
   await schreiben(g, merken(await json(g, {}), elemente));
   return { angenommen: true, text: [`ANGENOMMEN (Runde ${z.runden + 1}): ${r.vorher} → ${r.nachher} Punkte.`, ...r.umbenannt.slice(0, 5), ...t.zeilen].join("\n") };

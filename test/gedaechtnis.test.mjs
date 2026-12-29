@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { auftrag, beschriftungsPaare, eingriffPruefen, nurOberflaeche, erinnerungPruefen, fundSchluessel, merken, runde, uneinheitlich, verstaendlichkeit } from "../src/gedaechtnis-regeln.mjs";
@@ -62,11 +62,12 @@ test("Lokales Urteil: zwei von drei für das Neue, auch bei vertauschter Reihenf
   assert.equal(await beschriftungBesser(paar, modell(() => "A")), false, "immer dieselbe Stelle reicht nicht");
 });
 
-test("Erlaubnisliste: nur Oberfläche, Skripte nur im Oberflächen-Ordner", () => {
-  const o = { ordner: "anwendung", genannt: ["anwendung/start.js"] };
-  assert.deepEqual(nurOberflaeche(["anwendung/js/a.js", "anwendung/css/a.css"], o), []);
-  for (const d of ["worker/a.js", "anwendung/start.js", "anwendung/.env", "anwendung/server/a.js", "anwendung/vite.config.ts", "../x.js"]) assert.equal(nurOberflaeche([d], o).length, 1, d);
-  assert.equal(nurOberflaeche(["server.js", "api.js"], {}).length, 1);
+test("Erlaubnisliste: Code nur, wo ihn hier nichts ausführt", () => {
+  const o = { browserOrdner: "anwendung/js" };
+  assert.deepEqual(nurOberflaeche(["anwendung/js/a.js", "anwendung/css/a.css", "index.html"], o), []);
+  for (const d of ["worker/a.js", "src/App.jsx", "a.vue", "anwendung/js/.env", "anwendung/js/server.js", "anwendung/js/../x.js"]) assert.equal(nurOberflaeche([d], o).length, 1, d);
+  assert.equal(nurOberflaeche(["anwendung/js/a.js"], {}).length, 1, "ohne Erklärung kein Skript");
+  assert.equal(nurOberflaeche(["app.js"], { ohneServer: true, mitTest: true }).length, 1);
   assert.deepEqual(nurOberflaeche(["app.js"], { ohneServer: true }), []);
 });
 
@@ -81,14 +82,20 @@ test("Sperre: Änderungen kommen von git, nicht vom Aufrufer; zurückgenommen wi
     g("add", "-A"); g("commit", "-qm", "a");
     let gemessen = 0;
     const holen = async () => (gemessen++, { elemente: [k("+", 300, 700)] }), lauf = (o) => optimierenLauf(wurzel, o, { holen });
+    await writeFile(path.join(wurzel, "neu.test.js"), "alt\n");
     await lauf({});
+    await writeFile(path.join(wurzel, "neu.test.js"), "neu\n");
+    await utimes(path.join(wurzel, "neu.test.js"), new Date(0), new Date(0));
     await writeFile(path.join(wurzel, "leifui.json"), "{ \"sitzung\": {} }\n");
     await writeFile(path.join(wurzel, "a.css"), "b\n");
     const r = await lauf({ pruefen: true, datei: ["a.css", ".", ":/"] });
     assert.equal(gemessen, 1, "nach verbotener Änderung wird nichts ausgeführt");
     assert.match(r.text, /nicht erlaubt.*leifui\.json/);
     assert.match(r.text, /Zurückgenommen: a\.css\./);
+    assert.match(r.text, /neu\.test\.js/, "alter Zeitstempel versteckt nichts");
     assert.match(await readFile(path.join(wurzel, "leifui.json"), "utf8"), /sitzung/, "nicht Genanntes bleibt");
+    g("mv", "leifui.json", "x.css");
+    assert.match((await lauf({ pruefen: true })).text, /nicht erlaubt.*leifui\.json/, "Umbenennen versteckt nichts");
   } finally { await rm(wurzel, { recursive: true, force: true }); }
 });
 

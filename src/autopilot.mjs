@@ -47,11 +47,17 @@ async function ignorierte(baum) {
   for (const { art, datei } of await status(baum)) if (art === "!!" && !datei.startsWith(".leifui/")) { const s = await stat(path.join(baum, datei)).catch(() => null); aus.set(datei, s?.isFile() ? `${s.mtimeMs}|${s.size}` : ""); }
   return aus;
 }
-/** Die eigenen Arbeitsdaten und der Git-Zeiger der Kopie: nach dem Agenten wieder genau wie davor. */
+const alleDateien = async (baum, ordner) => (await readdir(path.join(baum, ordner), { withFileTypes: true, recursive: true })).filter((e) => !e.isDirectory()).map((e) => path.relative(baum, path.join(e.parentPath, e.name)).replace(/\\/g, "/"));
+/** Die eigenen Arbeitsdaten und der Git-Zeiger der Kopie: nach dem Agenten wieder genau wie davor, Neues kommt weg. */
 async function merkeEigenes(baum) {
-  const namen = [".git", ...(await readdir(path.join(baum, ".leifui"), { withFileTypes: true })).filter((e) => e.isFile()).map((e) => `.leifui/${e.name}`)];
-  const inhalte = await Promise.all(namen.map(async (n) => [n, await readFile(path.join(baum, n))]));
-  return async () => { let geaendert = []; for (const [n, alt] of inhalte) { const neu = await readFile(path.join(baum, n)).catch(() => null); if (!neu?.equals(alt)) { geaendert.push(n); await writeFile(path.join(baum, n), alt); } } return geaendert; };
+  const namen = [".git", ...(await alleDateien(baum, ".leifui"))];
+  const inhalte = new Map(await Promise.all(namen.map(async (n) => [n, await readFile(path.join(baum, n))])));
+  return async () => {
+    const geaendert = [];
+    for (const n of await alleDateien(baum, ".leifui")) if (!inhalte.has(n)) { geaendert.push(n); await rm(path.join(baum, n), { force: true }); }
+    for (const [n, alt] of inhalte) { const neu = await readFile(path.join(baum, n)).catch(() => null); if (!neu?.equals(alt)) { geaendert.push(n); await writeFile(path.join(baum, n), alt); } }
+    return geaendert;
+  };
 }
 async function verwerfen(baum) { await git(baum, ["reset", "-q", "--hard"]); await git(baum, ["clean", "-qfd", "-e", ".leifui"]); }
 
@@ -91,8 +97,8 @@ export async function autopilot(wurzel, o = {}, { agent = agentClaude, lauf = op
     const dateien = [...(await status(baum)).filter((z) => z.art !== "!!").map((z) => z.datei), ...versteckt, ...eigenes];
     // Vor dem Messen: Messen führt den Server des Projekts aus, ein veränderter darf nie laufen.
     const profil = await readFile(path.join(wurzel, "leifui.json"), "utf8").then(JSON.parse).catch(() => ({}));
-    const genannt = [String(profil.sitzung?.server?.befehl || ""), JSON.stringify(profil.sitzung?.init || "")].join(" ").match(/[\w./\\-]+\.\w+/g) || [];
-    const verboten = [...eingriffPruefen(dateien), ...nurOberflaeche(dateien, { ordner: o.seite ? "" : profil.lokal?.ordner || "", ohneServer: Boolean(o.seite), genannt })];
+    // Die Erklärung kommt aus dem Projekt selbst, nie aus der Kopie, an der der Agent arbeitet.
+    const verboten = [...eingriffPruefen(dateien), ...nurOberflaeche(dateien, { browserOrdner: profil.autopilot?.browserOrdner || "", ohneServer: Boolean(o.seite), mitTest: Boolean(o.test) })];
     const heimlich = [...versteckt, ...eigenes];
     if (heimlich.length) verboten.push(`Versteckte oder eigene Dateien angefasst (nicht erlaubt): ${heimlich.slice(0, 5).join(", ")}`);
     let r = { angenommen: false, text: verboten.length ? `ABGELEHNT. ${verboten.join(" · ")}` : "ABGELEHNT. Der Agent hat nichts geändert." };

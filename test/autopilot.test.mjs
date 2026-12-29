@@ -20,7 +20,7 @@ test("Autopilot: nur Angenommenes im Patch, Verbotenes nie gemessen, Projekt unb
       runde++;
       if (runde === 1) await writeFile(path.join(baum, "a.html"), (await readFile(path.join(baum, "a.html"), "utf8")).replace(">+<", ">Neu<"));
       else if (runde === 2) await writeFile(path.join(baum, "geheim.js"), "x");
-      else { await writeFile(path.join(baum, ".leifui", "autopilot.marke"), "anders"); await writeFile(path.join(baum, "leifui.json"), "{}"); }
+      else { await writeFile(path.join(baum, ".leifui", "neu.txt"), "Anweisung"); await writeFile(path.join(baum, "leifui.json"), "{}"); }
     };
     const lauf = async (_, o) => (o.pruefen ? (gemessen++, { angenommen: true, text: "ANGENOMMEN" }) : { text: "Ausgangsstand\nAUFTRAG (nur dieses eine): x" });
     const r = await autopilot(wurzel, { runden: 5, seite: "a.html" }, { agent, lauf });

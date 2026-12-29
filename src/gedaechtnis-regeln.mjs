@@ -99,24 +99,25 @@ export function eingriffPruefen(dateien, zeilen = 0) {
   return gruende;
 }
 
-const OBERFLAECHE = /\.(html?|css|scss|less|vue|svelte|jsx|tsx)$/i, SKRIPT = /\.(m?js|ts)$/i;
+const STATISCH = /\.(html?|css|scss|less)$/i, CODE = /\.(m?js|jsx|tsx|ts|vue|svelte)$/i;
 // Ausführbares oder Einstellungen, auch wenn die Endung harmlos aussieht.
-const HEIKEL = /(^|\/)\.|(^|\/)(node_modules|scripts?|server)\/|(^|\/)[\w.-]*(server|config)[\w.-]*\.\w+$/i;
+const HEIKEL = /(^|\/)\.|(^|\/)\.\.(\/|$)|(^|\/)(node_modules|scripts?|server)\/|(^|\/)[\w.-]*(server|config)[\w.-]*\.\w+$/i;
+const glatt = (p) => p.replace(/\\/g, "/").replace(/^\.\/|\/+$/g, "");
 
 /**
- * Erlaubnisliste für den Autopiloten: Nur Oberflächen-Dateien dürfen sich ändern. Skripte nur im Oberflächen-Ordner
- * (leifui.json „lokal.ordner“) oder wenn gar kein Server läuft (`ohneServer`, dann führt sie nur der Browser aus).
+ * Erlaubnisliste für den Autopiloten. Ohne Sandbox gilt: Gestaltung (HTML, CSS) geht immer. Code nur, wenn ihn auf
+ * diesem Rechner nichts ausführt: statische Seite (`ohneServer`) oder ein Ordner, den der Mensch in leifui.json als
+ * reinen Browser-Code erklärt (`autopilot.browserOrdner`). Läuft ein Test (`mitTest`), nie.
  */
-export function nurOberflaeche(dateien, { ordner = "", ohneServer = false, genannt = [] } = {}) {
-  const basis = ordner.replace(/\\/g, "/").replace(/^\.\/|\/+$/g, ""), namen = genannt.map((g) => g.replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase());
+export function nurOberflaeche(dateien, { browserOrdner = "", ohneServer = false, mitTest = false } = {}) {
+  const basis = glatt(browserOrdner), innen = (p) => Boolean(basis) && basis !== "." && !basis.startsWith("..") && p.startsWith(`${basis}/`);
   const erlaubt = (d) => {
-    const p = d.replace(/\\/g, "/"), innen = basis && basis !== "." && p.startsWith(`${basis}/`);
-    if (HEIKEL.test(p) || namen.includes(p.toLowerCase())) return false;
-    if (basis && basis !== "." && !innen) return false;
-    return OBERFLAECHE.test(p) || (SKRIPT.test(p) && (innen || ohneServer));
+    const p = glatt(d);
+    if (HEIKEL.test(p)) return false;
+    return STATISCH.test(p) || (!mitTest && CODE.test(p) && (ohneServer || innen(p)));
   };
   const nicht = dateien.filter((d) => !erlaubt(d));
-  return nicht.length ? [`Keine Oberflächen-Datei (nicht erlaubt): ${nicht.slice(0, 5).join(", ")}`] : [];
+  return nicht.length ? [`Nicht erlaubt (Code darf nur in einem erklärten Browser-Ordner geändert werden): ${nicht.slice(0, 5).join(", ")}`] : [];
 }
 
 export const fundSchluessel = (f) => `${f.art}|${f.ansicht}|${f.name.toLowerCase().replace(/\d+/g, "#")}`;
