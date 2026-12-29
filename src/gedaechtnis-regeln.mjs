@@ -99,6 +99,26 @@ export function eingriffPruefen(dateien, zeilen = 0) {
   return gruende;
 }
 
+const OBERFLAECHE = /\.(html?|css|scss|less|vue|svelte|jsx|tsx)$/i, SKRIPT = /\.(m?js|ts)$/i;
+// Ausführbares oder Einstellungen, auch wenn die Endung harmlos aussieht.
+const HEIKEL = /(^|\/)\.|(^|\/)(node_modules|scripts?|server)\/|(^|\/)[\w.-]*(server|config)[\w.-]*\.\w+$/i;
+
+/**
+ * Erlaubnisliste für den Autopiloten: Nur Oberflächen-Dateien dürfen sich ändern. Skripte nur im Oberflächen-Ordner
+ * (leifui.json „lokal.ordner“) oder wenn gar kein Server läuft (`ohneServer`, dann führt sie nur der Browser aus).
+ */
+export function nurOberflaeche(dateien, { ordner = "", ohneServer = false, genannt = [] } = {}) {
+  const basis = ordner.replace(/\\/g, "/").replace(/^\.\/|\/+$/g, ""), namen = genannt.map((g) => g.replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase());
+  const erlaubt = (d) => {
+    const p = d.replace(/\\/g, "/"), innen = basis && basis !== "." && p.startsWith(`${basis}/`);
+    if (HEIKEL.test(p) || namen.includes(p.toLowerCase())) return false;
+    if (basis && basis !== "." && !innen) return false;
+    return OBERFLAECHE.test(p) || (SKRIPT.test(p) && (innen || ohneServer));
+  };
+  const nicht = dateien.filter((d) => !erlaubt(d));
+  return nicht.length ? [`Keine Oberflächen-Datei (nicht erlaubt): ${nicht.slice(0, 5).join(", ")}`] : [];
+}
+
 export const fundSchluessel = (f) => `${f.art}|${f.ansicht}|${f.name.toLowerCase().replace(/\d+/g, "#")}`;
 /** Genau ein Problem je Runde: das schwerste, an dem noch nicht zweimal gescheitert wurde. */
 export function auftrag(funde, fehlversuche = []) {

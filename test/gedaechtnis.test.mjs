@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { auftrag, beschriftungsPaare, eingriffPruefen, erinnerungPruefen, fundSchluessel, merken, runde, uneinheitlich, verstaendlichkeit } from "../src/gedaechtnis-regeln.mjs";
+import { auftrag, beschriftungsPaare, eingriffPruefen, nurOberflaeche, erinnerungPruefen, fundSchluessel, merken, runde, uneinheitlich, verstaendlichkeit } from "../src/gedaechtnis-regeln.mjs";
 import { optimierenLauf } from "../src/gedaechtnis.mjs";
 import { beschriftungBesser } from "../src/urteil-lokal.mjs";
 
@@ -59,6 +60,36 @@ test("Lokales Urteil: zwei von drei für das Neue, auch bei vertauschter Reihenf
   const paar = { funktion: "Termin anlegen", alt: "+", neu: "Neuer Termin" };
   assert.equal(await beschriftungBesser(paar, modell((t) => (/A: „Neuer/.test(t) ? "A" : "B"))), true);
   assert.equal(await beschriftungBesser(paar, modell(() => "A")), false, "immer dieselbe Stelle reicht nicht");
+});
+
+test("Erlaubnisliste: nur Oberfläche, Skripte nur im Oberflächen-Ordner", () => {
+  const o = { ordner: "anwendung", genannt: ["anwendung/start.js"] };
+  assert.deepEqual(nurOberflaeche(["anwendung/js/a.js", "anwendung/css/a.css"], o), []);
+  for (const d of ["worker/a.js", "anwendung/start.js", "anwendung/.env", "anwendung/server/a.js", "anwendung/vite.config.ts", "../x.js"]) assert.equal(nurOberflaeche([d], o).length, 1, d);
+  assert.equal(nurOberflaeche(["server.js", "api.js"], {}).length, 1);
+  assert.deepEqual(nurOberflaeche(["app.js"], { ohneServer: true }), []);
+});
+
+test("Sperre: Änderungen kommen von git, nicht vom Aufrufer; zurückgenommen wird nur Geändertes", async () => {
+  const wurzel = await mkdtemp(path.join(os.tmpdir(), "leifui-git-"));
+  try {
+    const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...a], { cwd: wurzel });
+    g("init", "-q");
+    await writeFile(path.join(wurzel, ".gitignore"), ".leifui/\n");
+    await writeFile(path.join(wurzel, "a.css"), "a\n");
+    await writeFile(path.join(wurzel, "leifui.json"), "{}\n");
+    g("add", "-A"); g("commit", "-qm", "a");
+    let gemessen = 0;
+    const holen = async () => (gemessen++, { elemente: [k("+", 300, 700)] }), lauf = (o) => optimierenLauf(wurzel, o, { holen });
+    await lauf({});
+    await writeFile(path.join(wurzel, "leifui.json"), "{ \"sitzung\": {} }\n");
+    await writeFile(path.join(wurzel, "a.css"), "b\n");
+    const r = await lauf({ pruefen: true, datei: ["a.css", ".", ":/"] });
+    assert.equal(gemessen, 1, "nach verbotener Änderung wird nichts ausgeführt");
+    assert.match(r.text, /nicht erlaubt.*leifui\.json/);
+    assert.match(r.text, /Zurückgenommen: a\.css\./);
+    assert.match(await readFile(path.join(wurzel, "leifui.json"), "utf8"), /sitzung/, "nicht Genanntes bleibt");
+  } finally { await rm(wurzel, { recursive: true, force: true }); }
 });
 
 test("Kreislauf: Ausgangsstand, angenommen, nach zwei Absagen Schluss", async () => {

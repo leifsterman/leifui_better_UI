@@ -4,7 +4,7 @@
 //   leifui optimieren --url … | --sitzung  [--pruefen] [--umbau] [--test "npm test"] [--neu]
 // Keine KI, keine Kosten. Es werden nur Navigationsknöpfe angetippt; geändert wird an deinem Code nichts.
 import { execFile, spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -115,11 +115,33 @@ export async function gedaechtnisLauf(wurzel, o, { holen = messen } = {}) {
 
 const git = (wurzel, args) => new Promise((ok) => execFile("git", args, { cwd: wurzel, windowsHide: true }, (e, aus) => ok(e ? "" : aus.trim())));
 const istStand = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(String(s));
-/** Nur die ausdrücklich genannten Dateien auf den letzten angenommenen Stand zurücksetzen, nie alles. */
-async function zuruecknehmen(wurzel, stand, dateien) {
-  if (!dateien?.length || !istStand(stand)) return "";
-  const ok = await new Promise((fertig) => execFile("git", ["restore", `--source=${stand}`, "--worktree", "--", ...dateien], { cwd: wurzel, windowsHide: true }, (e) => fertig(!e)));
-  return ok ? `Zurückgenommen: ${dateien.join(", ")}.` : `Zurücknehmen ging nicht (${dateien.join(", ")}): von Hand prüfen.`;
+const gitStreng = (wurzel, args) => new Promise((ok, nein) => execFile("git", ["--literal-pathspecs", ...args], { cwd: wurzel, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (e, aus) => (e ? nein(e) : ok(aus))));
+const liste = (aus) => aus.split("\0").filter(Boolean);
+
+/** Was sich seit dem Ausgangsstand wirklich geändert hat, von git selbst, samt neuer Dateien. Wirft, wenn git das nicht sagen kann. */
+async function aenderungen(wurzel, z) {
+  const dateien = liste(await gitStreng(wurzel, ["diff", "--name-only", "--relative", "-z", "--end-of-options", z.stand, "--"]));
+  let zeilen = (await gitStreng(wurzel, ["diff", "--numstat", "--relative", "--end-of-options", z.stand, "--"])).split("\n").reduce((s, l) => s + (Number(l.split("\t")[0]) || 0) + (Number(l.split("\t")[1]) || 0), 0);
+  // Schon vorher unverfolgte Dateien zählen nur, wenn sie seither angefasst wurden.
+  for (const f of liste(await gitStreng(wurzel, ["ls-files", "--others", "--exclude-standard", "-z"]))) {
+    if (f.startsWith(".leifui/") || (await stat(path.join(wurzel, f))).mtimeMs <= (z.zeit || 0)) continue;
+    dateien.push(f);
+    zeilen += (await readFile(path.join(wurzel, f), "utf8")).split("\n").length;
+  }
+  return { dateien, zeilen };
+}
+
+/** Nur genannte Dateien zurücksetzen, die git wirklich als geändert führt. Vorher wird der jetzige Stand gesichert. */
+async function zuruecknehmen(wurzel, stand, genannt, geaendert) {
+  if (!genannt?.length || !istStand(stand)) return "";
+  const namen = genannt.map((d) => path.relative(wurzel, path.resolve(wurzel, d)).replace(/\\/g, "/"));
+  const dateien = namen.filter((d) => geaendert.includes(d));
+  if (!dateien.length) return `Nichts zurückgenommen: ${genannt.join(", ")} ist nicht unter den geänderten Dateien.`;
+  try {
+    const sicherung = (await gitStreng(wurzel, ["stash", "create"])).trim();
+    await gitStreng(wurzel, ["restore", `--source=${stand}`, "--worktree", "--", ...dateien]);
+    return `Zurückgenommen: ${dateien.join(", ")}.${sicherung ? ` Sicherung davor: git stash apply ${sicherung}` : ""}`;
+  } catch { return `Zurücknehmen ging nicht (${dateien.join(", ")}): von Hand prüfen.`; }
 }
 
 /** Der Test des Projekts, nur wenn der Mensch ihn im Aufruf nennt. */
@@ -140,16 +162,19 @@ export async function optimierenLauf(wurzel, o, { holen = messen, urteilen = bes
   if (!o.pruefen || !z) {
     const { elemente, zustand } = await holen(o, wurzel);
     const t = await ticket(wurzel, elemente);
-    await schreiben(datei, { basis: elemente, zustand, ziel: t.ziel, stand: await stand(), runden: 0, abgelehnt: 0 });
+    await schreiben(datei, { basis: elemente, zustand, ziel: t.ziel, zeit: Date.now(), stand: await stand(), runden: 0, abgelehnt: 0 });
     return { angenommen: null, text: [`Ausgangsstand gemerkt: ${verstaendlichkeit(elemente).punkte} Punkte.`, ...t.zeilen].join("\n") };
   }
   if (z.abgelehnt >= 2) return { angenommen: false, text: "Zweimal nacheinander abgelehnt: Hier aufhören und den Menschen fragen (--neu beginnt neu)." };
+  // Zuerst die Dateien, dann messen: Messen führt den Server des Projekts aus.
+  let geaendert = [], eingriff = [];
+  if (istStand(z.stand)) {
+    try { const a = await aenderungen(wurzel, z); geaendert = a.dateien; eingriff = eingriffPruefen(a.dateien, a.zeilen); }
+    catch { eingriff = ["Änderungen nicht feststellbar (git)"]; }
+  }
   const vergleich = (m) => runde(z.basis, m.elemente, { umbau: o.umbau, vorherZustand: z.zustand, zustand: m.zustand });
-  const messung = await holen(o, wurzel), { elemente, zustand } = messung, r = vergleich(messung);
-  const geaendert = o.datei?.length ? o.datei : istStand(z.stand) ? (await git(wurzel, ["diff", "--name-only", "--end-of-options", z.stand, "--"])).split("\n").filter(Boolean) : [];
-  const zahlen = geaendert.length && istStand(z.stand) ? await git(wurzel, ["diff", "--numstat", "--end-of-options", z.stand, "--", ...geaendert]) : "";
-  const eingriff = eingriffPruefen(geaendert, zahlen.split("\n").reduce((s, l) => s + (Number(l.split("\t")[0]) || 0) + (Number(l.split("\t")[1]) || 0), 0));
-  if (eingriff.length) Object.assign(r, { angenommen: false, gruende: [...eingriff, ...r.gruende] });
+  const messung = eingriff.length ? null : await holen(o, wurzel), { elemente, zustand } = messung || {};
+  const r = messung ? vergleich(messung) : { angenommen: false, gruende: eingriff };
   if (r.angenommen && o.urteil) {
     const nein = await urteilen(beschriftungsPaare(z.basis, elemente), o.modell ? { modell: o.modell } : undefined);
     if (nein.length) Object.assign(r, { angenommen: false, gruende: nein });
@@ -161,16 +186,14 @@ export async function optimierenLauf(wurzel, o, { holen = messen, urteilen = bes
   }
   if (r.angenommen && o.test && !(await testLaufen(o.test, wurzel))) Object.assign(r, { angenommen: false, gruende: [`Test schlug fehl: ${o.test}`] });
   if (!r.angenommen) {
-    const zurueck = await zuruecknehmen(wurzel, z.stand, o.datei);
+    const zurueck = await zuruecknehmen(wurzel, z.stand, o.datei, geaendert);
     await schreiben(datei, { ...z, abgelehnt: z.abgelehnt + 1 });
     const logbuch = path.join(wurzel, ".leifui", "fehlversuche.json");
     await schreiben(logbuch, [...(await json(logbuch, [])), { ziel: z.ziel, grund: r.gruende.join(" · ").slice(0, 300), dateien: geaendert.slice(0, 10) }].slice(-50));
-    // Der Stand kommt aus einer Datei im Projekt: nur eine echte Objekt-ID darf zu git, nie eine Option.
-    const seitdem = istStand(z.stand) ? await git(wurzel, ["diff", "--name-only", "--end-of-options", z.stand, "--"]) : "";
-    return { angenommen: false, text: [`ABGELEHNT. ${r.gruende.join(" · ")}`, zurueck, !zurueck && seitdem && `Seit dem letzten angenommenen Stand geändert: ${seitdem.split("\n").join(", ")}. Nimm deine Änderung dort zurück (nicht die anderer).`].filter(Boolean).join("\n") };
+    return { angenommen: false, text: [`ABGELEHNT. ${r.gruende.join(" · ")}`, zurueck, !zurueck && geaendert.length && `Seit dem letzten angenommenen Stand geändert: ${geaendert.join(", ")}. Nimm deine Änderung dort zurück (nicht die anderer).`].filter(Boolean).join("\n") };
   }
   const t = await ticket(wurzel, elemente);
-  await schreiben(datei, { basis: elemente, zustand, ziel: t.ziel, stand: await stand(), runden: z.runden + 1, abgelehnt: 0 });
+  await schreiben(datei, { basis: elemente, zustand, ziel: t.ziel, zeit: Date.now(), stand: await stand(), runden: z.runden + 1, abgelehnt: 0 });
   const g = path.join(wurzel, ".leifui", "gedaechtnis.json");
   await schreiben(g, merken(await json(g, {}), elemente));
   return { angenommen: true, text: [`ANGENOMMEN (Runde ${z.runden + 1}): ${r.vorher} → ${r.nachher} Punkte.`, ...r.umbenannt.slice(0, 5), ...t.zeilen].join("\n") };

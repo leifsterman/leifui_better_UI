@@ -3,12 +3,12 @@
 // Gearbeitet wird nur in einer Kopie (<projekt>-autopilot). Dein Projekt bleibt unverändert; am Ende liegt ein Patch bereit.
 // Kostet KI-Anfragen über dein Claude-Programm (Abo), deshalb startest du ihn selbst.
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { cliStarten } from "./cli-start.mjs";
-import { eingriffPruefen } from "./gedaechtnis-regeln.mjs";
+import { eingriffPruefen, nurOberflaeche } from "./gedaechtnis-regeln.mjs";
 import { optimierenLauf } from "./gedaechtnis.mjs";
 import { projektWurzel } from "./orte.mjs";
 
@@ -40,7 +40,19 @@ export async function kopieAnlegen(wurzel, { neu = false } = {}) {
   return ziel;
 }
 
-const geaendert = async (baum) => (await git(baum, ["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"])).split("\0").filter(Boolean).map((z) => z.slice(3));
+const status = async (baum) => (await git(baum, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignored=traditional", "--no-renames"])).split("\0").filter(Boolean).map((z) => ({ art: z.slice(0, 2), datei: z.slice(3) }));
+/** Ignorierte Dateien mit ihrem Stand: git meldet sie nicht als Änderung, sie könnten aber ausgeführt werden. */
+async function ignorierte(baum) {
+  const aus = new Map();
+  for (const { art, datei } of await status(baum)) if (art === "!!" && !datei.startsWith(".leifui/")) { const s = await stat(path.join(baum, datei)).catch(() => null); aus.set(datei, s?.isFile() ? `${s.mtimeMs}|${s.size}` : ""); }
+  return aus;
+}
+/** Die eigenen Arbeitsdaten und der Git-Zeiger der Kopie: nach dem Agenten wieder genau wie davor. */
+async function merkeEigenes(baum) {
+  const namen = [".git", ...(await readdir(path.join(baum, ".leifui"), { withFileTypes: true })).filter((e) => e.isFile()).map((e) => `.leifui/${e.name}`)];
+  const inhalte = await Promise.all(namen.map(async (n) => [n, await readFile(path.join(baum, n))]));
+  return async () => { let geaendert = []; for (const [n, alt] of inhalte) { const neu = await readFile(path.join(baum, n)).catch(() => null); if (!neu?.equals(alt)) { geaendert.push(n); await writeFile(path.join(baum, n), alt); } } return geaendert; };
+}
 async function verwerfen(baum) { await git(baum, ["reset", "-q", "--hard"]); await git(baum, ["clean", "-qfd", "-e", ".leifui"]); }
 
 /** Der Programmier-Agent: darf nur lesen, suchen und bestehende Dateien ändern. Keine Befehle, keine Einstellungen des Projekts. */
@@ -70,10 +82,19 @@ export async function autopilot(wurzel, o = {}, { agent = agentClaude, lauf = op
     const ticket = start.text.slice(start.text.indexOf("AUFTRAG"));
     if (!start.text.includes("AUFTRAG (")) { melden(start.text); break; }
     melden(`Runde ${n}/${runden}: ${ticket.split("\n")[0]}`);
+    const zurueck = await merkeEigenes(baum), davor = await ignorierte(baum);
     await agent(agentenAuftrag(ticket), { baum, modell: o.modell });
-    const dateien = await geaendert(baum);
+    const eigenes = await zurueck(), danach = await ignorierte(baum);
+    const versteckt = [...danach].filter(([d, s]) => davor.get(d) !== s).map(([d]) => d);
+    // Nur in der Kopie: was der Agent an Unsichtbarem angelegt oder geändert hat, kommt weg.
+    for (const d of versteckt) await rm(path.join(baum, d), { force: true });
+    const dateien = [...(await status(baum)).filter((z) => z.art !== "!!").map((z) => z.datei), ...versteckt, ...eigenes];
     // Vor dem Messen: Messen führt den Server des Projekts aus, ein veränderter darf nie laufen.
-    const verboten = eingriffPruefen(dateien);
+    const profil = await readFile(path.join(wurzel, "leifui.json"), "utf8").then(JSON.parse).catch(() => ({}));
+    const genannt = [String(profil.sitzung?.server?.befehl || ""), JSON.stringify(profil.sitzung?.init || "")].join(" ").match(/[\w./\\-]+\.\w+/g) || [];
+    const verboten = [...eingriffPruefen(dateien), ...nurOberflaeche(dateien, { ordner: o.seite ? "" : profil.lokal?.ordner || "", ohneServer: Boolean(o.seite), genannt })];
+    const heimlich = [...versteckt, ...eigenes];
+    if (heimlich.length) verboten.push(`Versteckte oder eigene Dateien angefasst (nicht erlaubt): ${heimlich.slice(0, 5).join(", ")}`);
     let r = { angenommen: false, text: verboten.length ? `ABGELEHNT. ${verboten.join(" · ")}` : "ABGELEHNT. Der Agent hat nichts geändert." };
     if (dateien.length && !verboten.length) r = await lauf(baum, { ...optionen, pruefen: true, urteil: o.urteil, test: o.test });
     melden(`  ${r.text.split("\n")[0]}`);
