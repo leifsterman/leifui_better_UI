@@ -8,7 +8,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { cliStarten } from "./cli-start.mjs";
-import { eingriffPruefen, nurOberflaeche } from "./gedaechtnis-regeln.mjs";
+import { eingriffPruefen, gueltigerBrowserOrdner, nurOberflaeche } from "./gedaechtnis-regeln.mjs";
 import { optimierenLauf } from "./gedaechtnis.mjs";
 import { projektWurzel } from "./orte.mjs";
 
@@ -76,6 +76,9 @@ ${ticket}`;
 
 export async function autopilot(wurzel, o = {}, { agent = agentClaude, lauf = optimierenLauf, melden = () => {} } = {}) {
   const runden = Math.max(1, Math.min(20, Number(o.runden) || 3));
+  const profil = await readFile(path.join(wurzel, "leifui.json"), "utf8").then(JSON.parse).catch(() => ({}));
+  // Vor dem ersten KI-Aufruf: ohne erklärten Ordner würde jede Runde abgelehnt und nur Anfragen kosten.
+  if ((!o.seite || o.test) && !gueltigerBrowserOrdner(profil)) throw new Error('Erst in leifui.json erklären, welcher Ordner nur im Browser läuft: "autopilot": { "browserOrdner": "app" } (ohne Serverdateien darin).');
   const baum = await kopieAnlegen(wurzel, { neu: o.neu });
   const optionen = o.seite ? { url: pathToFileURL(path.join(baum, o.seite)).href } : { sitzung: true };
   const logbuch = (d) => path.join(d, ".leifui", "fehlversuche.json");
@@ -96,9 +99,8 @@ export async function autopilot(wurzel, o = {}, { agent = agentClaude, lauf = op
     for (const d of versteckt) await rm(path.join(baum, d), { force: true });
     const dateien = [...(await status(baum)).filter((z) => z.art !== "!!").map((z) => z.datei), ...versteckt, ...eigenes];
     // Vor dem Messen: Messen führt den Server des Projekts aus, ein veränderter darf nie laufen.
-    const profil = await readFile(path.join(wurzel, "leifui.json"), "utf8").then(JSON.parse).catch(() => ({}));
     // Die Erklärung kommt aus dem Projekt selbst, nie aus der Kopie, an der der Agent arbeitet.
-    const verboten = [...eingriffPruefen(dateien), ...nurOberflaeche(dateien, { browserOrdner: profil.autopilot?.browserOrdner || "", ohneServer: Boolean(o.seite), mitTest: Boolean(o.test) })];
+    const verboten = [...eingriffPruefen(dateien), ...nurOberflaeche(dateien, { profil, ohneServer: Boolean(o.seite), mitTest: Boolean(o.test) })];
     const heimlich = [...versteckt, ...eigenes];
     if (heimlich.length) verboten.push(`Versteckte oder eigene Dateien angefasst (nicht erlaubt): ${heimlich.slice(0, 5).join(", ")}`);
     let r = { angenommen: false, text: verboten.length ? `ABGELEHNT. ${verboten.join(" · ")}` : "ABGELEHNT. Der Agent hat nichts geändert." };

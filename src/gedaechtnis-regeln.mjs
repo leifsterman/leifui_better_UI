@@ -104,20 +104,34 @@ const STATISCH = /\.(html?|css|scss|less)$/i, CODE = /\.(m?js|jsx|tsx|ts|vue|sve
 const HEIKEL = /(^|\/)\.|(^|\/)\.\.(\/|$)|(^|\/)(node_modules|scripts?|server)\/|(^|\/)[\w.-]*(server|config)[\w.-]*\.\w+$/i;
 const glatt = (p) => p.replace(/\\/g, "/").replace(/^\.\/|\/+$/g, "");
 
+/** Dateien, die Startbefehl und Startskript nennen: nie änderbar, egal was sonst erklärt ist. */
+export function genannteDateien(profil = {}) {
+  const text = `${profil.sitzung?.server?.befehl || ""} ${JSON.stringify(profil.sitzung?.init || "")}`.replace(/\\+/g, "/");
+  return (text.match(/[\w./-]+\.\w+/g) || []).map((d) => glatt(d).toLowerCase());
+}
+
+/** Der erklärte Browser-Ordner, leer wenn er fehlt, das ganze Projekt meint oder eine Serverdatei enthält. */
+export function gueltigerBrowserOrdner(profil = {}) {
+  const basis = glatt(String(profil.autopilot?.browserOrdner || ""));
+  if (!basis || basis === "." || basis.split("/").includes("..")) return "";
+  return genannteDateien(profil).some((d) => d.startsWith(`${basis.toLowerCase()}/`)) ? "" : basis;
+}
+
 /**
- * Erlaubnisliste für den Autopiloten. Ohne Sandbox gilt: Gestaltung (HTML, CSS) geht immer. Code nur, wenn ihn auf
- * diesem Rechner nichts ausführt: statische Seite (`ohneServer`) oder ein Ordner, den der Mensch in leifui.json als
- * reinen Browser-Code erklärt (`autopilot.browserOrdner`). Läuft ein Test (`mitTest`), nie.
+ * Erlaubnisliste für den Autopiloten. Ohne Sandbox gilt: Läuft ein Server oder Test, darf nur im Ordner geändert
+ * werden, den der Mensch in leifui.json als reinen Browser-Code erklärt (auch CSS kann beim Bauen Code auslösen).
+ * Bei einer statischen Seite ohne Test führt hier nichts etwas aus. Mit Test ändert sich nie Code.
  */
-export function nurOberflaeche(dateien, { browserOrdner = "", ohneServer = false, mitTest = false } = {}) {
-  const basis = glatt(browserOrdner), innen = (p) => Boolean(basis) && basis !== "." && !basis.startsWith("..") && p.startsWith(`${basis}/`);
+export function nurOberflaeche(dateien, { profil = {}, ohneServer = false, mitTest = false } = {}) {
+  const basis = gueltigerBrowserOrdner(profil), tabu = new Set(genannteDateien(profil));
   const erlaubt = (d) => {
     const p = glatt(d);
-    if (HEIKEL.test(p)) return false;
-    return STATISCH.test(p) || (!mitTest && CODE.test(p) && (ohneServer || innen(p)));
+    if (HEIKEL.test(p) || tabu.has(p.toLowerCase())) return false;
+    if (!(ohneServer && !mitTest) && !(basis && p.startsWith(`${basis}/`))) return false;
+    return STATISCH.test(p) || (!mitTest && CODE.test(p));
   };
   const nicht = dateien.filter((d) => !erlaubt(d));
-  return nicht.length ? [`Nicht erlaubt (Code darf nur in einem erklärten Browser-Ordner geändert werden): ${nicht.slice(0, 5).join(", ")}`] : [];
+  return nicht.length ? [`Nicht erlaubt (nur im erklärten Browser-Ordner): ${nicht.slice(0, 5).join(", ")}`] : [];
 }
 
 export const fundSchluessel = (f) => `${f.art}|${f.ansicht}|${f.name.toLowerCase().replace(/\d+/g, "#")}`;

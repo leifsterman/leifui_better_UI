@@ -23,6 +23,8 @@ test("Autopilot: nur Angenommenes im Patch, Verbotenes nie gemessen, Projekt unb
       else { await writeFile(path.join(baum, ".leifui", "neu.txt"), "Anweisung"); await writeFile(path.join(baum, "leifui.json"), "{}"); }
     };
     const lauf = async (_, o) => (o.pruefen ? (gemessen++, { angenommen: true, text: "ANGENOMMEN" }) : { text: "Ausgangsstand\nAUFTRAG (nur dieses eine): x" });
+    await assert.rejects(autopilot(wurzel, { runden: 1 }, { agent, lauf }), /browserOrdner/, "ohne Erklärung kein KI-Aufruf");
+    assert.equal(runde, 0);
     const r = await autopilot(wurzel, { runden: 5, seite: "a.html" }, { agent, lauf });
     assert.equal(r.angenommen, 1);
     assert.equal(gemessen, 1, "verbotene und ignorierte Dateien werden nie ausgeführt");

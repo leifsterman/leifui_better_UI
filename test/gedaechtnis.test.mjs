@@ -62,13 +62,15 @@ test("Lokales Urteil: zwei von drei für das Neue, auch bei vertauschter Reihenf
   assert.equal(await beschriftungBesser(paar, modell(() => "A")), false, "immer dieselbe Stelle reicht nicht");
 });
 
-test("Erlaubnisliste: Code nur, wo ihn hier nichts ausführt", () => {
-  const o = { browserOrdner: "anwendung/js" };
-  assert.deepEqual(nurOberflaeche(["anwendung/js/a.js", "anwendung/css/a.css", "index.html"], o), []);
-  for (const d of ["worker/a.js", "src/App.jsx", "a.vue", "anwendung/js/.env", "anwendung/js/server.js", "anwendung/js/../x.js"]) assert.equal(nurOberflaeche([d], o).length, 1, d);
-  assert.equal(nurOberflaeche(["anwendung/js/a.js"], {}).length, 1, "ohne Erklärung kein Skript");
+test("Erlaubnisliste: mit Server nur im erklärten Ordner, Serverdateien nie", () => {
+  const profil = { autopilot: { browserOrdner: "anwendung/js" }, sitzung: { server: { befehl: "node .\\anwendung/js/start.js" } } };
+  assert.equal(nurOberflaeche(["anwendung/js/a.js"], { profil }).length, 1, "Ordner mit Serverdatei zählt nicht");
+  const gut = { autopilot: { browserOrdner: "anwendung" }, sitzung: { server: { befehl: "node werkzeuge/s.mjs" } } };
+  assert.deepEqual(nurOberflaeche(["anwendung/js/a.js", "anwendung/a.css"], { profil: gut }), []);
+  for (const d of ["styles.css", "index.html", "worker/a.js", "anwendung/.env", "anwendung/server.js", "anwendung/../x.js"]) assert.equal(nurOberflaeche([d], { profil: gut }).length, 1, d);
+  assert.equal(nurOberflaeche(["a.css"], {}).length, 1, "ohne Erklärung nicht einmal CSS");
   assert.equal(nurOberflaeche(["app.js"], { ohneServer: true, mitTest: true }).length, 1);
-  assert.deepEqual(nurOberflaeche(["app.js"], { ohneServer: true }), []);
+  assert.deepEqual(nurOberflaeche(["app.js", "a.css"], { ohneServer: true }), []);
 });
 
 test("Sperre: Änderungen kommen von git, nicht vom Aufrufer; zurückgenommen wird nur Geändertes", async () => {
