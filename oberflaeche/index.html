@@ -872,7 +872,9 @@ button.aktiv-schalter{background:var(--tinte);color:var(--gelb)}
 "use strict";
 const T = document.querySelector('meta[name=leifui-token]').content;
 // Die App liegt auf einem eigenen Port: Ihre Skripte kommen so nicht an diese Seite und den Schlüssel.
-const VORSCHAU = document.querySelector('meta[name=leifui-vorschau]'), APP = `http://${location.hostname}:${VORSCHAU.content}`;
+const VORSCHAU = document.querySelector('meta[name=leifui-vorschau]');
+// Jede App hat ihren eigenen Port (Speicher und Service Worker bleiben getrennt), die Demo-App die Grundadresse.
+const appAdresse = () => `http://${location.hostname}:${(!studio.demoAktiv && studio.vorschauPort) || VORSCHAU.content}`;
 const $ = (id) => document.getElementById(id);
 const lightboxOeffnen = (titel, src) => {
   $("varLbTitel").textContent = titel;
@@ -1190,6 +1192,7 @@ const studio = {
   linienTimer: null,
   ausrichtenLaeuft: false,
   vorschau: false,
+  vorschauPort: null,
   aktuellEntwurf: "",
   css: "",
   pfad: "/",
@@ -1229,7 +1232,7 @@ function studioFrames() {
 
 function anFramesSenden(msg) {
   for (const fr of studioFrames()) {
-    try { fr.contentWindow?.postMessage(msg, APP); } catch {}
+    try { fr.contentWindow?.postMessage(msg, appAdresse()); } catch {}
   }
 }
 
@@ -1331,7 +1334,7 @@ function kiBildDateiLesen(file) {
 }
 
 function studioFrameUrl(pfad, touch) {
-  const basis = APP + (studio.demoAktiv ? "/api/studio/demo-app" : pfad.startsWith("/") ? pfad : `/${pfad}`);
+  const basis = appAdresse() + (studio.demoAktiv ? "/api/studio/demo-app" : pfad.startsWith("/") ? pfad : `/${pfad}`);
   const sep = basis.includes("?") ? "&" : "?";
   return touch ? `${basis}${sep}studio-touch=1` : basis;
 }
@@ -1709,6 +1712,7 @@ async function studioZustandLaden() {
     if (z.appBereit && z.proxyZiel && !studio.proxyAktiv) {
       const u = new URL(z.proxyZiel);
       studio.pfad = `${u.pathname}${u.search}${u.hash}` || "/";
+      studio.vorschauPort = z.vorschauPort;
       studio.proxyAktiv = true;
       seitenRendern();
       studioBuehneRendern();
@@ -1811,7 +1815,7 @@ function rahmenMessen(fr) {
     const nr = ++ausrichtungNr;
     const t = setTimeout(() => { ausrichtungWartend.delete(nr); ok(null); }, 6000);
     ausrichtungWartend.set(nr, (d) => { clearTimeout(t); ausrichtungWartend.delete(nr); ok(d); });
-    fr.contentWindow?.postMessage({ typ: "leifui:ausrichtung-messen", nr }, APP);
+    fr.contentWindow?.postMessage({ typ: "leifui:ausrichtung-messen", nr }, appAdresse());
   });
 }
 /** Misst alle Rahmen. Gelernt wird nur am echten Entwurf, nie an Vorschauen oder Zwischenschritten. */
@@ -1846,7 +1850,7 @@ function linienRendern(aus, hinweis = "") {
     z.ids.push(...b.ids); z.stellen.push(...b.stellen); z.anzahl = Math.max(z.anzahl, b.anzahl); zeilen.set(k, z);
   }
   const liste = [...zeilen.values()], nrVon = (b) => liste.findIndex((z) => z.b.art === b.art && z.b.achse === b.achse && z.b.klasse === b.klasse) + 1;
-  for (const r of aus) r.fr.contentWindow?.postMessage({ typ: "leifui:hilfslinien", linien: r.linien, alle: r.alleLinien, befunde: r.befunde.flatMap((b) => b.boxen.map((box) => ({ nr: nrVon(b), box }))) }, APP);
+  for (const r of aus) r.fr.contentWindow?.postMessage({ typ: "leifui:hilfslinien", linien: r.linien, alle: r.alleLinien, befunde: r.befunde.flatMap((b) => b.boxen.map((box) => ({ nr: nrVon(b), box }))) }, appAdresse());
   const richtig = aus.reduce((s, r) => s + r.inOrdnung, 0), still = aus.reduce((s, r) => s + r.still, 0);
   const kopf = el("div", { style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap" },
     el("span", { className: liste.length || !aus.length ? "pill warn" : "pill live", textContent: !aus.length ? "Nicht messbar" : liste.length ? `${liste.length} schief` : "Alles ausgerichtet" }),
@@ -1957,6 +1961,7 @@ const appStartenKlick = async () => {
     const r = await api("/api/studio/app-starten", { method: "POST", body: "{}" });
     $("studioUrl").value = r.url;
     studio.pfad = r.pfad || "/";
+    studio.vorschauPort = r.vorschauPort;
     studio.demoAktiv = false;
     studio.proxyAktiv = true;
     seitenRendern();
@@ -1976,6 +1981,7 @@ const studioUrlVerbinden = async (zielEingabe) => {
   try {
     const r = await api("/api/studio/ziel", { method: "POST", body: JSON.stringify({ url: ziel }) });
     studio.pfad = r.pfad || "/";
+    studio.vorschauPort = r.vorschauPort;
     studio.demoAktiv = false;
     studio.proxyAktiv = true;
     seitenRendern();
@@ -2232,7 +2238,7 @@ $("stUebernehmen").onclick = async () => {
     $("stUebernehmen").disabled = true;
     $("stZurueck").disabled = false;
     setStatus(`Übernommen (${r.geaendert?.length || 0})`, "live");
-    studioFrames().forEach((fr) => fr.contentWindow?.postMessage({ typ: "leifui:reload" }, APP));
+    studioFrames().forEach((fr) => fr.contentWindow?.postMessage({ typ: "leifui:reload" }, appAdresse()));
   } catch (e) { setStatus(e.message, "fehler"); }
 };
 
@@ -2241,12 +2247,12 @@ $("stZurueck").onclick = async () => {
     await api("/api/studio/zuruecknehmen", { method: "POST", body: "{}" });
     $("stZurueck").disabled = true;
     setStatus("Zurückgenommen", "live");
-    studioFrames().forEach((fr) => fr.contentWindow?.postMessage({ typ: "leifui:reload" }, APP));
+    studioFrames().forEach((fr) => fr.contentWindow?.postMessage({ typ: "leifui:reload" }, appAdresse()));
   } catch (e) { setStatus(e.message, "fehler"); }
 };
 
 window.addEventListener("message", (e) => {
-  if (e.origin !== APP || !e.data?.typ || !studioFrames().some((fr) => fr.contentWindow === e.source)) return;
+  if (e.origin !== appAdresse() || !e.data?.typ || !studioFrames().some((fr) => fr.contentWindow === e.source)) return;
   const d = e.data;
   if (d.typ === "leifui:bereit" || d.typ === "leifui:tokens") {
     studio.tokens = d.tokens || studio.tokens;

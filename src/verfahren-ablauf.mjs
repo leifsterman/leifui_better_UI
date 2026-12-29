@@ -145,7 +145,7 @@ export function verfahrenAblauf(at) {
     if (app) {
       const jetziger = offen.filter((x) => !x.s.ki);
       for (const { e } of jetziger) { const k = knotenZu(p, e); await at.speicher.entwurfSchreiben(id, k.id, { css: "" }); await fertigMelden(k, null, { titel: "Jetziger Stand", idee: "Die App, wie sie heute aussieht.", seiten: p.seiten.map((s) => s.id), status: "fertig" }); j.fertig++; }
-      const gelesen = await at.appLesen({ quelle: { ...at.appZugang(p), css: "" }, seite: p.seiten[0], geraet: p.geraet });
+      const gelesen = await at.appLesen({ quelle: { ...(await at.appZugang(p)), css: "" }, seite: p.seiten[0], geraet: p.geraet });
       await l.jeder(offen.filter((x) => x.s.ki), async ({ s, i, e }) => {
         const k = knotenZu(p, e), { antwort, ki } = await l.frage(auftrag.appStile(frei, [karten[i]], { tokens: gelesen.tokens, selektoren: gelesen.selektoren, bilder: 1 }), s.ki, { bilder: [gelesen.bild], aufwand: "medium" });
         const d = antwort.designs?.[0], css = at.regelCss(d?.regeln);

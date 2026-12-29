@@ -130,7 +130,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   /** Woher Browser und Messung ein Design bekommen: als Dokument oder als CSS über der laufenden App. */
   async function quelleVon(id, k, dateien = null) {
     const p = await holen(id);
-    return p.art === "app" ? { ...appZugang(p), css: (dateien || await speicher.entwurfLesen(id, k.id)).css } : { html: await dokument(id, k.id, { dateien }) };
+    return p.art === "app" ? { ...(await appZugang(p)), css: (dateien || await speicher.entwurfLesen(id, k.id)).css } : { html: await dokument(id, k.id, { dateien }) };
   }
 
   /** Prüft und speichert eine Startseite samt Stylesheet und Navigation. */
@@ -168,7 +168,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
     const p = await holen(id);
     schritt(j, "Liest die laufende App");
     const basisCss = basis ? (await speicher.entwurfLesen(id, basis.id)).css : "";
-    const { tokens, selektoren, bild } = await appLesen({ quelle: { ...appZugang(p), css: basisCss }, seite: p.seiten[0], geraet: p.geraet });
+    const { tokens, selektoren, bild } = await appLesen({ quelle: { ...(await appZugang(p)), css: basisCss }, seite: p.seiten[0], geraet: p.geraet });
     const bilder = [bild, ...(await bilderVon(id, kommentare, eigene))].slice(0, MAX.bilder);
     schritt(j, "Entwirft die Designs");
     const r = await fragen(j, auftrag.appStile(p, karten, { tokens, selektoren, basis: basis && { titel: basis.titel, idee: basis.idee, css: basisCss }, wunsch, kommentare, bilder: bilder.length }), { bilder, aufwand: "medium" });
@@ -269,7 +269,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       const kommentare = offeneKommentare(p, k.id, app ? { selektor } : { bereich: name }), anhang = await bilderVon(id, kommentare, eigene);
       const gleich = (r) => r.knoten === k.id && (app ? r.selektor === selektor : r.seite === s.id && r.bereich === name);
       let gelesen = null;
-      if (app) { schritt(j, "Liest die laufende App"); gelesen = await appLesen({ quelle: { ...appZugang(p), css: d.css }, seite: s, geraet: p.geraet }); }
+      if (app) { schritt(j, "Liest die laufende App"); gelesen = await appLesen({ quelle: { ...(await appZugang(p)), css: d.css }, seite: s, geraet: p.geraet }); }
       schritt(j, "Entwirft neue Fassungen");
       for (let da = 0; da < n && !j.stopp;) {
         const menge = Math.min(5, n - da), bisher = p.bereichsrunden.filter(gleich).slice(-4).flatMap((r) => r.vorschlaege.map((v) => `${v.titel}: ${v.idee}`));

@@ -172,7 +172,7 @@ test("Server: Atelier nur mit Schlüssel, Entwurf abgeschottet", async () => {
       const { projekt: ap } = await (await fetch(`${u}/api/atelier/stand?projekt=${neu.projekt}`, { headers: kopf })).json();
       assert.deepEqual(ap.seiten.map((x) => x.pfad), ["/", "/beete", "/ernte"]);
       await tun("oeffnen", { projekt: neu.projekt });
-      const { basis, cookie } = s.vorschau.zugang();
+      const { basis, cookie } = await s.vorschau.appZugang({ origin: `http://127.0.0.1:${app.address().port}` });
       assert.match(await (await fetch(basis, { headers: { cookie: `${cookie.name}=${cookie.value}` } })).text(), /Echte App/);
       assert.doesNotMatch(await (await fetch(`${u}/?t=${TOKEN}`)).text(), /Echte App/);
     } finally { app.closeAllConnections(); app.close(); }

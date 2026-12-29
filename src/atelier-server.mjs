@@ -42,12 +42,15 @@ export const seiteFuellen = (html, { token, vorschau }) => html.replaceAll("__TO
 
 export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = null, teile = {} }) {
   let a = null, aktuell = null;
+  /** Adresse der Vorschau, unter der die App eines Projekts läuft. */
+  const appZugang = (p) => { const ziel = proxyZielPruefen(p.appUrl); proxySetzen(ziel); return vorschau.appZugang(ziel); };
+  const appPort = async (p) => (p?.art === "app" ? Number(new URL((await vorschau.appZugang(proxyZielPruefen(p.appUrl))).basis).port) : null);
   const programm = programmStand().catch(() => "");
   const bereit = async () => (a ??= (async () => {
     const s = teile.speicher || speicher();
     return Object.assign(ablauf({
       speicher: s, ki: kiFragen, bildErzeugen, aufnehmen, appLesen, tafel, juror: jurorVergleich, bridge: await oberflaeche("atelier-bridge.js"),
-      appZugang: (p) => { proxySetzen(proxyZielPruefen(p.appUrl)); return vorschau.zugang(); },
+      appZugang,
       impeccable: impeccableHtml, merkmale: merkmaleMessen, vorschau: vorschauBild, kiStand: kiZugaenge,
       // Vor der ersten KI-Anfrage: Ohne Browser hätte das Verfahren nichts zu messen. Ohne Impeccable geht es mit Hinweis weiter.
       vorab: async ({ app }) => {
@@ -83,7 +86,7 @@ export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = nu
     protokoll: async (at, id) => at.protokoll(id),
     ausgeben: async (at, id, d) => at.ausgeben(id, d.design),
     stoppen: async (at, _, d) => ({ gestoppt: at.stoppen(d.job) }),
-    oeffnen: async (at, id) => { const p = await at.holen(id); aktuell = id; if (p.art === "app") proxySetzen(proxyZielPruefen(p.appUrl)); return {}; },
+    oeffnen: async (at, id) => { const p = await at.holen(id); aktuell = id; if (p.art === "app") await appZugang(p); return {}; },
     loeschen: async (at, id) => { await at.loeschen(id); if (aktuell === id) aktuell = null; return {}; },
   };
 
@@ -113,7 +116,7 @@ export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = nu
     if (req.method === "GET" && aktion === "stand") {
       if (q.get("v")) await at.warten(Number(q.get("v")), 20000);
       const id = await waehleProjekt(at, q.get("projekt")), p = id ? await at.sicht(id).catch(() => null) : null;
-      senden(res, 200, { version: at.version(), projekte: await at.speicher.liste(), projekt: p, baum: p ? baumText(p) : "", phasen: PHASEN, jobs: p ? at.jobs(id) : [], bildgenerator: bildgeneratorBereit(), standardKriterien: STANDARD_KRITERIEN, max: MAX });
+      senden(res, 200, { version: at.version(), projekte: await at.speicher.liste(), projekt: p, vorschauPort: await appPort(p).catch(() => null), baum: p ? baumText(p) : "", phasen: PHASEN, jobs: p ? at.jobs(id) : [], bildgenerator: bildgeneratorBereit(), standardKriterien: STANDARD_KRITERIEN, max: MAX });
       return true;
     }
     if (req.method === "GET" && aktion === "job") { senden(res, 200, at.job(q.get("id"))); return true; }
