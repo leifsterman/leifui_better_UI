@@ -167,15 +167,16 @@
   // ---- Rahmen (Geräte mit echter, klickbarer Vorschau)
   const rahmen = new Map();
   const standVon = (k) => S.stand != null && k.id === S.wahl && S.ansicht === "einzeln" ? S.stand : k.stand;
+  /** Seite der App. Verkettet statt aufgelöst: „//fremd“ oder „javascript:“ aus einer Projektdatei bleibt so ein Pfad der App. */
+  const appSeite = (pfad) => new URL(`${appAdresse()}/${String(pfad || "/").replace(/^[\s\\/]+/, "")}`);
   function adresse(k, { runde = null, nr = null } = {}) {
-    // Angehängt statt aufgelöst: So führt kein Pfad aus einer Projektdatei zu einer fremden Adresse.
-    if (istApp()) { const pfad = String(S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/"), u = new URL(`${appAdresse()}${pfad.startsWith("/") ? "" : "/"}${pfad}`); if (!S.pc) u.search += `${u.search ? "&" : "?"}studio-touch=1`; return u.href; }
+    if (istApp()) { const u = appSeite(S.p.seiten.find((s) => s.id === S.seite)?.pfad); if (!S.pc) u.search += `${u.search ? "&" : "?"}studio-touch=1`; return u.href; }
     const q = new URLSearchParams({ projekt: S.p.id, design: k.id, stand: standVon(k), b: Object.values(k.bilder).join(".") });
     if (runde) { q.set("runde", runde); q.set("nr", nr); }
     return `/atelier/entwurf?${q}`;
   }
   /** Adresse einer App-Seite ohne LeifUIs Zusatz, zum Vergleichen. */
-  const ortVon = (pfad) => { const u = new URL(pfad, appAdresse()); return u.pathname.replace(/\/+$/, "") + u.search.replace(/[?&]studio-touch=1/, "") + u.hash; };
+  const ortVon = (pfad) => { const u = appSeite(pfad); return u.pathname.replace(/\/+$/, "") + u.search.replace(/[?&]studio-touch=1/, "") + u.hash; };
   /** Der Mensch klickt sich in der App weiter: Reiter, Auswahl und Kommentare gehören ab dann zur neuen Seite. */
   function ortMerken(t, url) {
     t.ort = ortVon(url);

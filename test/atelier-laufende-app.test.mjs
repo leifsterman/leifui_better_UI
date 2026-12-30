@@ -151,6 +151,9 @@ async function mitAtelier(app, seiten, f, vorAnmeldung = async () => {}) {
       seiteIst: (name) => o.titel.filter({ hasText: `${name} von Sara` }).waitFor(),
       entwurfDa: async (wo) => { await wird(stilVon(o.titel), "rgb(1, 2, 3)", `Titel ${wo}`); await wird(stilVon(o.knopf), "rgb(4, 5, 6)", `Knopf ${wo}`); await wird(stilVon(o.knopf, "borderTopLeftRadius"), "9px", `Variable ${wo}`); },
       entwurf: (css) => ablage.entwurfSchreiben(id, k.id, { css }),
+      /** Legt ein Projekt ungeprüft ab, wie eines, das mit einem fremden Ordner kommt. */
+      fremdesProjekt: async (pfad) => { const x = await ablage.laden(id); x.seiten[0].pfad = pfad; const neu = await ablage.anlegen(x); await ablage.entwurfSchreiben(neu, k.id, { css: "" }); return neu; },
+      basis,
     };
     await o.seiteIst("Start");
     await f(o);
@@ -168,7 +171,7 @@ async function mitAtelier(app, seiten, f, vorAnmeldung = async () => {}) {
 
 test("Laufende App mit Router: Entwurf, Seitenreiter, Neuladen, Hot Reload, Handy und Anmeldung", { skip, timeout: 180000 }, async () => {
   const app = routerApp(), profil = { titel: "Profil", pfad: "/profil" };
-  await mitAtelier(app, "Start=/,Profil=/profil", async ({ page, quelle, rahmen, titel, knopf, frame, reiter, seiteIst, entwurfDa, entwurf }) => {
+  await mitAtelier(app, "Start=/,Profil=/profil", async ({ page, quelle, rahmen, titel, knopf, frame, reiter, seiteIst, entwurfDa, entwurf, fremdesProjekt, basis }) => {
     await entwurfDa("auf der Startseite");
     // Klick in der App: Die Stile der Seite kommen erst jetzt, der Entwurf gewinnt trotzdem, und der Reiter geht mit.
     await rahmen.getByRole("link", { name: "Profil" }).click();
@@ -213,6 +216,18 @@ test("Laufende App mit Router: Entwurf, Seitenreiter, Neuladen, Hot Reload, Hand
     await wird(stilVon(titel), "rgb(34, 34, 34)", "Original Titel");
     await wird(stilVon(knopf), "rgb(0, 85, 204)", "Original Knopf");
     await wird(stilVon(knopf, "borderTopLeftRadius"), "1px", "Original Variable");
+    // Eine fremde Projektdatei führt weder den Rahmen noch LeifUIs Browser aus der App hinaus.
+    for (const pfad of ["javascript:parent.boese=1", "//127.0.0.1:1/x"]) {
+      const fremd = await fremdesProjekt(pfad);
+      await page.reload();
+      await page.locator("#projekt").selectOption(fremd);
+      await page.getByRole("button", { name: "Öffnen" }).first().click();
+      const ende = pfad.replace(/^\/+/, "");
+      await wird(async () => (await page.locator(".geraet iframe").first().getAttribute("src"))?.split("?")[0], `${basis}/${ende}`, "Rahmen bleibt in der App");
+      await titel.filter({ hasText: "von Sara" }).waitFor();
+      assert.equal(await page.evaluate(() => window.boese), undefined);
+      assert.match((await appLesen({ quelle: await quelle(), seite: { titel: "Fremd", pfad } })).selektoren.join(), /von Sara/);
+    }
   }, async ({ quelle }) => {
     app.warten = 1300; // Die App leitet erst um, wenn ihr Server geantwortet hat.
     assert.match((await appLesen({ quelle: await quelle(), seite: profil })).hinweis, /Statt „Profil“ zeigt die App ihre Anmeldung/);

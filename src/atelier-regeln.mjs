@@ -318,8 +318,7 @@ export function bildPlaetze(html) {
 // ---------------------------------------------------------------- Projekt und Stammbaum
 /** Adresse einer Seite der laufenden App. Angehängt statt aufgelöst: „//fremd.de“ oder „javascript:…“ aus einer Projektdatei führt so nie aus der App hinaus. */
 export function appSeite(basis, pfad) {
-  const p = String(pfad || "/");
-  return new URL(`${new URL(basis).origin}${p.startsWith("/") ? "" : "/"}${p}`);
+  return new URL(`${new URL(basis).origin}/${String(pfad || "/").replace(/^[\s\\/]+/, "")}`);
 }
 
 export function seitenBereinigen(liste) {

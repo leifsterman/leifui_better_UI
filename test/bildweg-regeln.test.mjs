@@ -75,6 +75,6 @@ test("Bild vom Chat-Werkzeug: keine Netzwerk- und Gerätepfade, nur echte Bilder
 
 test("Laufende App: kein Seitenpfad aus einer Projektdatei führt aus der App hinaus", () => {
   const basis = "http://127.0.0.1:4100";
-  for (const p of ["//fremd.de/x", "https://fremd.de", "javascript:alert(1)", "\\\\fremd.de", "/\\fremd.de", "\t//fremd.de", "@fremd.de", ".fremd.de", ":80@fremd.de/", 7, null]) assert.equal(appSeite(basis, p).origin, basis, String(p));
+  for (const p of ["//fremd.de/x", "https://fremd.de", "javascript:alert(1)", "\\\\fremd.de", "/\\fremd.de", "\t//fremd.de", "@fremd.de", ".fremd.de", ":80@fremd.de/", 7, null]) { const u = appSeite(basis, p); assert.equal(u.origin, basis, String(p)); assert.doesNotMatch(u.pathname, /^\/\//, String(p)); }
   assert.equal(appSeite(basis, "/profil?a=1#oben").href, `${basis}/profil?a=1#oben`); assert.equal(appSeite(`${basis}/`, "").href, `${basis}/`);
 });
