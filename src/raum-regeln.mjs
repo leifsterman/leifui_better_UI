@@ -2,6 +2,7 @@
 // was zusammenrückt und was Abstand braucht, wie groß Knöpfe sein sollen.
 // Marken wie überall in LeifUI: ● in Studien gemessen, ◐ Modell oder Übertragung, ○ Annahme bzw. Richtlinie.
 // Belege und Grenzen: EVIDENZ.md, Abschnitt „Raum und Knöpfe“.
+import { einzeilig, mdText } from "./seitentext.mjs";
 
 /** Sehabstand: Handy gemessen (Bababekova 2011), PC gemessen (Charness 2008), Tablet und Laptop Annahmen. */
 export const PROFILE = Object.freeze({
@@ -192,7 +193,9 @@ function wegRuecken(a, b, px) {
  * @param {{geraet?:string}} [o]
  */
 export function raumPruefen(messung, { geraet = geraetFuerBreite(messung.vw) } = {}) {
-  const p = profil(geraet), knoten = messung.knoten || [], vw = messung.vw;
+  const p = profil(geraet), vw = messung.vw;
+  // Namen und Selektoren kommen von der geprüften Seite: eine Zeile, ohne Steuer- und unsichtbare Zeichen.
+  const knoten = (messung.knoten || []).map((k) => ({ ...k, sel: einzeilig(k.sel, 1000), ...(k.name == null ? {} : { name: einzeilig(k.name, 60) }) }));
   const { kinder, wirksam } = baum(knoten);
   const befunde = [], erlaubt = [];
   const melde = (art, stufe, marke, sel, box, text, korrektur = null) => befunde.push({ id: kennung(art, `${sel}|${box.x}|${box.y}`), art, stufe, marke, selektor: sel, box, text, korrektur });
@@ -336,17 +339,18 @@ export const ART_TITEL = Object.freeze({
   "rand-breit": "Rand verschenkt Platz", "leerraum-einseitig": "Leerraum einseitig", "leerraum-loch": "Loch im Inhalt",
 });
 
-const css = (k) => k.map((d) => `${d.selektor} { ${d.eigenschaft}: ${d.wert}; }`).join(" ");
+/** Für eine Code-Spanne: Ein Backtick aus der Seite darf sie nicht beenden. */
+const css = (k) => einzeilig(k.map((d) => `${d.selektor} { ${d.eigenschaft}: ${d.wert}; }`).join(" "), 1200).replace(/`/g, "");
 
 export function raumMd(e, { url = "" } = {}) {
   const p = profil(e.geraet);
-  const z = [`# LeifUI Raum und Knöpfe – ${p.name} (${e.breite} px)`, "", url ? `Seite: ${url}` : "", `${e.befunde.length} Befunde. ● in Studien gemessen · ◐ Modell oder Übertragung · ○ Annahme oder Richtlinie.`];
+  const z = [`# LeifUI Raum und Knöpfe – ${p.name} (${e.breite} px)`, "", url ? `Seite: ${mdText(url)}` : "", `${e.befunde.length} Befunde. ● in Studien gemessen · ◐ Modell oder Übertragung · ○ Annahme oder Richtlinie.`];
   const arten = [...new Set(e.befunde.map((b) => b.art))];
   for (const art of arten) {
     const liste = e.befunde.filter((b) => b.art === art);
     z.push("", `## ${ART_TITEL[art] || art} (${liste.length})`, "");
     for (const b of liste.slice(0, 8)) {
-      z.push(`- ${b.marke} ${b.stufe}: ${b.text}`);
+      z.push(`- ${b.marke} ${b.stufe}: ${mdText(b.text)}`);
       if (b.korrektur?.length) z.push(`  - ${b.geprueft ? "im Browser geprüft" : "Vorschlag"}: \`${css(b.geprueft || b.korrektur)}\``);
     }
     if (liste.length > 8) z.push(`- … ${liste.length - 8} weitere (siehe JSON)`);

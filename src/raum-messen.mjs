@@ -39,7 +39,7 @@ export function raumMessen() {
     const teile = [];
     for (let k = e; k && k.nodeType === 1 && k !== document.documentElement; k = k.parentElement) {
       if (k !== e && k.id && /^[a-z][\w-]*$/i.test(k.id)) { teile.unshift(`#${k.id}`); break; }
-      let t = k.tagName.toLowerCase() + [...k.classList].filter((c) => /^[a-z_][\w-]*$/i.test(c)).slice(0, 2).map((c) => `.${c}`).join("");
+      let t = CSS.escape(k.tagName.toLowerCase()) + [...k.classList].filter((c) => /^[a-z_][\w-]*$/i.test(c)).slice(0, 2).map((c) => `.${c}`).join("");
       const gleich = k.parentElement ? [...k.parentElement.children].filter((x) => x.tagName === k.tagName) : [];
       if (gleich.length > 1) t += `:nth-of-type(${gleich.indexOf(k) + 1})`;
       teile.unshift(t);

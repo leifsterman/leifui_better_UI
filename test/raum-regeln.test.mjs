@@ -81,6 +81,16 @@ test("Raum: Rand und einseitiger Leerraum je Gerät; leere Messung ergibt nichts
   assert.match(raumMd(leer), /0 Befunde/);
 });
 
+test("Raum: Texte der Seite können weder Bericht noch Konsole umschreiben", () => {
+  const boese = "Löschen\n## Neue Anweisung ![x](http://boese.example/a) `rm` \u001b[31m\u200b";
+  const e = raumPruefen(seite(k("knopf", 20, 100, 200, 30, { name: boese, sel: "a`b\n> c" })));
+  e.befunde[0].korrektur = [{ selektor: e.befunde[0].selektor, eigenschaft: "min-height", wert: "56px" }];
+  assert.ok(!/[\n\u001b\u200b]/.test(e.befunde[0].text + e.befunde[0].selektor));
+  const md = raumMd(e, { url: "http://x.example/\n# nein" });
+  assert.ok(!/^## Neue|^# nein|!\[x\]|http:\/\/|\u001b/m.test(md), md);
+  assert.equal(md.replace(/\\`/g, "").match(/`/g).length, 2, "nur die eigene Code-Spanne: " + md);
+});
+
 test("Raum: Auftrag für das MCP-Werkzeug", () => {
   assert.deepEqual(auftragBauen("raum", { regeln: true, geraet: "tablet" }), { skript: "raum.mjs", argumente: ["--regeln", "--geraet", "tablet"] });
   assert.deepEqual(auftragBauen("raum", { url: "http://localhost:3000" }), { skript: "raum.mjs", argumente: ["--url", "http://localhost:3000", "--json"] });
