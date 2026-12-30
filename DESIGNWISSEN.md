@@ -64,6 +64,10 @@ Es gibt keine starre Einheitsprozentzahl. `weissraumKorridor(vw)` unterscheidet 
 | **Tablet (`600–1023 px`)** | `35–50 %` | `< 32 %` |
 | **Desktop (`≥ 1024 px`)** | `35–55 %` | `< 35 %` |
 
+Die Prozentwerte sind eine **Annahme**: Sie ließen sich nicht an den genannten Studien festmachen (siehe
+[EVIDENZ.md](EVIDENZ.md)). **Wo** Platz leer sein darf, prüft `leifui raum` je Gerät (Ränder, Löcher, einseitiger
+Leerraum, Gruppenabstände).
+
 - **Mikro-Weißraum:** Zeilenhöhe, Innenabstände, Abstand zwischen Symbol und Text.
 - **Makro-Weißraum:** Seitenränder, Abschnittslücken, gewollter Außenraum neben `max-width`-Containern.
 

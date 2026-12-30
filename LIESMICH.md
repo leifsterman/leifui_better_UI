@@ -161,6 +161,7 @@ leifui pruefen --url https://…     # Regelschicht und Testpersonen
 leifui erkunden --url https://…    # App durchklicken, Inkonsistenzen, replay.html, ARIA-Snapshot
 leifui varianten ./entwuerfe       # 3-Achsen-Bewertung (Ruhe, Hierarchie, Charakter), --schweizer, --anbieter auto
 leifui ausrichtung --url …         # Mitten, Kanten, Raster messen, Korrekturen ausprobieren, mitlernen
+leifui raum --url …                # Leerraum, Nähe und Knopfgrößen für Handy, Tablet, Laptop, PC
 leifui ziele                       # Designziel-Profile (ultra-minimal, adhs-fokus, fokus-verspielt, neobrutalismus …)
 leifui aehnlichkeit --ansichten …  # Seiten übereinanderlegen und abspielen, Sprünge finden, Übergänge vorschlagen
 leifui formular --url …            # Eingabefelder: Tastatur, Autofill, Beschriftung, Verhalten bei Fehlern
@@ -176,7 +177,7 @@ leifui windows --liste | --titel "…" # native Windows-Programme (UI Automation
 leifui init [--mcp --gitignore] · anmelden · datenschutz · doctor · update · --version
 ```
 
-Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_aehnlichkeit`, `leifui_schwarm`, `leifui_projekt`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`).
+Dieselben Funktionen stehen als MCP-Werkzeuge bereit (`leifui_profil`, `leifui_profil_setzen`, `leifui_pruefen`, `leifui_befund`, `leifui_empfehlung`, `leifui_erkunden`, `leifui_aehnlichkeit`, `leifui_schwarm`, `leifui_projekt`, `leifui_konzept`, `leifui_soll`, `leifui_ziele`, `leifui_varianten`, `leifui_varianten_vorschlagen`, `leifui_auswahl`, `leifui_mission`, `leifui_bericht`, `leifui_vertiefen`, `leifui_urteil`, `leifui_auftraege`, `leifui_stelle`, `leifui_aria`, `leifui_diff`, `leifui_synthese`, `leifui_windows`, `leifui_doctor`, `leifui_ausrichtung`, `leifui_formular`, `leifui_sehen`, `leifui_raum`).
 
 ## Läuft etwas nicht? `leifui doctor`
 
@@ -460,6 +461,26 @@ leifui ausrichtung --passt <kennung>      # auch --stimmt, --vergessen
 
 Abschalten: `--ohne-lernen` oder `"schalter": { "lernen": false }` in `leifui.json`.
 Die Schwellen und Startwerte sind eigene Annahmen, keine Norm.
+
+## Raum und Knöpfe je Gerät
+
+```powershell
+leifui raum --url http://localhost:5173              # alle vier Geräte
+leifui raum --regeln --geraet handy                  # nur die Sollwerte, ohne Seite
+```
+
+Prüft auf Handy (390 px), Tablet (820 px), Laptop (1440 px) und PC (1920 px):
+
+- **Wo Platz leer sein darf:** Seitenränder, gleichmäßiger Außenraum, Flattersatz und Spaltenenden ja; Löcher mitten
+  im Inhalt, große Lücken zwischen Abschnitten und (ab Tablet) Inhalt, der auf einer Seite hängt, nein.
+- **Was zusammenrückt:** zwischen Gruppen mindestens 1,5-mal der Abstand innerhalb, Beschriftung beim eigenen Feld,
+  Abschicken beim letzten Feld. „Löschen“ steht abgesetzt und sieht nicht wie die Hauptaktion aus.
+- **Wie groß:** Mindest- und Höchstmaß je Gerät, die Hauptaktion strenger als Nebensachen, dazu die
+  Wahrscheinlichkeit, beim Tippen den Nachbarn zu treffen.
+
+Jede Meldung trägt ● (in Studien gemessen), ◐ (Modell oder Übertragung) oder ○ (Annahme); Belege und Grenzen:
+[EVIDENZ.md](EVIDENZ.md). Korrekturen werden im Browser ausprobiert. Bilder mit markierten Stellen und Berichte
+liegen unter `raum/` im Berichtsordner. Für KIs: `leifui_raum`, im Ablauf läuft der Schritt `raum` mit.
 
 ## Formulare
 

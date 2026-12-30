@@ -10,6 +10,7 @@ export const SCHRITTE = Object.freeze([
   { id: "sehen", phase: "Messen", titel: "Sehschwächen, Sonne, Daumenzonen", befehl: "sehen", braucht: "seite" },
   { id: "kontrast", phase: "Messen", titel: "Blickführung und Hauptaktion", befehl: "kontrast", braucht: "seite" },
   { id: "ausrichtung", phase: "Messen", titel: "Mitten, Kanten, Raster", befehl: "ausrichtung", braucht: "seite" },
+  { id: "raum", phase: "Messen", titel: "Leerraum, Nähe und Knopfgrößen je Gerät", befehl: "raum", braucht: "seite" },
   { id: "uebergaenge", phase: "Messen", titel: "Was zwischen Ansichten springt", befehl: "aehnlichkeit", braucht: "seite" },
   { id: "wege", phase: "Messen", titel: "App durchklicken: Wege und Brüche", befehl: "erkunden", braucht: "url" },
   { id: "flackern", phase: "Handy", titel: "Kaltstart hell: Flackern und Aufblitzen", befehl: "flackern", braucht: "start" },

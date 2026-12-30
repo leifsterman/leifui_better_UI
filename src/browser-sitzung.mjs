@@ -34,7 +34,7 @@ async function adresseFrei(url) {
 }
 
 /**
- * @param {{ url?: string, init?: string, speicher?: Record<string,string>, netzSperre?: boolean, warten?: string, server?: {befehl:string[], env?:Record<string,string>, bereit:string}, geraet?: "handy"|"desktop" }} o
+ * @param {{ url?: string, init?: string, speicher?: Record<string,string>, netzSperre?: boolean, warten?: string, server?: {befehl:string[], env?:Record<string,string>, bereit:string}, geraet?: "handy"|"desktop", kontext?: object }} o
  * @returns {{ page, schliessen: () => Promise<void> }}
  */
 export async function browserSitzung(o, wurzel = projektWurzel()) {
@@ -55,7 +55,8 @@ export async function browserSitzung(o, wurzel = projektWurzel()) {
     const mobil = o.geraet !== "desktop";
     const authDatei = o.auth ? path.resolve(wurzel, o.auth) : null;
     const ctxOpt = {
-      ...(mobil ? { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, locale: "de-DE", timezoneId: "Europe/Berlin" } : { viewport: { width: 1280, height: 800 }, locale: "de-DE" }),
+      // o.kontext: eigene Ansicht (z. B. Tablet oder PC) statt der zwei Standardgeräte.
+      ...(o.kontext ? { locale: "de-DE", ...o.kontext } : mobil ? { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, locale: "de-DE", timezoneId: "Europe/Berlin" } : { viewport: { width: 1280, height: 800 }, locale: "de-DE" }),
       ...(authDatei && existsSync(authDatei) ? { storageState: authDatei } : {}),
     };
     // Service Worker würden Anfragen am Netzwächter vorbei stellen.

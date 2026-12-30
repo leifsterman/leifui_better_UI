@@ -25,6 +25,7 @@ export const BEFEHLE = {
   profil: ["leifui-profil.mjs", "Projektprofil leifui.json zeigen, setzen, Empfehlungen entscheiden"],
   ziele: ["ziele.mjs", "Designziel-Profile anzeigen oder mischen (z. B. ultra-minimal:70,verspielt:30)"],
   ausrichtung: ["ausrichtung.mjs", "Mitten, Kanten und Raster messen, Korrekturen ausprobieren, mitlernen (--url … | --sitzung | --gelernt | --passt <kennung>)"],
+  raum: ["raum.mjs", "Leerraum, Nähe und Knopfgrößen je Gerät: Handy, Tablet, Laptop, PC (--url … | --sitzung | --regeln)"],
   formular: ["formular.mjs", "Eingabefelder prüfen: Handytastatur, Autofill, Beschriftung, Verhalten bei Fehlern (--url … | --sitzung)"],
   sehen: ["sehen.mjs", "Mit anderen Augen: Farbfehlsicht, Star, Sonne, dunkel, Daumenzonen; nennt Ersatzfarben und zu breite Elemente (--url … | --sitzung)"],
   kontrast: ["kontrast.mjs", "Was zieht den Blick und wodurch: Hauptaktion hervorheben, Konkurrenz glätten, Rauschen finden (--url … | --sitzung, --haupt <selektor>)"],
@@ -82,6 +83,8 @@ const OPTIONEN = {
   Weitere Schalter (--persona, --geraet, --aufgabe …) gehen an die Prüfung.`,
   ausrichtung: `--url <http(s)://…|file://…> | --sitzung   [--geraet handy|desktop] [--ohne-lernen] [--json] [--ausgabe <ordner>]
   --gelernt · --passt <kennung> · --stimmt <kennung> · --vergessen <kennung>`,
+  raum: `--url <http(s)://…|file://…> | --sitzung   [--geraet handy|tablet|laptop|pc|alle] [--json] [--ausgabe <ordner>]
+  --regeln   nur die Sollwerte je Gerät, ohne Seite`,
   formular: "--url <http(s)://…|file://…> | --sitzung   [--geraet handy|desktop] [--nur-lesen] [--json] [--ausgabe <ordner>]",
   aehnlichkeit: `--ansichten <datei.json> | --urls <a,b,c> | --url <adresse> | --sitzung
   [--max 8] [--bereich <css>] [--geraet handy|desktop] [--mindestens 70] [--json] [--ausgabe <ordner>]`,
@@ -107,7 +110,7 @@ export function paketVersion() {
 
 const GRUPPEN = [
   ["Start & Oberfläche", ["ablauf", "app", "init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden", "flackern", "gedaechtnis", "optimieren", "autopilot"]],
+  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "raum", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden", "flackern", "gedaechtnis", "optimieren", "autopilot"]],
   ["Design, Varianten & Konzept", ["verfahren", "ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];
