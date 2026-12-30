@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
+  schedule:
+    - cron: "17 3 * * 1" # montags, mit macOS
   workflow_dispatch:
 
 permissions:
@@ -14,8 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS nur beim Start von Hand: dort fehlen bei GitHub oft freie Rechner.
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        # macOS wöchentlich, vor jeder Veröffentlichung (Tag v*) und von Hand. Nicht bei jedem Push:
+        # Dort fehlen bei GitHub oft freie Rechner, und ein wartender Lauf hielte alles auf.
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref_type == 'tag') && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
         teil: [1, 2, 3] # Browsertests dauern: auf drei Rechner verteilt
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -24,6 +28,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Release tag matches package version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: npm install --no-audit --no-fund
       # Erster Lauf wie bei neuen Nutzern: nur das Chrome des Rechners, noch kein Chromium von Playwright.
       - name: First run with system Chrome only
