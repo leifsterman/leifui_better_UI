@@ -167,15 +167,33 @@ export async function browserHolen() {
 export async function browserSchliessen() { clearTimeout(schliessUhr); const b = browser; browser = null; await b?.close().catch(() => {}); }
 
 export const ANSICHT = { desktop: { viewport: { width: 1280, height: 800 } }, handy: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
+const angemeldet = new WeakSet();
+/** Gibt LeifUIs Browser die Anmeldung, die der Mensch in der Vorschau hat. Sonst zeigten alle Aufnahmen nur die Anmeldeseite. */
+async function anmeldungSetzen(k, { basis, anmeldung: a }) {
+  if (!a || angemeldet.has(k)) return;
+  angemeldet.add(k);
+  for (const c of a.cookies) await k.addCookies([{ ...c, url: basis }]).catch(() => {}); // ein ungültiges hält die übrigen nicht auf
+  await k.addInitScript(({ basis, lokal, sitzung }) => {
+    if (location.origin !== basis) return;
+    try { for (const [ort, werte] of [[localStorage, lokal], [sessionStorage, sitzung]]) for (const [n, w] of Object.entries(werte)) if (ort.getItem(n) === null) ort.setItem(n, w); } catch {}
+  }, { basis, lokal: a.lokal, sitzung: a.sitzung });
+}
+/** @returns {Promise<string>} Hinweis, wenn statt der Seite eine Anmeldung erscheint, sonst "" */
 async function appOeffnen(k, seite, quelle, s, geraet) {
   // Das Cookie öffnet nur LeifUIs lokale Vorschau; sie reicht die App durch.
   await k.addCookies([{ ...quelle.cookie, url: quelle.basis, sameSite: "Strict", httpOnly: true }]);
   const ziel = new URL(s?.pfad || "/", quelle.basis);
   if (geraet !== "desktop") ziel.searchParams.set("studio-touch", "1");
+  await anmeldungSetzen(k, quelle);
+  await seite.goto("about:blank"); // unterscheiden sich zwei Seiten nur im „#“, lädt der Browser sonst nicht und liefert keine Antwort
   const r = await seite.goto(ziel.href, { waitUntil: "load", timeout: 30000 }).catch(() => null);
   if (!r || r.status() >= 500) throw new Error("Die App antwortet nicht. Läuft sie unter der angegebenen Adresse?");
-  await seite.waitForTimeout(900);
-  if (quelle.css) await seite.addStyleTag({ content: quelle.css });
+  // Router-Apps zeichnen oder leiten erst um, wenn ihr Server geantwortet hat; Apps, die dauernd nachfragen, hält das höchstens 5 s auf.
+  await Promise.all([seite.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {}), seite.waitForTimeout(900)]);
+  // Wie in der Bridge: hinter <head>, damit spät geladene Stile der App nicht dahinter landen.
+  if (quelle.css) await seite.evaluate((css) => { const e = document.createElement("style"); e.textContent = css; document.documentElement.append(e); }, quelle.css);
+  const hier = await seite.evaluate(() => (document.querySelector("input[type=password]") ? location.pathname + location.hash : null)).catch(() => null);
+  return hier && hier !== ziel.pathname + ziel.hash ? `Statt „${s?.titel || ziel.pathname}“ zeigt die App ihre Anmeldung. Im Atelier-Fenster ein Design öffnen, in der App anmelden und noch einmal starten.` : "";
 }
 
 /** Zeigt eine Seite eines Entwurfs oder der laufenden App und wartet, bis sie ruhig ist. */
@@ -199,7 +217,9 @@ function appMerkmale() {
     const r = e.getBoundingClientRect();
     if (r.width < 8 || r.height < 8 || e.closest("svg") || (e.id || "").startsWith("__")) continue;
     const klasse = [...e.classList].find((c) => /^[a-z][\w-]*$/i.test(c) && !/^(?:is|js)-/.test(c));
-    const sel = e.id && /^[a-z][\w-]*$/i.test(e.id) ? `#${e.id}` : klasse ? `${e.tagName.toLowerCase()}.${klasse}` : /^(?:BUTTON|A|INPUT|H1|H2|H3|NAV|HEADER|MAIN|FOOTER|UL|LI|P|SECTION)$/.test(e.tagName) ? e.tagName.toLowerCase() : null;
+    // CSS-Module („_knopf_1x9zz_12“): Der Hash ändert sich mit jeder Änderung an der Datei, der Name darin nicht.
+    const modul = klasse ? null : [...e.classList].map((c) => /^_(.+)_[a-z0-9]{3,6}_\d+$/i.exec(c)?.[1]).find(Boolean);
+    const sel = e.id && /^[a-z][\w-]*$/i.test(e.id) ? `#${e.id}` : modul ? `${e.tagName.toLowerCase()}[class*="_${modul}_"]` : klasse ? `${e.tagName.toLowerCase()}.${klasse}` : /^(?:BUTTON|A|INPUT|H1|H2|H3|NAV|HEADER|MAIN|FOOTER|UL|LI|P|SECTION)$/.test(e.tagName) ? e.tagName.toLowerCase() : null;
     if (!sel) continue;
     const z = zaehler.get(sel) || { n: 0, flaeche: 0, text: "", b: Math.round(r.width), h: Math.round(r.height) };
     z.n++; z.flaeche += r.width * r.height; z.text ||= (e.innerText || "").trim().replace(/\s+/g, " ").slice(0, 24); zaehler.set(sel, z);
@@ -212,8 +232,8 @@ export async function appLesen({ quelle, seite: s, geraet = "handy" }) {
   const b = await browserHolen(), k = await b.newContext({ ...ANSICHT[geraet === "desktop" ? "desktop" : "handy"], bypassCSP: true, reducedMotion: "reduce", locale: "de-DE" });
   try {
     const seite = await k.newPage();
-    await appOeffnen(k, seite, quelle, s, geraet);
-    return { ...(await seite.evaluate(appMerkmale)), bild: { media_type: "image/jpeg", data: (await seite.screenshot({ type: "jpeg", quality: 82 })).toString("base64") } };
+    const hinweis = await appOeffnen(k, seite, quelle, s, geraet);
+    return { hinweis, ...(await seite.evaluate(appMerkmale)), bild: { media_type: "image/jpeg", data: (await seite.screenshot({ type: "jpeg", quality: 82 })).toString("base64") } };
   } finally { await k.close().catch(() => {}); }
 }
 

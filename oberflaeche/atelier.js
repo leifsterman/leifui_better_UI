@@ -145,10 +145,21 @@
   const rahmen = new Map();
   const standVon = (k) => S.stand != null && k.id === S.wahl && S.ansicht === "einzeln" ? S.stand : k.stand;
   function adresse(k, { runde = null, nr = null } = {}) {
-    if (istApp()) { const pfad = S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/"; return `${appAdresse()}${pfad.startsWith("/") ? "" : "/"}${pfad}${S.pc ? "" : `${pfad.includes("?") ? "&" : "?"}studio-touch=1`}`; }
+    if (istApp()) { const u = new URL(S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/", appAdresse()); if (!S.pc) u.search += `${u.search ? "&" : "?"}studio-touch=1`; return u.href; }
     const q = new URLSearchParams({ projekt: S.p.id, design: k.id, stand: standVon(k), b: Object.values(k.bilder).join(".") });
     if (runde) { q.set("runde", runde); q.set("nr", nr); }
     return `/atelier/entwurf?${q}`;
+  }
+  /** Adresse einer App-Seite ohne LeifUIs Zusatz, zum Vergleichen. */
+  const ortVon = (pfad) => { const u = new URL(pfad, appAdresse()); return u.pathname.replace(/\/+$/, "") + u.search.replace(/[?&]studio-touch=1/, "") + u.hash; };
+  /** Der Mensch klickt sich in der App weiter: Reiter, Auswahl und Kommentare gehören ab dann zur neuen Seite. */
+  function ortMerken(t, url) {
+    t.ort = ortVon(url);
+    const s = S.p.seiten.find((x) => ortVon(x.pfad || "/") === t.ort);
+    if (!s || s.id === S.seite || S.ansicht !== "einzeln" || !t.x.einzeln) return;
+    Object.assign(S, { seite: s.id, bereich: null });
+    t.src = adresse(t.x.k); // schon da, nicht neu laden
+    malen();
   }
   function liste() {
     if (S.ansicht === "verfahren") {
@@ -200,12 +211,14 @@
       }
     } else {
       const src = adresse(k, x.r && x.nr != null ? { runde: x.r.id, nr: x.nr } : {});
-      if (!t.rahmen) {
+      // Der Name überlebt das Neuladen in der App. Er gilt nur, wenn ihn der Rahmen von Anfang an trägt.
+      const name = istApp() && !S.pc ? "leifui-touch" : null;
+      if (!t.rahmen || (t.src !== src && t.rahmen.getAttribute("name") !== name)) {
         // Auch die App-Vorschau darf die Oberfläche nicht wegnavigieren (kein „top-navigation“).
-        t.rahmen = el("iframe", { title: `${t.titel.textContent}, klickbare Vorschau`, allow: istApp() ? VORSCHAU.dataset.rechte : null, sandbox: istApp() ? "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation" : "allow-scripts" });
+        t.rahmen = el("iframe", { name, title: `${t.titel.textContent}, klickbare Vorschau`, allow: istApp() ? VORSCHAU.dataset.rechte : null, sandbox: istApp() ? "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation" : "allow-scripts" });
         t.geraet.replaceChildren(t.rahmen);
       }
-      if (t.src !== src) { t.src = src; t.bereit = false; t.css = null; if (istApp()) t.rahmen.src = src; else entwurfLaden(t, src); }
+      if (t.src !== src) { t.src = src; t.bereit = false; t.css = null; t.ort = null; if (istApp()) t.rahmen.src = src; else entwurfLaden(t, src); }
       else if (t.bereit && t.seite !== S.seite && !istApp()) { t.seite = S.seite; senden(t, { typ: "atelier:geh", seite: S.seite }); }
       Object.assign(t.rahmen.style, { width: `${g.b}px`, height: `${g.h}px`, transform: `scale(${g.z})` });
       if (t.bereit) rahmenLage(t);
@@ -238,7 +251,7 @@
     const { k, r, nr, v } = t.x, aktiv = S.ansicht === "einzeln" && (t.x.einzeln || r);
     if (istApp()) {
       const da = aktiv && !r && S.tafel === "bereich" && !S.waehlen && S.bereich?.selektor, key = `${k.id}:${standVon(k)}:${r?.id}:${nr}:${da || ""}`;
-      if (t.css !== key) { t.css = key; const i = await ruf(`design?projekt=${encodeURIComponent(S.p.id)}&design=${k.id}`).catch(() => null); if (t.css === key) senden(t, { typ: "leifui:css", css: `${i?.css || ""}\n${v?.css || ""}${da ? `\n${da}{outline:3px solid #111!important;outline-offset:3px;box-shadow:0 0 0 3px #ffd93d!important}` : ""}`, aktiv: true }); }
+      if (t.css !== key) { t.css = key; const i = await ruf(`design?projekt=${encodeURIComponent(S.p.id)}&design=${k.id}&stand=${standVon(k)}`).catch(() => null); if (t.css === key) senden(t, { typ: "leifui:css", css: `${i?.css || ""}\n${v?.css || ""}${da ? `\n${da}{outline:3px solid #111!important;outline-offset:3px;box-shadow:0 0 0 3px #ffd93d!important}` : ""}`, aktiv: true }); }
       senden(t, { typ: "leifui:inspektor", aktiv: S.waehlen && aktiv });
       return;
     }
@@ -249,7 +262,9 @@
   addEventListener("message", (e) => {
     const t = [...rahmen.values()].find((x) => x.rahmen && x.rahmen.contentWindow === e.source), d = e.data;
     if (!t || typeof d?.typ !== "string" || (istApp() && e.origin !== appAdresse())) return;
-    if (d.typ === "atelier:bereit" || d.typ === "leifui:bereit") { t.bereit = true; t.seite = S.seite; t.css = null; if (!istApp() && S.seite) senden(t, { typ: "atelier:geh", seite: S.seite }); rahmenLage(t); if (t.x.r?.bereich) senden(t, { typ: "atelier:zeige", bereich: t.x.r.bereich }); }
+    // Ein Wechsel nur im „#“ lädt nicht neu: Dann meldet sich die Bridge kein zweites Mal als bereit.
+    if (d.typ === "leifui:ort") { ortMerken(t, d.url); if (!t.bereit) { t.bereit = true; rahmenLage(t); } }
+    else if (d.typ === "atelier:bereit" || d.typ === "leifui:bereit") { if (istApp()) ortMerken(t, d.url); t.bereit = true; t.seite = S.seite; t.css = null; if (!istApp() && S.seite) senden(t, { typ: "atelier:geh", seite: S.seite }); rahmenLage(t); if (t.x.r?.bereich) senden(t, { typ: "atelier:zeige", bereich: t.x.r.bereich }); }
     else if (d.typ === "atelier:seite") { if (!t.bereit) return; t.seite = d.seite; if (S.ansicht === "einzeln" && t.x.einzeln && d.seite !== S.seite) { S.seite = d.seite; S.bereich = null; malen(); } }
     else if (d.typ === "atelier:fehlt") { const s = S.p.seiten.find((x) => x.id === d.seite); if (s && S.ansicht === "einzeln") { S.tafel = "varianten"; malen(); } }
     else if (d.typ === "atelier:bereich") { S.bereich = { bereich: d.bereich, seite: d.seite, stelle: d.stelle }; S.tafel = "bereich"; S.waehlen = false; tafelZeigen(true); malen(); senden(t, { typ: "atelier:zeige", bereich: d.bereich }); }
@@ -340,7 +355,7 @@
     }
     l.replaceChildren(...[el("span", { class: "vorsatz" }, "Seite der App"), el("div", { class: "reiter", role: "group", "aria-label": "Seiten" }, S.p.seiten.map((s) => {
       const da = k?.seiten.includes(s.id);
-      return el("button", { type: "button", class: da ? "" : "offen", title: da ? null : "Noch nicht entworfen", "aria-current": String(s.id === S.seite), onclick: () => { if (!da) { S.tafel = "varianten"; tafelZeigen(true); } else { S.seite = s.id; S.bereich = null; } malen(); } }, s.titel);
+      return el("button", { type: "button", class: da ? "" : "offen", title: da ? null : "Noch nicht entworfen", "aria-current": String(s.id === S.seite), onclick: () => { if (!da) { S.tafel = "varianten"; tafelZeigen(true); } else { S.seite = s.id; S.bereich = null; if (istApp()) for (const t of rahmen.values()) if (t.ort != null && t.ort !== ortVon(s.pfad || "/")) t.src = ""; } malen(); } }, s.titel);
     })),
     !gebunden() && !S.waehlen && S.stand == null && k?.seiten.length > 0 && knopf("Bereich ändern", () => bereichWaehlen(true)), geraet].filter(Boolean));
   }

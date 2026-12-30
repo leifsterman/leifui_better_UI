@@ -341,7 +341,7 @@ leifui atelier
 **In Claude, Codex oder Gemini** macht dasselbe das MCP-Werkzeug `leifui_atelier`: „Entwirf mir vier Designs für …“. Die Vergleichstafel erscheint als Bild im Chat, die Adresse öffnet im eingebauten Browser der App.
 **In der PowerShell** geht alles auch als Befehl: `leifui atelier --hilfe`.
 
-Eine laufende App umgestalten: `leifui atelier neu "Was die App macht" --app http://localhost:3000 --seiten "Start=/,Profil=/profil"`. Dabei ändert sich nur die Ansicht im Atelier, nie der Code der App.
+Eine laufende App umgestalten: `leifui atelier neu "Was die App macht" --app http://localhost:3000 --seiten "Start=/,Profil=/profil"`. Dabei ändert sich nur die Ansicht im Atelier, nie der Code der App. Meldest du dich im Atelier-Fenster in der App an, zeigen auch die Aufnahmen für die KI die angemeldeten Seiten, also besser ein Testkonto nehmen. Die Anmeldung bleibt nur im Arbeitsspeicher.
 
 **Echte React-Bibliotheken (auf Wunsch):** Unter „Frei probieren“ oder „Neue Stile“ den Haken „Mit echten React-Bibliotheken bauen“ setzen und Base UI, Sonner, cmdk, NumberFlow oder Motion wählen. Ohne Haken bleibt alles HTML. Beim ersten Mal lädt npm die Pakete nach `~/.leifui/baukasten`; in dein Projekt wird nichts installiert. Fassungen einzelner Bereiche, Bilder und das feste Verfahren gibt es für React-Entwürfe noch nicht.
 

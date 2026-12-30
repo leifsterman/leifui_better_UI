@@ -122,7 +122,7 @@ export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = nu
       return true;
     }
     if (req.method === "GET" && aktion === "job") { senden(res, 200, at.job(q.get("id"))); return true; }
-    if (req.method === "GET" && aktion === "design") { senden(res, 200, await at.designInfo(q.get("projekt"), q.get("design"))); return true; }
+    if (req.method === "GET" && aktion === "design") { senden(res, 200, await at.designInfo(q.get("projekt"), q.get("design"), q.get("stand"))); return true; }
     if (req.method === "GET" && aktion === "plan") { senden(res, 200, at.verfahrenVorschau({ umfang: q.get("umfang") || undefined, anbieter: q.get("ki")?.split(",").filter(Boolean), art: q.get("art") || undefined, seitenOffen: q.get("seiten") !== "da" })); return true; }
     if (req.method === "GET" && aktion === "vorschaubilder") { senden(res, 200, { bilder: await at.vorschaubilder(await waehleProjekt(at, q.get("projekt"))) }); return true; }
     if (req.method === "GET" && aktion === "tafel") {

@@ -238,6 +238,37 @@ export function cssSauber(css) {
   }
   return "";
 }
+/**
+ * Hebt den Vorrang eines Selektors, damit ein Design über der laufenden App auch gegen Scoped CSS (Vue, Svelte) und
+ * verschachtelte Regeln gewinnt: „.titel“ verlöre sonst gegen „.titel[data-v-1a2b]“. „:not(#leifui)“ trifft jedes Element und
+ * zählt wie eine Kennung. Regeln an der Wurzel bleiben, wie sie sind: Ihre Variablen sollen dunkle Themen nicht überstimmen.
+ */
+export function vorrang(selektor) {
+  const teile = [];
+  let tiefe = 0, zitat = null, teil = "", stelle = -1;
+  const s = String(selektor || "").trim();
+  if (!s || s.startsWith("@")) return s;
+  const fertig = () => {
+    const t = teil.trim(), leer = teil.length - teil.trimStart().length;
+    if (!t || t.includes(":not(#leifui)") || /^(?::root|html|\[data-theme[^\]]*\])(?:\[[^\]]*\]|[.:][\w-]+)*$/i.test(t)) teile.push(t);
+    else { const i = stelle < 0 ? t.length : stelle - leer; teile.push(`${t.slice(0, i)}:not(#leifui)${t.slice(i)}`); }
+    teil = ""; stelle = -1;
+  };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "\\") { teil += c + (s[++i] ?? ""); continue; }
+    if (zitat) { if (c === zitat) zitat = null; }
+    else if (c === '"' || c === "'") zitat = c;
+    else if (c === "(" || c === "[") tiefe++;
+    else if (c === ")" || c === "]") tiefe--;
+    else if (c === "," && !tiefe) { fertig(); continue; }
+    // Vor einem Pseudoelement einsetzen, dahinter wäre die Regel ungültig.
+    else if (c === ":" && !tiefe && stelle < 0 && /^:(?::|(?:before|after|first-line|first-letter)\b)/i.test(s.slice(i))) stelle = teil.length;
+    teil += c;
+  }
+  fertig();
+  return teile.join(", ");
+}
 /** CSS auf ein Element beschränken (natives Nesting). */
 export const cssEinhegen = (selektor, css) => { const c = cssSauber(css).replace(/:root\b/g, "&"); return c.trim() ? `${selektor}{${c}}` : ""; };
 

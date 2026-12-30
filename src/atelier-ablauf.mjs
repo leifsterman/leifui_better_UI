@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { regelnAnwenden, kiBilderPruefen, proxyZielPruefen } from "./studio-regeln.mjs";
 import {
   MAX, achsenAusteilen, bereichErsetzen, bereichFinden, bereichLesen, bereicheListe, bildPlaetze, cssEinhegen, cssSauber, dnaBereinigen, htmlBereinigen, kartenAusteilen,
-  kennungOk, klemme, knotenAnlegen, knotenFinden, kommentarNeu, kriterienBereinigen, kritikLesen, kurz, offeneKommentare, projektNeu, rundeAnnehmen, seitenBereinigen, zuAehnlich,
+  kennungOk, klemme, knotenAnlegen, knotenFinden, kommentarNeu, kriterienBereinigen, kritikLesen, kurz, offeneKommentare, projektNeu, rundeAnnehmen, seitenBereinigen, vorrang, zuAehnlich,
 } from "./atelier-regeln.mjs";
 import { auftrag, uebergabeText } from "./atelier-auftraege.mjs";
 import { bibliothekenBereinigen } from "./atelier-react.mjs";
@@ -179,12 +179,13 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
 
   // ---- Bestehende App: Designs sind CSS-Regeln
-  const regelCss = (regeln) => cssSauber(regelnAnwenden("", (regeln || []).slice(0, 200)).css);
+  const regelCss = (regeln) => cssSauber(regelnAnwenden("", (regeln || []).slice(0, 200).map((r) => ({ ...r, selektor: vorrang(r?.selektor) }))).css);
   async function appDesigns(id, j, karten, { basis = null, wunsch, kommentare = [], eigene = [], stufe, runden }) {
     const p = await holen(id);
     schritt(j, "Liest die laufende App");
     const basisCss = basis ? (await speicher.entwurfLesen(id, basis.id)).css : "";
-    const { tokens, selektoren, bild } = await appLesen({ quelle: { ...(await appZugang(p)), css: basisCss }, seite: p.seiten[0], geraet: p.geraet });
+    const { tokens, selektoren, bild, hinweis } = await appLesen({ quelle: { ...(await appZugang(p)), css: basisCss }, seite: p.seiten[0], geraet: p.geraet });
+    if (hinweis) j.fehler.push(hinweis);
     const bilder = [bild, ...(await bilderVon(id, kommentare, eigene))].slice(0, MAX.bilder);
     schritt(j, "Entwirft die Designs");
     const r = await fragen(j, auftrag.appStile(p, karten, { tokens, selektoren, basis: basis && { titel: basis.titel, idee: basis.idee, css: basisCss }, wunsch, kommentare, bilder: bilder.length }), { bilder, aufwand: "medium" });
@@ -310,7 +311,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       const kommentare = offeneKommentare(p, k.id, app ? { selektor } : { bereich: name }), anhang = await bilderVon(id, kommentare, eigene);
       const gleich = (r) => r.knoten === k.id && (app ? r.selektor === selektor : r.seite === s.id && r.bereich === name);
       let gelesen = null;
-      if (app) { schritt(j, "Liest die laufende App"); gelesen = await appLesen({ quelle: { ...(await appZugang(p)), css: d.css }, seite: s, geraet: p.geraet }); }
+      if (app) { schritt(j, "Liest die laufende App"); gelesen = await appLesen({ quelle: { ...(await appZugang(p)), css: d.css }, seite: s, geraet: p.geraet }); if (gelesen.hinweis) j.fehler.push(gelesen.hinweis); }
       schritt(j, "Entwirft neue Fassungen");
       for (let da = 0; da < n && !j.stopp;) {
         const menge = Math.min(5, n - da), bisher = p.bereichsrunden.filter(gleich).slice(-4).flatMap((r) => r.vorschlaege.map((v) => `${v.titel}: ${v.idee}`));
@@ -558,8 +559,8 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
       const titel = (e) => p.knoten.find((k) => k.id === e.knoten)?.titel || "Entwurf";
       return { ...p, id, ...(p.verfahren ? { verfahren: p.verfahren.map((v) => (v.auswertung ? { ...v, satz: ergebnisSatz(v.auswertung, v.entwuerfe.map(titel)) } : v)) } : {}), bereichsrunden: p.bereichsrunden.map((r) => ({ ...r, vorschlaege: r.vorschlaege.map(({ titel, idee, css }) => ({ titel, idee, ...(p.art === "app" ? { css } : {}) })) })) };
     },
-    async designInfo(id, wer) {
-      const p = await holen(id), k = knotenFinden(p, wer), d = await speicher.entwurfLesen(id, k.id);
+    async designInfo(id, wer, stand = null) {
+      const p = await holen(id), k = knotenFinden(p, wer), d = await speicher.entwurfLesen(id, k.id, stand != null && Number(stand) !== k.stand ? stand : null);
       return { css: p.art === "app" ? d.css : undefined, bereiche: Object.fromEntries(Object.entries(d.seiten).map(([s, h]) => [s, bereicheListe(h)])), navigation: Boolean(d.navigation), bildplaetze: Object.entries(d.seiten).flatMap(([s, h]) => bildPlaetze(h).map((b) => ({ seite: s, ...b, da: Boolean(k.bilder[b.name]) }))) };
     },
   };
