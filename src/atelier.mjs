@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // LeifUI Atelier – Befehle für PowerShell und Terminal. Ohne Befehl öffnet sich das Fenster.
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atelierVerbinden, fensterOeffnen } from "./atelier-client.mjs";
@@ -51,12 +51,23 @@ export function argumenteLesen(argv) {
   return { befehl: werte.shift() || null, werte, o };
 }
 
-const ART = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
-export async function bilderLaden(pfade = []) {
-  return Promise.all(pfade.map(async (p) => {
-    const typ = ART[path.extname(p).toLowerCase()];
-    if (!typ) throw new Error(`Nur PNG, JPEG oder WebP: ${p}`);
-    return `data:${typ};base64,${(await readFile(path.resolve(p)).catch(() => { throw new Error(`Bild nicht gefunden: ${p}`); })).toString("base64")}`;
+const ENDUNG = /\.(?:png|jpe?g|webp)$/i, MAX_BILD = 6_000_000;
+/** Der Bildtyp steht im Inhalt, nicht im Namen: So geht keine umbenannte andere Datei an eine KI. */
+const bildtyp = (b) => (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? "image/png" : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? "image/jpeg" : b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP" ? "image/webp" : null);
+/** Netzwerk- und Gerätepfade (\\server\…, //server/…, \\?\…): Schon das Öffnen schickt unter Windows die Anmeldung an den fremden Rechner. */
+const fremderPfad = (p) => /^[\\/]{2}/.test(p.trim()) || /^[\\/]{2}/.test(path.resolve(p));
+/** @param {{ nurLokal?: boolean }} o nurLokal: Den Pfad nennt eine KI, nicht der Mensch. */
+export async function bilderLaden(pfade = [], { nurLokal = false } = {}) {
+  return Promise.all(pfade.map(async (roh) => {
+    const p = String(roh);
+    if (nurLokal && fremderPfad(p)) throw new Error("Netzwerkpfade sind hier nicht erlaubt. Bitte das Bild auf diesem Rechner speichern oder im Atelier einfügen.");
+    if (!ENDUNG.test(p)) throw new Error(`Nur PNG, JPEG oder WebP: ${p}`);
+    const ort = path.resolve(p), info = await stat(ort).catch(() => null);
+    if (!info?.isFile()) throw new Error(`Bild nicht gefunden: ${p}`);
+    if (info.size > MAX_BILD) throw new Error(`Das Bild ist zu groß (über 6 MB): ${p}`);
+    const inhalt = await readFile(ort).catch(() => { throw new Error(`Bild nicht lesbar: ${p}`); }), typ = bildtyp(inhalt);
+    if (!typ) throw new Error(`Das ist kein PNG-, JPEG- oder WebP-Bild: ${p}`);
+    return `data:${typ};base64,${inhalt.toString("base64")}`;
   }));
 }
 

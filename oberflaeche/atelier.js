@@ -168,7 +168,8 @@
   const rahmen = new Map();
   const standVon = (k) => S.stand != null && k.id === S.wahl && S.ansicht === "einzeln" ? S.stand : k.stand;
   function adresse(k, { runde = null, nr = null } = {}) {
-    if (istApp()) { const u = new URL(S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/", appAdresse()); if (!S.pc) u.search += `${u.search ? "&" : "?"}studio-touch=1`; return u.href; }
+    // Angehängt statt aufgelöst: So führt kein Pfad aus einer Projektdatei zu einer fremden Adresse.
+    if (istApp()) { const pfad = String(S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/"), u = new URL(`${appAdresse()}${pfad.startsWith("/") ? "" : "/"}${pfad}`); if (!S.pc) u.search += `${u.search ? "&" : "?"}studio-touch=1`; return u.href; }
     const q = new URLSearchParams({ projekt: S.p.id, design: k.id, stand: standVon(k), b: Object.values(k.bilder).join(".") });
     if (runde) { q.set("runde", runde); q.set("nr", nr); }
     return `/atelier/entwurf?${q}`;

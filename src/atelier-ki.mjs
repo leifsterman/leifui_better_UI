@@ -2,6 +2,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { appSeite } from "./atelier-regeln.mjs";
 import { browserStarten } from "./browser-start.mjs";
 import { cliStarten, codexFehler, codexStarten } from "./cli-start.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
@@ -163,7 +164,7 @@ async function anmeldungSetzen(k, { basis, anmeldung: a }) {
 async function appOeffnen(k, seite, quelle, s, geraet) {
   // Das Cookie öffnet nur LeifUIs lokale Vorschau; sie reicht die App durch.
   await k.addCookies([{ ...quelle.cookie, url: quelle.basis, sameSite: "Strict", httpOnly: true }]);
-  const ziel = new URL(s?.pfad || "/", quelle.basis);
+  const ziel = appSeite(quelle.basis, s?.pfad);
   if (geraet !== "desktop") ziel.searchParams.set("studio-touch", "1");
   await anmeldungSetzen(k, quelle);
   await seite.goto("about:blank"); // unterscheiden sich zwei Seiten nur im „#“, lädt der Browser sonst nicht und liefert keine Antwort

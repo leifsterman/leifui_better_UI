@@ -1,8 +1,13 @@
 // Erst Bild, dann Code: Farben, Bauplan, Vergleich und Texte. Reine Rechnung.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import * as b from "../src/bildweg-regeln.mjs";
-import { befehlUebersetzen } from "../src/atelier.mjs";
+import { befehlUebersetzen, bilderLaden } from "../src/atelier.mjs";
+import { atelierAufrufen } from "../src/atelier-mcp.mjs";
+import { appSeite } from "../src/atelier-regeln.mjs";
 
 const viele = (n, farbe) => Array.from({ length: n }, () => farbe);
 
@@ -43,4 +48,25 @@ test("Befehle: erst Bild, eigene Vorlage, Bild einfügen, bauen", async () => {
   await assert.rejects(befehlUebersetzen("bildentwurf", ["1"], {}), /--bild/);
   await assert.rejects(befehlUebersetzen("bauen", [], {}), /Nummer des Bildentwurfs/);
   assert.deepEqual(await befehlUebersetzen("bauen", ["2"], {}), ["bauen", { projekt: undefined, entwurf: "2", runden: undefined }]);
+});
+
+test("Bild vom Chat-Werkzeug: keine Netzwerk- und Gerätepfade, nur echte Bilder", async () => {
+  const gesendet = [], verbinden = async () => ({ adresse: "", tun: async (a, d) => { gesendet.push([a, d]); return {}; }, holen: async () => ({ projekt: null, projekte: [], jobs: [] }) });
+  const fremd = ["\\\\fremd\\teil\\x.png", "//fremd/teil/x.png", "\\/fremd/teil/x.png", " //fremd/teil/x.png", "\\\\?\\UNC\\fremd\\teil\\x.png", "\\\\.\\pipe\\x.png"];
+  for (const bildDatei of fremd) for (const a of [{ aktion: "neu", auftrag: "x" }, { aktion: "bildentwurf", nr: 1 }, { aktion: "bild", design: 1, platz: "blatt" }]) await assert.rejects(atelierAufrufen({ ...a, bildDatei }, { verbinden }), /Netzwerkpfade/, `${a.aktion} ${bildDatei}`);
+  assert.deepEqual(gesendet, []);
+  const w = await mkdtemp(path.join(os.tmpdir(), "leifui-bildpfad-"));
+  try {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), ort = (n) => path.join(w, n);
+    await Promise.all([writeFile(ort("echt.jpg"), png), writeFile(ort("geheim.png"), "KENNWORT=1"), mkdir(ort("ordner.png")), writeFile(ort("riesig.png"), Buffer.concat([png, Buffer.alloc(6_000_001)]))]);
+    assert.match((await bilderLaden([ort("echt.jpg")], { nurLokal: true }))[0], /^data:image\/png;base64,iVBOR/, "Der Typ kommt aus dem Inhalt");
+    await assert.rejects(bilderLaden([ort("geheim.png")]), /kein PNG-, JPEG- oder WebP-Bild/); await assert.rejects(bilderLaden([ort("ordner.png")]), /nicht gefunden/);
+    await assert.rejects(bilderLaden([ort("riesig.png")]), /zu groß/); await assert.rejects(bilderLaden([ort("text.txt")]), /Nur PNG/);
+  } finally { await rm(w, { recursive: true, force: true }); }
+});
+
+test("Laufende App: kein Seitenpfad aus einer Projektdatei führt aus der App hinaus", () => {
+  const basis = "http://127.0.0.1:4100";
+  for (const p of ["//fremd.de/x", "https://fremd.de", "javascript:alert(1)", "\\\\fremd.de", "/\\fremd.de", "\t//fremd.de", "@fremd.de", ".fremd.de", ":80@fremd.de/", 7, null]) assert.equal(appSeite(basis, p).origin, basis, String(p));
+  assert.equal(appSeite(basis, "/profil?a=1#oben").href, `${basis}/profil?a=1#oben`); assert.equal(appSeite(`${basis}/`, "").href, `${basis}/`);
 });

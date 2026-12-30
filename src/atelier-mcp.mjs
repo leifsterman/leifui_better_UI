@@ -49,11 +49,11 @@ export async function atelierAufrufen(a = {}, { verbinden = atelierVerbinden } =
     case "tafel": return { content: [bild(await c.holen("tafel", { projekt, designs: (a.designs || (a.design ? [a.design] : [])).join(","), seite: a.seite || a.seiten?.[0] })), text(standText(await c.holen("stand", { projekt })))] };
     case "bildtafel": return { content: [bild(await c.holen("bildtafel", { projekt })), text(standText(await c.holen("stand", { projekt })))] };
     case "bildauftrag": return { content: [text(`Diesen Text dem Menschen zum Kopieren geben. Gemalt wird in einem Bildprogramm seiner Wahl:\n\n${await bildauftragHolen(c, { projekt, entwurf: a.nr })}`)] };
-    case "bildentwurf": { const r = await c.tun("bildentwurf", { projekt, entwurf: a.nr ?? null, titel: a.text, bilder: await bilderLaden([a.bildDatei].filter(Boolean)) }); return lage(`Bild eingefügt als Bildentwurf ${r.bildentwuerfe.join(", ")}. Vor „bauen“ den Menschen fragen, welches Bild gebaut werden soll.`); }
+    case "bildentwurf": { const r = await c.tun("bildentwurf", { projekt, entwurf: a.nr ?? null, titel: a.text, bilder: await bilderLaden([a.bildDatei].filter(Boolean), { nurLokal: true }) }); return lage(`Bild eingefügt als Bildentwurf ${r.bildentwuerfe.join(", ")}. Vor „bauen“ den Menschen fragen, welches Bild gebaut werden soll.`); }
     case "bauen": await c.tun("bauen", { projekt, entwurf: a.nr, runden: a.runden }); return lage("Wird gebaut und mit dem Bild verglichen (meist 3 bis 8 Minuten). Mit aktion „stand“ nachsehen.");
     case "bild":
       if (!a.bildDatei) return { content: [text(await bildauftragHolen(c, { projekt, design: a.design, platz: a.platz }))] };
-      await c.tun("bild", { projekt, design: a.design, platz: a.platz, bilder: await bilderLaden([a.bildDatei]) });
+      await c.tun("bild", { projekt, design: a.design, platz: a.platz, bilder: await bilderLaden([a.bildDatei], { nurLokal: true }) });
       return lage("Bild eingesetzt.");
     case "kommentare": {
       const { projekt: p } = await c.holen("stand", { projekt });
@@ -85,7 +85,7 @@ export async function atelierAufrufen(a = {}, { verbinden = atelierVerbinden } =
     }
     case "neu": case "bildentwuerfe": case "richtungen": case "varianten": case "ausbauen": case "bereich": case "verbessern": case "waehlen": case "zurueck": case "kommentar": {
       const { aktion, entwurf, fenster, erstBild, bildDatei, ...d } = a;
-      if (aktion === "neu" && (bildDatei || erstBild)) Object.assign(d, bildDatei ? { bildweg: { eigenes: true }, bilder: await bilderLaden([bildDatei]) } : { bildweg: { anzahl: d.anzahl || 3 } });
+      if (aktion === "neu" && (bildDatei || erstBild)) Object.assign(d, bildDatei ? { bildweg: { eigenes: true }, bilder: await bilderLaden([bildDatei], { nurLokal: true }) } : { bildweg: { anzahl: d.anzahl || 3 } });
       const r = await c.tun(aktion, aktion === "neu" ? { ...d, anzahl: d.anzahl || 4, art: d.appUrl ? "app" : "prototyp" } : d);
       return lage(r.job ? "Läuft im Hintergrund (meist 2 bis 6 Minuten). Mit aktion „stand“ nachsehen." : "Erledigt.", r.projekt || projekt);
     }
