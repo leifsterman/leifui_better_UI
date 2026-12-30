@@ -3,6 +3,7 @@
 // Claude erfährt Designziel und Zielgruppe aus dem Projektprofil (leifui.json), fragt Fehlendes nach,
 // startet Prüfungen, bekommt eine Kurzfassung und kann Empfehlungen annehmen oder ablehnen.
 // Der Server installiert nichts, schickt nichts ins Netz und ändert nur leifui.json.
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -522,7 +523,9 @@ export async function nachrichtBeantworten(n) {
   return { jsonrpc: "2.0", id: n.id, error: { code: -32601, message: `Methode ${n.method} unbekannt` } };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Verknüpfungen auflösen wie Node selbst, sonst endet der Start über einen verknüpften Ordner still ohne Wirkung.
+const direktGestartet = () => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };
+if (direktGestartet()) {
   const zeilen = createInterface({ input: process.stdin });
   zeilen.on("line", async (zeile) => {
     if (!zeile.trim()) return;

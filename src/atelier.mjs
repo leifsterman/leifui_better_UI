@@ -68,7 +68,7 @@ async function lokalerOrt(p, tiefe = 0) {
   for (const [i, teil] of teile.entries()) {
     const ordner = hier;
     hier = path.join(hier, teil);
-    const art = await lstat(hier).catch((e) => { throw new Error(!tiefe && e.code === "ENOENT" ? `Bild nicht gefunden: ${p}` : NICHT_LOKAL); });
+    const art = await lstat(hier).catch((e) => { throw new Error(e.code === "ENOENT" ? `Bild nicht gefunden: ${p}` : NICHT_LOKAL); });
     if (!art.isSymbolicLink()) continue;
     const ziel = await readlink(hier).catch(() => null);
     if (!ziel || fremderPfad(ziel) || (process.platform === "win32" && path.isAbsolute(ziel) && !/^[a-z]:[\\/]/i.test(ziel))) throw new Error(NICHT_LOKAL);

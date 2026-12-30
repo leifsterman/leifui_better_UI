@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Findet LeifUI auf diesem Rechner und reicht den Befehl weiter. Der Mod selbst enthält kein LeifUI.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,9 @@ export function leifuiFinden({ hier = path.dirname(fileURLToPath(import.meta.url
   return [env.LEIFUI_ORT, path.dirname(hier), gemerkt].find(istLeifui) || null;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Verknüpfungen auflösen wie Node selbst, sonst endet der Start über einen verknüpften Ordner still ohne Wirkung.
+const direktGestartet = () => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };
+if (direktGestartet()) {
   const ordner = leifuiFinden();
   if (!ordner) { console.error("LeifUI ist auf diesem Rechner nicht zu finden. Einmal „leifui app“ starten, dann kennt der Mod den Ort. Oder den Ordner in den Einstellungen des Mods eintragen."); process.exit(3); }
   spawn(process.execPath, [path.join(ordner, "src", "cli.mjs"), ...process.argv.slice(2)], { cwd: process.env.LEIFUI_SITZUNG || process.cwd(), stdio: "inherit", windowsHide: true })

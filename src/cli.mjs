@@ -2,9 +2,9 @@
 // LeifUI Tools – ein Befehl für alles:  leifui <befehl> [optionen]
 // Jeder Befehl startet das zugehörige Skript als eigenen Node-Prozess (gleiche Optionen wie dort).
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { SRC, skriptArgumente } from "./orte.mjs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { skriptArgumente } from "./orte.mjs";
 
 export const BEFEHLE = {
   ablauf: ["ablauf.mjs", "Fester Ablauf durch alle Prüfungen: zeigt den Stand, schlägt den nächsten Schritt vor, Kostenloses läuft auf Wunsch allein (--weiter, --alle)"],
@@ -145,7 +145,9 @@ export function hilfe() {
   return zeilen.join("\n");
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.join(SRC, "cli.mjs") || process.argv[1]?.endsWith("leifui")) {
+// Verknüpfungen auflösen wie Node selbst, sonst endet der Start über einen verknüpften Ordner still ohne Wirkung.
+const direktGestartet = () => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };
+if (direktGestartet() || process.argv[1]?.endsWith("leifui")) {
   const [befehl, ...rest] = process.argv.slice(2);
   if (befehl === "--version" || befehl === "-v" || befehl === "version") { console.log(`leifui-tools v${paketVersion()}`); process.exit(0); }
   if (!befehl || ["hilfe", "--hilfe", "--help", "-h"].includes(befehl)) { console.log(hilfe()); process.exit(befehl ? 0 : 1); }

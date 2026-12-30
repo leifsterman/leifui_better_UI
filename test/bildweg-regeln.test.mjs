@@ -66,9 +66,10 @@ test("Bild vom Chat-Werkzeug: keine Netzwerk- und Gerätepfade, nur echte Bilder
     await symlink(w, ort("hier"), "junction");
     assert.match((await bilderLaden([path.join(w, "hier", "echt.jpg")], { nurLokal: true }))[0], /^data:image\/png/);
     await assert.rejects(bilderLaden([ort("gibt-es-nicht.png")], { nurLokal: true }), /nicht gefunden/);
+    await assert.rejects(bilderLaden([path.join(w, "hier", "gibt-es-nicht.png")], { nurLokal: true }), /nicht gefunden/, "auch hinter einer Verknüpfung, wie dem Temp-Ordner auf dem Mac");
     const verknuepfen = (ziel, name, art) => symlink(ziel, ort(name), art).then(() => true, (e) => { if (e.code !== "EPERM") throw e; return false; }); // Windows ohne Entwicklermodus
-    if (await verknuepfen("\\\\fremd\\teil\\x.png", "netz.png", "file") && await verknuepfen("\\\\fremd\\teil", "netzordner", "dir") && await verknuepfen(ort("netz.png"), "zweite.png", "file") && await verknuepfen(ort("weg.png"), "leer.png", "file") && await verknuepfen(ort("kreis.png"), "kreis.png", "file"))
-      for (const n of ["netz.png", "zweite.png", "leer.png", "kreis.png", path.join("netzordner", "x.png"), path.join("hier", "netz.png")]) await assert.rejects(bilderLaden([ort(n)], { nurLokal: true }), /Netzwerkpfade/, n);
+    if (await verknuepfen("\\\\fremd\\teil\\x.png", "netz.png", "file") && await verknuepfen("\\\\fremd\\teil", "netzordner", "dir") && await verknuepfen(ort("netz.png"), "zweite.png", "file") && await verknuepfen(ort("kreis.png"), "kreis.png", "file"))
+      for (const n of ["netz.png", "zweite.png", "kreis.png", path.join("netzordner", "x.png"), path.join("hier", "netz.png")]) await assert.rejects(bilderLaden([ort(n)], { nurLokal: true }), /Netzwerkpfade/, n);
     else console.log("Verknüpfungen ins Netz: hier nicht prüfbar, keine Berechtigung");
   } finally { await rm(w, { recursive: true, force: true }); }
 });
