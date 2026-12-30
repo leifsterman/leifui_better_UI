@@ -1,7 +1,7 @@
 // LeifUI Atelier – reine Logik (kein Netz, keine Dateien): Karten austeilen, Stammbaum, HTML absichern, Bereiche
 // ersetzen, Sperrklinke der Selbstkritik. Aufträge an die KI: atelier-auftraege.mjs. Konzept: ATELIER-KONZEPT.md
 
-export const MAX = Object.freeze({ richtungen: 8, varianten: 8, bereich: 10, seiten: 10, bilder: 6, anhaenge: 4, runden: 5 });
+export const MAX = Object.freeze({ richtungen: 8, varianten: 8, bereich: 10, seiten: 10, bilder: 6, anhaenge: 4, runden: 5, bildentwuerfe: 4 });
 
 export const STANDARD_KRITERIEN = Object.freeze([
   { id: "hauptaktion", frage: "Ist die wichtigste Aktion sofort erkennbar?", gewicht: 1 },

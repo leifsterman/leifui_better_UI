@@ -1,16 +1,21 @@
 // LeifUI Atelier – Aufträge an die KI: Schemas und Texte. Reine Logik, kein Netz, keine Dateien.
 import { BIBLIOTHEKEN } from "./atelier-react.mjs";
 import { FARB_NAMEN, SCHRIFTEN, kurz, offeneKommentare } from "./atelier-regeln.mjs";
+import { ARTEN } from "./bildweg-regeln.mjs";
 
 const objekt = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const liste = (items) => ({ type: "array", items });
-const T = { type: "string" };
+const T = { type: "string" }, Z = { type: "number" };
 const SCHRIFT = { type: "string", enum: Object.keys(SCHRIFTEN) };
 const REGELN = liste(objekt({ selektor: T, eigenschaft: T, wert: T }));
 
+const STIL = { titel: T, idee: T, farben: objekt(Object.fromEntries(FARB_NAMEN.map((n) => [n, T]))), schriftTitel: SCHRIFT, schriftText: SCHRIFT, aufbau: T, form: T, dichte: T, bildsprache: T, stimme: T, besonderes: T, verzicht: T, bildauftrag: T };
+
 export const SCHEMA = {
   seiten: objekt({ titel: T, seiten: liste(objekt({ titel: T, zweck: T })) }),
-  richtungen: objekt({ richtungen: liste(objekt({ titel: T, idee: T, farben: objekt(Object.fromEntries(FARB_NAMEN.map((n) => [n, T]))), schriftTitel: SCHRIFT, schriftText: SCHRIFT, aufbau: T, form: T, dichte: T, bildsprache: T, stimme: T, besonderes: T, verzicht: T, bildauftrag: T })) }),
+  richtungen: objekt({ richtungen: liste(objekt(STIL)) }),
+  bildentwuerfe: objekt({ entwuerfe: liste(objekt({ titel: T, idee: T, prompt: T })) }),
+  bildplan: objekt({ ...STIL, regionen: liste(objekt({ kennung: T, art: { type: "string", enum: [...ARTEN] }, x: Z, y: Z, breite: Z, hoehe: Z, was: T, frei: { type: "boolean" } })) }),
   entwurf: objekt({ titel: T, idee: T, css: T, navigation: T, html: T }),
   seite: objekt({ html: T, css: T }),
   bereich: objekt({ vorschlaege: liste(objekt({ titel: T, idee: T, html: T, css: T })) }),
@@ -55,6 +60,18 @@ ${ids.length ? `- Bibliotheken, vom Menschen ausgewählt. Nutze sie dort, wo sie
 - Alles Bedienbare funktioniert mit React-Zustand. Kein Netz, kein localStorage, kein sessionStorage, keine Cookies, keine Adressen, keine Bilddateien (Symbole als Inline-SVG mit currentColor).
 - css: das gesamte Stylesheet. Die Bibliotheken bringen keines mit, auch Dialoge, Schubladen und Listen brauchst du selbst. Farben und Schriften nur über var(--grund), var(--flaeche), var(--tinte), var(--gedimmt), var(--akzent), var(--akzent-tinte), var(--titel), var(--text).`;
 
+const BILDREGIE = `Du bist Artdirector. Der Mensch gibt deinen Auftrag an einen Bildgenerator seiner Wahl, der den fertigen Bildschirm einer App malt. Eines der Bilder wählt er aus, danach wird genau dieses Bild in HTML und CSS gebaut. Du antwortest nur im JSON-Schema, ohne Rückfragen.
+
+Jeder Bildauftrag (prompt) ist Englisch, ein Fließtext von 150 bis 300 Wörtern, in dieser Reihenfolge:
+1. Was zu sehen ist: ein einzelner fertiger Bildschirm dieser App, frontal, randlos bis an die Bildkante. Kein Gerät, keine Hand, kein Tisch, kein Hintergrund darum, keine zweite Ansicht.
+2. Für wen er ist und was man dort gerade tut, mit echten Inhalten. Jeden sichtbaren Text wörtlich auf Deutsch in Anführungszeichen angeben. Insgesamt höchstens 25 Wörter sichtbarer Text, je Stelle höchstens vier: Bildgeneratoren verschreiben sich bei langen Texten.
+3. Was als Erstes ins Auge fällt und wie viel vom Bildschirm es einnimmt.
+4. Die übrigen Teile von oben nach unten, mit Lage und Größe zueinander. Dann die Navigation.
+5. Zum Schluss das Aussehen in zwei bis vier Sätzen: Grund und Hauptfarben (mit #rrggbb), Charakter der Schriften, ein Merkmal, das nur diese App hat.
+
+Nur zeigen, was sich als App bedienen lässt: große Tippflächen, klare Knöpfe, lesbare Schrift, ein Bildschirm voll Inhalt. Die Idee kommt aus dem Thema, nicht aus Modetrends.
+Nicht verwenden: Farbverläufe als Schmuck, Glaseffekte, Leuchten, Violett-Blau, Creme mit Terrakotta, Emojis, Symbole in farbigen Kreisen, Reihen gleicher Karten, Karten in Karten, Marken, Logos, Namen von Künstlern oder lebenden Personen, erkennbare echte Menschen.`;
+
 const APP = "Du gestaltest eine bestehende App nur über CSS-Regeln um. Ihr HTML und ihre Funktionen bleiben. Nutze zuerst ihre CSS-Variablen (selektor „:root“ oder der Selektor, der sie setzt), dann Selektoren aus der Liste. Keine Adressen, kein @import.";
 
 const zusammen = (...t) => t.filter(Boolean).join("\n\n");
@@ -86,6 +103,11 @@ const ort = (c) => [c.seite, c.bereich || c.selektor].filter(Boolean).join(" / "
 const kommentarText = (l) => (l.length ? `Offene Kommentare des Auftraggebers (gehen vor allem anderen):\n${aufzaehlen(l.map((c) => `${ort(c)}: ${c.text || "(siehe Bild)"}`))}` : "");
 const bildText = (n) => (n > 0 ? `${n} Bild(er) des Auftraggebers hängen an. Nimm daraus, was sie zeigen (Aufbau, Stimmung, Detail); kopiere keine Marken.` : "");
 const wunschText = (w) => (w ? `Wunsch: ${kurz(w, 1000)}` : "");
+const START_TEILE = `- css: das gesamte Stylesheet, aufgebaut als kleines System, das die übrigen Seiten mitbenutzen (Hintergrund von body, Titel, Knöpfe, Listen, Felder). Keine Farben oder Schriften fest eintragen. Eine feste Navigation darf keinen Inhalt verdecken.
+- navigation: HTML der gemeinsamen Navigation als ein Element mit data-bereich="navigation", je Seite ein Knopf mit data-geh, beschriftet mit dem Seitentitel. Lange Wörter dürfen nicht umbrechen. Der aktive Eintrag bekommt automatisch aria-current="page".
+- html: Inhalt der Startseite ohne Navigation.`;
+const ART_NAME = { text: "Text", bedienung: "Bedienung", flaeche: "Fläche", zeichnung: "Zeichnung, als SVG oder CSS bauen", bild: "Bilddatei" };
+const regionenText = (l) => (l.length ? `Ausgemessene Teile (Lage in Prozent des Bildes: links, oben, Breite × Höhe):\n${aufzaehlen(l.map((r) => `${r.kennung} (${ART_NAME[r.art]}; ${r.x}, ${r.y}, ${r.breite} × ${r.hoehe}): ${r.was}`))}` : "");
 const quellText = (q) => [`CSS des Designs:\n${q.css}`, `Navigation:\n${q.navigation}`];
 
 export const auftrag = {
@@ -116,9 +138,7 @@ export const auftrag = {
     schema: SCHEMA.entwurf, system: `${HANDWERK}\n\n${TECHNIK}`,
     text: zusammen(projektText(p), dnaText(k), wunschText(wunsch), bildText(bilder),
       `Baue die Startseite „${p.seiten[0].titel}“ (id ${p.seiten[0].id}) vollständig.
-- css: das gesamte Stylesheet, aufgebaut als kleines System, das die übrigen Seiten mitbenutzen (Hintergrund von body, Titel, Knöpfe, Listen, Felder). Keine Farben oder Schriften fest eintragen. Eine feste Navigation darf keinen Inhalt verdecken.
-- navigation: HTML der gemeinsamen Navigation als ein Element mit data-bereich="navigation", je Seite ein Knopf mit data-geh, beschriftet mit dem Seitentitel. Lange Wörter dürfen nicht umbrechen. Der aktive Eintrag bekommt automatisch aria-current="page".
-- html: Inhalt der Startseite ohne Navigation.
+${START_TEILE}
 - titel und idee: wie vorgegeben, gern geschärft.`),
   }),
 
@@ -138,6 +158,47 @@ export const auftrag = {
     schema: SCHEMA.reactUeberarbeiten, system: `${HANDWERK}\n\n${technikReact(k.react.bibliotheken)}`,
     text: zusammen(projektText(p), dnaText(k), ...befundText({ kritik, messung, kommentare, bilder, abgelehnt }), `CSS des Designs:\n${quelle.css}`, `Code des Designs:\n${quelle.code}`,
       "Überarbeite gezielt, was genannt ist; alles andere bleibt. Gib css und code vollständig zurück. satz: ein bis zwei kurze Sätze (höchstens 200 Zeichen), was sich für den Nutzer ändert."),
+  }),
+
+  // ---- Bildweg: erst das Bild, dann der Code (Ablauf in bildweg-ablauf.mjs)
+  bildentwuerfe: (p, karten, { wunsch = "", bilder = 0 } = {}) => {
+    const da = p.bildentwuerfe || [];
+    return {
+      schema: SCHEMA.bildentwuerfe, system: BILDREGIE,
+      text: zusammen(projektText(p), geschmackText(p), wunschText(wunsch), bildText(bilder),
+        `Schreibe genau ${karten.length} Bildaufträge für die Startseite „${p.seiten[0].titel}“${p.seiten[0].zweck ? ` (${p.seiten[0].zweck})` : ""}, ${p.geraet === "desktop" ? "Querformat 16:9, Fenster am PC" : "Hochformat 9:16, Handy"}. Ein Laie muss sie auf einen Blick unterscheiden können: am Aufbau und daran, was groß ist, nicht nur an der Farbe. Jeder bekommt eine Karte, die du einhältst, außer sie widerspricht dem Auftrag oder dem Stilwunsch:\n${karten.map((k, i) => `Karte ${i + 1}: Aufbau: ${k.aufbau}. Schrift: ${k.schrift}. Farbe: ${k.farbe}. Form: ${k.form}. Dichte: ${k.dichte}.`).join("\n")}`,
+        da.length && `Schon entworfen, nicht wiederholen: ${da.map((e) => `${e.titel}${e.idee ? ` (${kurz(e.idee, 80)})` : ""}`).join("; ")}`,
+        "titel: 2–3 Wörter auf Deutsch, konkret. idee: ein deutscher Satz, welches Ding aus dem Thema zu welchem Gestaltungsmittel wird. prompt: der englische Bildauftrag."),
+    };
+  },
+
+  bildplan: (p, e, palette) => ({
+    schema: SCHEMA.bildplan, system: HANDWERK,
+    text: zusammen(projektText(p), `Das Bild zeigt den Bildschirm, den der Auftraggeber ausgewählt hat${e.idee ? `: „${e.titel}“, ${e.idee}` : ""}. Er wird jetzt so gebaut, wie er dort zu sehen ist. Miss ihn vorher aus und beschreibe nur, was im Bild ist, nicht was du anders machen würdest.`,
+      palette.length && `Im Bild gemessene Farben mit ihrem Flächenanteil: ${palette.map((f) => `${f.farbe} (${String(f.anteil).replace(".", ",")} %)`).join(", ")}`,
+      `farben: grund, flaeche, tinte, gedimmt, akzent und akzentTinte als #rrggbb, genommen aus den gemessenen Farben. schriftTitel und schriftText: aus der Liste die, die den Schriften im Bild am nächsten kommen (Breite, Strichstärke, Serifen). aufbau, form, dichte, bildsprache, stimme, besonderes, verzicht: so, wie das Bild es zeigt, mit Maßen (Radius, Abstände, Größenverhältnis der Schriften). ${e.idee ? "titel und idee: wie vorgegeben." : "titel: 2–3 Wörter. idee: ein Satz, was den Entwurf ausmacht."} bildauftrag: englische Beschreibung eines Stimmungsbildes dazu, ohne Text und ohne Bildschirme.
+regionen: 4 bis 14 Teile von oben nach unten. kennung: a–z, 0–9, Bindestrich. x, y, breite, hoehe: Prozent des Bildes. was: was genau zu sehen ist, sichtbarer Text wörtlich, verschriebene Wörter richtig. art: „text“, „bedienung“ (Knopf, Feld, Navigation), „flaeche“, „zeichnung“ (einfache Form, die sich mit SVG oder CSS nachbauen lässt) oder „bild“ (Foto, Malerei, Textur: braucht eine eigene Bilddatei). frei: bei „bild“ nur true, wenn weder Schrift noch Bedienung darauf liegt; sonst false.`),
+  }),
+
+  bildbau: (p, k, regionen) => ({
+    schema: SCHEMA.entwurf, system: `${HANDWERK}\n\n${TECHNIK}`,
+    text: zusammen(projektText(p), dnaText(k), regionenText(regionen),
+      `Das Bild ist die freigegebene Vorlage. Baue danach die Startseite „${p.seiten[0].titel}“ (id ${p.seiten[0].id}) vollständig: gleiche Reihenfolge, gleiche Größenverhältnisse, gleiche Abstände und Farbflächen. Erfinde keine Teile dazu und lass keine weg.
+${START_TEILE}
+- titel und idee: wie vorgegeben.
+- Schrift und Bedienelemente immer als echtes HTML, nie als Bild. Teile der Art „Bilddatei“ als <img src="bild:kennung" …> mit genau der Kennung aus der Liste und data-auftrag als englischer Beschreibung ohne Text; ihre Fläche per CSS festlegen, mit object-fit: cover.
+- Was im Bild falsch geschrieben, doppelt oder nicht bedienbar ist, baust du richtig. Lesbarkeit, Kontrast und Tippflächen gehen vor Ähnlichkeit. Die Navigation nennt die Seiten der App, auch wenn das Bild andere Wörter zeigt.`),
+  }),
+
+  /** Bild 1 ist die Vorlage, Bild 2 der jetzige Bau. Antwortet wie „ueberarbeiten“. */
+  angleichen: (p, k, quelle, { messung = [], treue, regionen = [], abgelehnt = [] }) => ({
+    schema: SCHEMA.ueberarbeiten, system: `${HANDWERK}\n\n${TECHNIK}`,
+    text: zusammen(projektText(p), dnaText(k), regionenText(regionen), "Bild 1 ist die freigegebene Vorlage, Bild 2 der gebaute Bildschirm im selben Ausschnitt.",
+      `Gemessene Nähe: Farbflächen ${treue.farbe} von 100, Aufbau ${treue.aufbau} von 100.`,
+      messung.length && `Gemessene Fehler, alle beheben, auch wenn die Vorlage sie zeigt:\n${aufzaehlen(messung)}`,
+      abgelehnt.length && `Diese Überarbeitungen wurden schon verworfen, geh anders vor:\n${aufzaehlen(abgelehnt)}`,
+      ...quellText(quelle), ...quelle.seiten.map((s) => `Seite ${s.id}:\n${s.html}`),
+      "Vergleiche Teil für Teil von oben nach unten und behebe die drei bis fünf größten Abweichungen in Lage, Größenverhältnis, Abstand, Farbfläche und Schriftgröße. Alles andere bleibt. bereiche: nur geänderte Bereiche mit vollständigem HTML des Elements (für die Navigation: seite „alle“, bereich „navigation“). css: nur zusätzliche oder überschreibende Regeln, sie kommen ans Ende. satz: ein kurzer Satz, was jetzt näher am Bild ist."),
   }),
 
   variante: (p, k, achse, quelle, { wunsch = "", kommentare = [], bilder = 0 } = {}) => ({

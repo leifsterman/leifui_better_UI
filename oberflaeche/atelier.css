@@ -148,6 +148,28 @@ textarea.feld{display:block;resize:vertical;min-height:88px;line-height:1.4}
 .dialog pre{margin:0;max-height:50vh;overflow:auto;padding:12px;background:var(--papier);font:500 14px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .dialog:has(pre){max-width:860px}
 
+/* Bildentwürfe: eine Karte je Bild. Gestrichelt heißt: Hier fehlt noch etwas. */
+.bildplatz{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;background:var(--papier);border:2px dashed var(--tinte)}
+.bildplatz.zieht{background:var(--gelb)}
+.bildplatz.laedt{opacity:.5}
+.bildplatz p{max-width:28ch}
+.bildplatz.klein-platz{display:inline-flex;padding:0;background:none;border:0}
+.bildplatz.klein-platz.zieht .knopf{background:var(--gelb)}
+.bildplatz.breit{min-height:200px}
+.bildwand{flex:1 0 100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--karte)),1fr));gap:32px 24px;align-items:start}
+.bildwand.hoch{--karte:260px;--format:9/16}
+.bildwand.quer{--karte:400px;--format:16/9}
+.bildkarte{display:grid;gap:12px;justify-items:start;min-width:0;max-width:calc(var(--karte)*1.35)}
+.bildkarte>.gross,.bildschau{width:100%;aspect-ratio:var(--format)}
+.bildschau{padding:0;background:var(--papier);border:2px solid var(--tinte);cursor:zoom-in;overflow:hidden}
+.bildschau img{display:block;width:100%;height:100%;object-fit:contain}
+.bildkarte h2{font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+.bildkarte details{width:100%}
+.bildkarte summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.auftragstext{margin-bottom:12px;padding:12px;max-height:320px;overflow:auto;background:var(--flaeche);font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.vorlage-da{display:flex;flex-wrap:wrap;gap:16px;align-items:end}
+.vorlage-da img{max-height:320px;max-width:100%;border:2px solid var(--tinte)}
+
 /* Rechte Tafel */
 .tafel{min-width:0;display:flex;flex-direction:column;background:var(--flaeche);border-left:1px solid var(--linie);overflow:hidden}
 .tafel .reiter{flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:8px;border-bottom:1px solid var(--linie);overflow:visible}

@@ -1,4 +1,4 @@
-// LeifUI Atelier – Verbindungen nach außen: lokale KI-CLI (strukturierte Antworten), Bildgenerator, Browser (Fotos, Messung).
+// LeifUI Atelier – Verbindungen nach außen: lokale KI-CLI (strukturierte Antworten), Browser (Fotos, Messung).
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -57,25 +57,6 @@ export async function kiFragen({ system, text, schema, bilder = [], anbieter = p
       return a;
     } catch (e) { if (i >= kette.length - 1 || !istFatalerJurorFehler(e.message)) throw e; }
   }
-}
-
-// ---------------------------------------------------------------- Bildgenerator
-export const bildgeneratorBereit = () => String(process.env.GEMINI_API_KEY || "").length >= 20;
-
-/** Ein Bild über die Gemini-API mit dem Schlüssel des Nutzers. Wiederholt nie von selbst (jeder Aufruf kann kosten). */
-export async function bildErzeugen(beschreibung, { holen = fetch } = {}) {
-  if (!bildgeneratorBereit()) throw new Error("Für Bilder fehlt GEMINI_API_KEY (Schlüssel aus Google AI Studio als Umgebungsvariable).");
-  const modell = process.env.GEMINI_BILDMODELL || "gemini-2.5-flash-image";
-  if (!/^[a-z0-9.-]+$/i.test(modell)) throw new Error("Ungültiger Modellname in GEMINI_BILDMODELL.");
-  const r = await holen(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
-    method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text: String(beschreibung).slice(0, 1500) }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }), signal: AbortSignal.timeout(120000),
-  });
-  const j = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(r.status === 402 ? "Bildgenerator: Das Guthaben in Google AI Studio ist aufgebraucht (402)." : r.status === 429 ? "Bildgenerator: Kontingent erschöpft (429)." : `Bildgenerator: Anfrage abgelehnt (${r.status}). ${String(j?.error?.message || "").slice(0, 200)}`);
-  const d = (j?.candidates?.[0]?.content?.parts || []).map((t) => t.inlineData || t.inline_data).find((x) => x?.data);
-  if (!d) throw new Error("Der Bildgenerator hat kein Bild geliefert.");
-  return { media_type: d.mimeType || d.mime_type, data: d.data };
 }
 
 // ---------------------------------------------------------------- Browser

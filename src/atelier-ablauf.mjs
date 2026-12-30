@@ -1,6 +1,7 @@
 // LeifUI Atelier – Abläufe: Richtungen, Varianten, ganze App, Bereiche, Selbstkritik, Bilder. Läuft im lokalen Server.
-// Das Verfahren (mehrere KIs, Messung, Jury, blinde Wahl) steht in verfahren-ablauf.mjs und nutzt diese Bausteine.
-// KI, Browser und Bildgenerator kommen von außen herein (Tests setzen Attrappen ein).
+// Das Verfahren (mehrere KIs, Messung, Jury, blinde Wahl) steht in verfahren-ablauf.mjs, der Bildweg (erst Bild, dann Code)
+// in bildweg-ablauf.mjs. Beide nutzen diese Bausteine.
+// KI und Browser kommen von außen herein (Tests setzen Attrappen ein).
 import { randomBytes } from "node:crypto";
 import { regelnAnwenden, kiBilderPruefen, proxyZielPruefen } from "./studio-regeln.mjs";
 import {
@@ -11,6 +12,8 @@ import { auftrag, uebergabeText } from "./atelier-auftraege.mjs";
 import { bibliothekenBereinigen } from "./atelier-react.mjs";
 import { dokumentBauen, mitVorschlag } from "./atelier-dokument.mjs";
 import { GLEICHES_THEMA } from "./basis-regeln.mjs";
+import { bildwegAblauf } from "./bildweg-ablauf.mjs";
+import { bildauftragText } from "./bildweg-regeln.mjs";
 import { blindMachen, verdeckt, verfahrenAblauf } from "./verfahren-ablauf.mjs";
 import { ergebnisSatz } from "./verfahren-regeln.mjs";
 
@@ -30,7 +33,7 @@ export function fehlerZahlen(a, b) {
 }
 const messungVon = (a) => ({ fehler: a.fehler.slice(0, 60), anzahl: a.fehler.length, impeccable: a.impeccable ? { ok: a.impeccable.ok, anzahl: a.fehler.filter((f) => f.quelle === "impeccable").length, grund: a.impeccable.grund } : null, zeit: jetzt() });
 
-export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel, juror, bridge, appZugang = () => null, impeccable = null, merkmale = null, vorschau = null, kiStand = () => [], vorab = null, reactBauer = null, gleichzeitig = Number(process.env.LEIFUI_ATELIER_GLEICHZEITIG) || 4 }) {
+export function ablauf({ speicher, ki, aufnehmen, appLesen, tafel, juror, bridge, appZugang = () => null, impeccable = null, merkmale = null, vorschau = null, bildmesser = null, kiStand = () => [], vorab = null, reactBauer = null, gleichzeitig = Number(process.env.LEIFUI_ATELIER_GLEICHZEITIG) || 4 }) {
   const projekte = new Map(), jobs = new Map(), schlangen = new Map();
   let version = 1, jobNr = 0, wartende = [];
   const geaendert = () => { version++; const w = wartende; wartende = []; w.forEach((f) => f()); };
@@ -371,11 +374,11 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
 
   // ---- Selbstkritik
-  /** Lässt ein Design überarbeiten und baut daraus die neuen Dateien. frage: stellt den Auftrag an eine KI. */
-  async function ueberarbeitet(p, k, d, lage, frage) {
+  /** Lässt ein Design überarbeiten und baut daraus die neuen Dateien. frage: stellt den Auftrag an eine KI; bau: welcher Auftrag. */
+  async function ueberarbeitet(p, k, d, lage, frage, bau = auftrag.ueberarbeiten) {
     if (p.art === "app") { const r = await frage(auftrag.appUeberarbeiten(p, k, d.css, lage)); return { neu: { css: `${d.css}\n${regelCss(r.regeln)}`, navigation: "", seiten: {} }, satz: kurz(r.satz, 300) }; }
     if (k.react) { const r = await reactAntwort(auftrag.reactUeberarbeiten(p, k, d, lage), k.react.bibliotheken, frage); return { neu: { css: cssSauber(r.css), navigation: "", seiten: {}, code: r.code, paket: r.paket }, satz: kurz(r.satz, 300) }; }
-    const r = await frage(auftrag.ueberarbeiten(p, k, { ...d, seiten: p.seiten.filter((s) => d.seiten[s.id]).map((s) => ({ id: s.id, html: d.seiten[s.id] })) }, lage));
+    const r = await frage(bau(p, k, { ...d, seiten: p.seiten.filter((s) => d.seiten[s.id]).map((s) => ({ id: s.id, html: d.seiten[s.id] })) }, lage));
     const neu = { css: r.css?.trim() ? `${d.css}\n${cssSauber(r.css)}` : d.css, navigation: d.navigation, seiten: { ...d.seiten } };
     for (const b of r.bereiche || []) {
       if (b.bereich === "navigation") neu.navigation = bereichErsetzen(neu.navigation, "navigation", b.html) ?? neu.navigation;
@@ -432,24 +435,18 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
     return job(id, "verbessern", `Selbstkritik für ${k.nr}`, async (j) => { await verbessernLauf(id, k.id, j, n); j.fertig = 1; }, { knoten: k.id });
   }
 
-  // ---- Bilder
-  async function bild(id, wer, { platz: name = null } = {}) {
-    const p = await holen(id), k = freiesDesign(p, wer);
+  // ---- Bilder: LeifUI nennt den Auftrag, der Mensch lässt malen und setzt das Bild ein
+  const plaetzeVon = (d) => Object.entries(d.seiten).flatMap(([s, h]) => bildPlaetze(h).map((b) => ({ seite: s, ...b })));
+  const stimmungsText = (k) => bildauftragText(k, k.dna?.bildauftrag || `Mood image for: ${k.idee}`);
+  /** Setzt ein Bild in einen Bildplatz oder als Stimmungsbild ein. */
+  async function bild(id, wer, { platz: name = null, bilder = [] } = {}) {
+    const p = await holen(id), k = freiesDesign(p, wer), [b] = kiBilderPruefen(bilder, 1);
     if (k.react) throw new Error("Bilder gibt es bei React-Entwürfen noch nicht.");
-    let text;
-    if (name) {
-      const d = await speicher.entwurfLesen(id, k.id);
-      text = Object.values(d.seiten).flatMap(bildPlaetze).find((b) => b.name === name)?.auftrag;
-      if (!text) throw new Error(`Bildplatz „${kurz(name, 40)}“ gibt es in Design ${k.nr} nicht.`);
-    } else text = k.dna?.bildauftrag || `Mood image for: ${k.idee}`;
-    return job(id, "bild", name ? `Bild „${name}“` : `Stimmungsbild für ${k.nr}`, async (j) => {
-      schritt(j, "Bildgenerator arbeitet");
-      const f = k.dna?.farben;
-      const b = await bildErzeugen(`${text}\n\n${f ? `Colour palette: ${f.grund}, ${f.akzent}, ${f.tinte}. ` : ""}${k.dna?.bildsprache ? `Visual language: ${k.dna.bildsprache}. ` : ""}No text, no letters, no user interface, no watermark.`);
-      const datei = await speicher.bildSchreiben(id, `${k.id}-${name || "stimmung"}`, b);
-      await aendern(id, () => { if (name) k.bilder[name] = datei; else k.stimmung = datei; });
-      j.fertig = 1;
-    }, { knoten: k.id });
+    if (!b) throw new Error("Bitte ein Bild anhängen (PNG, JPEG oder WebP).");
+    if (name && !plaetzeVon(await speicher.entwurfLesen(id, k.id)).some((x) => x.name === name)) throw new Error(`Bildplatz „${kurz(name, 40)}“ gibt es in Design ${k.nr} nicht.`);
+    const datei = await speicher.bildSchreiben(id, `${k.id}-${name || "stimmung"}`, b);
+    await aendern(id, () => { if (name) k.bilder[name] = datei; else k.stimmung = datei; });
+    return k;
   }
 
   // ---- Designs aus dem Chat (MCP): die KI der App liefert sie selbst
@@ -473,8 +470,9 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
   }
 
   const verfahren = verfahrenAblauf({ speicher, holen, aendern, job, schritt, fragen, platz, juror, aufnahme, quelleVon, dokument, entwurfSpeichern, seitenSichern, neuerStand, ueberarbeitet, regelCss, appLesen, appZugang, fehlerZahlen, merkmale, vorschau, kiStand, vorab });
+  const bildweg = bildwegAblauf({ speicher, holen, aendern, job, schritt, fragen, alle, platz, aufnahme, quelleVon, entwurfSpeichern, seitenSichern, neuerStand, ueberarbeitet, fehlerZahlen, messungVon, fehlerText, bildmesser, tafel });
   return {
-    ...verfahren, holen, warten, dokument, richtungen, varianten, ausbauen, bereich, uebernehmen, zurueck, verbessern, bild, einreichen,
+    ...verfahren, ...bildweg, holen, warten, dokument, richtungen, varianten, ausbauen, bereich, uebernehmen, zurueck, verbessern, bild, einreichen,
     version: () => version,
     jobs: (projekt) => [...jobs.values()].filter((j) => !projekt || j.projekt === projekt).map(jobSicht),
     job: (jid) => { const j = jobs.get(jid); if (!j) throw new Error("Auftrag unbekannt."); return jobSicht(j); },
@@ -561,7 +559,7 @@ export function ablauf({ speicher, ki, bildErzeugen, aufnehmen, appLesen, tafel,
     },
     async designInfo(id, wer, stand = null) {
       const p = await holen(id), k = knotenFinden(p, wer), d = await speicher.entwurfLesen(id, k.id, stand != null && Number(stand) !== k.stand ? stand : null);
-      return { css: p.art === "app" ? d.css : undefined, bereiche: Object.fromEntries(Object.entries(d.seiten).map(([s, h]) => [s, bereicheListe(h)])), navigation: Boolean(d.navigation), bildplaetze: Object.entries(d.seiten).flatMap(([s, h]) => bildPlaetze(h).map((b) => ({ seite: s, ...b, da: Boolean(k.bilder[b.name]) }))) };
+      return { css: p.art === "app" ? d.css : undefined, bereiche: Object.fromEntries(Object.entries(d.seiten).map(([s, h]) => [s, bereicheListe(h)])), navigation: Boolean(d.navigation), bildplaetze: plaetzeVon(d).map((b) => ({ ...b, wunsch: b.auftrag, auftrag: bildauftragText(k, b.auftrag, b.name), da: Boolean(k.bilder[b.name]) })), stimmung: verdeckt(p, k) || !k.dna ? null : stimmungsText(k) };
     },
   };
 }

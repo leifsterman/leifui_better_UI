@@ -5,13 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { PAKET, SRC, projektWurzel } from "./orte.mjs";
 import { jurorVergleich } from "./juror.mjs";
-import { VORSCHAU_RECHTE, proxyZielPruefen } from "./studio-regeln.mjs";
+import { VORSCHAU_RECHTE, kiBilderPruefen, proxyZielPruefen } from "./studio-regeln.mjs";
 import { ablauf } from "./atelier-ablauf.mjs";
 import { richtlinie } from "./atelier-dokument.mjs";
 import { BIBLIOTHEKEN, baukastenEinrichten, reactBauen } from "./atelier-react.mjs";
-import { appLesen, aufnehmen, bildErzeugen, bildgeneratorBereit, browserHolen, browserSchliessen, kiFragen, tafel } from "./atelier-ki.mjs";
+import { appLesen, aufnehmen, browserHolen, browserSchliessen, kiFragen, tafel } from "./atelier-ki.mjs";
 import { abgenutzteSchriften, impeccableHtml, impeccableVorladen } from "./impeccable-lauf.mjs";
 import { kiZugaenge } from "./ki-zugang.mjs";
+import { bauMessen, vorlageMessen, vorlageSchneiden } from "./bildweg-messen.mjs";
 import { merkmaleMessen, vorschauBild } from "./verfahren-messen.mjs";
 import { PHASEN } from "./verfahren-regeln.mjs";
 import { SCHRIFTEN, STANDARD_KRITERIEN, MAX, baumText } from "./atelier-regeln.mjs";
@@ -50,10 +51,11 @@ export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = nu
   const bereit = async () => (a ??= (async () => {
     const s = teile.speicher || speicher();
     return Object.assign(ablauf({
-      speicher: s, ki: kiFragen, bildErzeugen, aufnehmen, appLesen, tafel, juror: jurorVergleich, bridge: await oberflaeche("atelier-bridge.js"),
+      speicher: s, ki: kiFragen, aufnehmen, appLesen, tafel, juror: jurorVergleich, bridge: await oberflaeche("atelier-bridge.js"),
       appZugang,
       reactBauer: { einrichten: (ids) => baukastenEinrichten(ids), bauen: (code, ids) => reactBauen(code, ids) },
       impeccable: impeccableHtml, merkmale: merkmaleMessen, vorschau: vorschauBild, kiStand: kiZugaenge,
+      bildmesser: { messen: vorlageMessen, schneiden: vorlageSchneiden, bau: bauMessen },
       // Vor der ersten KI-Anfrage: Ohne Browser hätte das Verfahren nichts zu messen. Ohne Impeccable geht es mit Hinweis weiter.
       vorab: async ({ app }) => {
         const [, grund] = await Promise.all([browserHolen(), app ? null : impeccableVorladen()]);
@@ -65,13 +67,25 @@ export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = nu
   const waehleProjekt = async (at, wunsch) => wunsch || aktuell || (await at.speicher.liste())[0]?.id || null;
 
   const AKTIONEN = {
-    neu: async (at, _, d) => { const id = await at.anlegen(d); aktuell = id; const p = await at.holen(id); if (d.verfahren) return { projekt: id, ...(await AKTIONEN.verfahren(at, id, d.verfahren)) }; if (d.anzahl) return { projekt: id, job: at.richtungen(id, d).id }; return { projekt: id, titel: p.titel }; },
+    neu: async (at, _, d) => {
+      // Fehlt das Bild oder ist es keines, soll kein leeres Projekt zurückbleiben.
+      if (d.bildweg && (d.art === "app" || (d.bildweg.eigenes && !kiBilderPruefen(d.bilder, 1).length))) throw new Error(d.art === "app" ? "„Erst Bild“ baut neue Entwürfe, keine laufende App." : "Bitte das Bild anhängen, nach dem gebaut werden soll.");
+      const id = await at.anlegen(d); aktuell = id; const p = await at.holen(id);
+      if (d.bildweg?.eigenes) { const l = await at.bildEinfuegen(id, { bilder: d.bilder }); return { projekt: id, ...(l.length === 1 ? { job: (await at.ausBild(id, l[0].nr, d)).id } : {}) }; }
+      if (d.bildweg) return { projekt: id, job: (await at.bildentwuerfe(id, { ...d, anzahl: d.bildweg.anzahl ?? d.anzahl })).id };
+      if (d.verfahren) return { projekt: id, ...(await AKTIONEN.verfahren(at, id, d.verfahren)) };
+      if (d.anzahl) return { projekt: id, job: at.richtungen(id, d).id };
+      return { projekt: id, titel: p.titel };
+    },
+    bildentwuerfe: async (at, id, d) => ({ job: (await at.bildentwuerfe(id, d)).id }),
+    bildentwurf: async (at, id, d) => ({ bildentwuerfe: (await at.bildEinfuegen(id, d)).map((e) => e.nr) }),
+    bauen: async (at, id, d) => ({ job: (await at.ausBild(id, d.entwurf, d)).id }),
     richtungen: async (at, id, d) => ({ job: at.richtungen(id, d).id }),
     varianten: async (at, id, d) => ({ job: (await at.varianten(id, d.design, d)).id }),
     ausbauen: async (at, id, d) => ({ job: (await at.ausbauen(id, d.design, d)).id }),
     bereich: async (at, id, d) => ({ job: (await at.bereich(id, d.design, d)).id }),
     verbessern: async (at, id, d) => ({ job: (await at.verbessern(id, d.design, d)).id }),
-    bild: async (at, id, d) => ({ job: (await at.bild(id, d.design, d)).id }),
+    bild: async (at, id, d) => ({ design: (await at.bild(id, d.design, d)).nr }),
     uebernehmen: async (at, id, d) => ({ stand: (await at.uebernehmen(id, d.runde, d.nr)).stand }),
     zurueck: async (at, id, d) => ({ stand: (await at.zurueck(id, d.design, d.stand)).stand }),
     waehlen: async (at, id, d) => ({ gewaehlt: (await at.waehlen(id, d.design)).nr }),
@@ -118,13 +132,14 @@ export function atelierServer({ token, vorschau, proxySetzen, selbstBeenden = nu
     if (req.method === "GET" && aktion === "stand") {
       if (q.get("v")) await at.warten(Number(q.get("v")), 20000);
       const id = await waehleProjekt(at, q.get("projekt")), p = id ? await at.sicht(id).catch(() => null) : null;
-      senden(res, 200, { version: at.version(), projekte: await at.speicher.liste(), projekt: p, vorschauPort: await appPort(p).catch(() => null), baum: p ? baumText(p) : "", phasen: PHASEN, jobs: p ? at.jobs(id) : [], bildgenerator: bildgeneratorBereit(), standardKriterien: STANDARD_KRITERIEN, max: MAX, bibliotheken: Object.entries(BIBLIOTHEKEN).map(([id, b]) => ({ id, titel: b.titel, zweck: b.zweck })) });
+      senden(res, 200, { version: at.version(), projekte: await at.speicher.liste(), projekt: p, vorschauPort: await appPort(p).catch(() => null), baum: p ? baumText(p) : "", phasen: PHASEN, jobs: p ? at.jobs(id) : [], standardKriterien: STANDARD_KRITERIEN, max: MAX, bibliotheken: Object.entries(BIBLIOTHEKEN).map(([id, b]) => ({ id, titel: b.titel, zweck: b.zweck })) });
       return true;
     }
     if (req.method === "GET" && aktion === "job") { senden(res, 200, at.job(q.get("id"))); return true; }
-    if (req.method === "GET" && aktion === "design") { senden(res, 200, await at.designInfo(q.get("projekt"), q.get("design"), q.get("stand"))); return true; }
+    if (req.method === "GET" && aktion === "design") { senden(res, 200, await at.designInfo(await waehleProjekt(at, q.get("projekt")), q.get("design"), q.get("stand"))); return true; }
     if (req.method === "GET" && aktion === "plan") { senden(res, 200, at.verfahrenVorschau({ umfang: q.get("umfang") || undefined, anbieter: q.get("ki")?.split(",").filter(Boolean), art: q.get("art") || undefined, seitenOffen: q.get("seiten") !== "da" })); return true; }
     if (req.method === "GET" && aktion === "vorschaubilder") { senden(res, 200, { bilder: await at.vorschaubilder(await waehleProjekt(at, q.get("projekt"))) }); return true; }
+    if (req.method === "GET" && aktion === "bildtafel") { senden(res, 200, await at.bildtafel(await waehleProjekt(at, q.get("projekt"))), "image/png"); return true; }
     if (req.method === "GET" && aktion === "tafel") {
       const id = await waehleProjekt(at, q.get("projekt")), d = q.get("designs");
       senden(res, 200, q.get("alleSeiten") ? await at.seitentafel(id, d) : await at.vergleichstafel(id, d ? d.split(",") : null, { seite: q.get("seite") }), "image/png");

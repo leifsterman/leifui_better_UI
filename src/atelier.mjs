@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atelierVerbinden, fensterOeffnen } from "./atelier-client.mjs";
+import { bildentwurfFinden, bildwegZeilen } from "./bildweg-regeln.mjs";
 import { verfahrenZeilen } from "./verfahren-regeln.mjs";
 
 export const HILFE = `leifui atelier – mehrere Designs entwerfen, vergleichen, durchklicken und verbessern
@@ -13,6 +14,8 @@ export const HILFE = `leifui atelier – mehrere Designs entwerfen, vergleichen,
          [--anzahl 4] [--seiten "Start,Listen,Profil"] [--stil "ruhig, viel Weiß"] [--geraet handy|desktop]
          [--kriterium "Geht es einhändig?"] [--app http://localhost:3000 --seiten "Start=/,Profil=/profil"] [--runden 1] [--bild skizze.png]
   leifui verfahren "Einkaufsliste für WGs"           dasselbe nach festem Ablauf mit Messung, Jury und Protokoll
+  leifui atelier neu "…" --erst-bild [--anzahl 3]    erst Bildaufträge schreiben, danach das Bild nachbauen
+  leifui atelier neu "…" --vorlage bild.png          ein Bild, das du schon hast, als klickbares Design nachbauen
   leifui atelier stand                               Stammbaum, offene Kommentare, laufende Aufträge
   leifui atelier richtungen [--anzahl 4]             weitere Stilrichtungen
   leifui atelier varianten 2 [--anzahl 4]            Varianten im Stil von Design 2
@@ -22,14 +25,18 @@ export const HILFE = `leifui atelier – mehrere Designs entwerfen, vergleichen,
   leifui atelier verbessern 2 [--runden 2]           Selbstkritik: messen, kritisieren, überarbeiten, vergleichen
   leifui atelier zurueck 2 <stand>                   zu einem früheren Stand
   leifui atelier kommentar 2 "Text" [--bereich kopf] [--bild foto.png]
-  leifui atelier bild 2 [--platz name]               Bild vom Bildgenerator (braucht GEMINI_API_KEY)
+  leifui atelier bildentwuerfe [--anzahl 3]          Bildaufträge für ein Bildprogramm deiner Wahl schreiben
+  leifui atelier bildauftrag 1                       einen Bildauftrag zum Kopieren ausgeben
+  leifui atelier bildentwurf [1] --bild bild.png     das gemalte Bild einfügen (ohne Nummer: ein eigenes Bild)
+  leifui atelier bauen 1 [--runden 2]                aus Bild 1 das klickbare Design bauen und mit dem Bild vergleichen
+  leifui atelier bild 2 [--platz name] [--bild x.png]  Auftrag für ein Bild im Design ausgeben oder das Bild einsetzen
   leifui atelier waehlen 2                           Design auswählen
   leifui atelier tafel [2 3 5] [--datei tafel.png]   Vergleich als Bild
   leifui atelier export [2]                          klickbare HTML-Datei und Auftrag für die Umsetzung
 
 Überall möglich: --projekt <name>, --wunsch "…", --ohne-warten`;
 
-const SCHALTER = new Set(["ohne-warten", "hilfe", "nur-plan", "json", "installieren", "entfernen", "ohne-fenster"]), MEHRFACH = new Set(["kriterium", "bild"]);
+const SCHALTER = new Set(["ohne-warten", "hilfe", "nur-plan", "json", "installieren", "entfernen", "ohne-fenster", "erst-bild"]), MEHRFACH = new Set(["kriterium", "bild"]);
 /** Zerlegt Argumente in Befehl, Werte und Optionen. */
 export function argumenteLesen(argv) {
   const werte = [], o = {};
@@ -58,14 +65,17 @@ export async function befehlUebersetzen(befehl, werte, o) {
   const gemeinsam = { projekt: o.projekt, anzahl: o.anzahl, wunsch: o.wunsch, runden: o.runden, bilder: await bilderLaden(o.bild) };
   const braucht = (i, was) => { if (!werte[i]) throw new Error(`Es fehlt: ${was}. Übersicht: leifui atelier hilfe`); return werte[i]; };
   switch (befehl) {
-    case "neu": return ["neu", { ...gemeinsam, auftrag: braucht(0, "die Beschreibung in Anführungszeichen"), anzahl: o.anzahl || 4, seiten: o.seiten, stil: o.stil, geraet: o.geraet, titel: o.titel, kriterien: o.kriterium, ...(o.app ? { art: "app", appUrl: o.app } : {}) }];
+    case "neu": return ["neu", { ...gemeinsam, ...(o.vorlage ? { bildweg: { eigenes: true }, bilder: await bilderLaden([o.vorlage]) } : o["erst-bild"] ? { bildweg: { anzahl: o.anzahl || 3 } } : {}), auftrag: braucht(0, "die Beschreibung in Anführungszeichen"), anzahl: o.anzahl || 4, seiten: o.seiten, stil: o.stil, geraet: o.geraet, titel: o.titel, kriterien: o.kriterium, ...(o.app ? { art: "app", appUrl: o.app } : {}) }];
+    case "bildentwuerfe": return ["bildentwuerfe", gemeinsam];
+    case "bildentwurf": if (!gemeinsam.bilder.length) throw new Error("Es fehlt: --bild datei.png"); return ["bildentwurf", { projekt: o.projekt, entwurf: werte[0] ?? null, bilder: gemeinsam.bilder, titel: o.titel }];
+    case "bauen": return ["bauen", { projekt: o.projekt, entwurf: braucht(0, "die Nummer des Bildentwurfs"), runden: o.runden }];
     case "richtungen": return ["richtungen", gemeinsam];
     case "varianten": case "ausbauen": case "verbessern": return [befehl, { ...gemeinsam, design: braucht(0, "die Nummer des Designs") }];
     case "bereich": return ["bereich", { ...gemeinsam, design: braucht(0, "die Nummer des Designs"), bereich: o.stelle ? null : braucht(1, "der Name des Bereichs"), seite: o.seite, selektor: o.stelle }];
     case "uebernehmen": { const nr = Number(braucht(1, "die Nummer der Fassung")); if (!Number.isInteger(nr) || nr < 1) throw new Error("Die Fassung ist eine Zahl ab 1."); return ["uebernehmen", { projekt: o.projekt, runde: braucht(0, "die Kennung der Runde"), nr: nr - 1 }]; }
     case "zurueck": return ["zurueck", { projekt: o.projekt, design: braucht(0, "die Nummer des Designs"), stand: braucht(1, "der Stand") }];
     case "kommentar": return ["kommentar", { projekt: o.projekt, design: braucht(0, "die Nummer des Designs"), text: werte[1] || "", bereich: o.bereich, seite: o.seite, selektor: o.stelle, bilder: gemeinsam.bilder }];
-    case "bild": return ["bild", { projekt: o.projekt, design: braucht(0, "die Nummer des Designs"), platz: o.platz }];
+    case "bild": return ["bild", { projekt: o.projekt, design: braucht(0, "die Nummer des Designs"), platz: o.platz, bilder: gemeinsam.bilder }];
     case "waehlen": return ["waehlen", { projekt: o.projekt, design: braucht(0, "die Nummer des Designs") }];
     case "export": return ["ausgeben", { projekt: o.projekt, design: werte[0] }];
     default: throw new Error(`Unbekannter Befehl „${befehl}“. Übersicht: leifui atelier hilfe`);
@@ -77,11 +87,27 @@ export function standText({ projekt: p, projekte, baum, jobs }) {
   if (!p) return 'Noch kein Projekt. Anfangen mit: leifui atelier neu "Was soll die App können?"';
   const offen = p.kommentare.filter((c) => !c.erledigt), laeuft = jobs.filter((j) => !j.ende), nr = (id) => p.knoten.find((k) => k.id === id)?.nr;
   return [
-    `${p.titel} (${p.id})`, p.seiten.length ? `Seiten: ${p.seiten.map((s) => s.id).join(", ")}` : null, ...verfahrenZeilen(p), "", baum,
+    `${p.titel} (${p.id})`, p.seiten.length ? `Seiten: ${p.seiten.map((s) => s.id).join(", ")}` : null, ...verfahrenZeilen(p), ...bildwegZeilen(p), "", baum,
     ...p.bereichsrunden.slice(-3).filter((r) => r.uebernommen == null).map((r) => `\nFassungen für „${r.bereich || r.selektor}“ in Design ${nr(r.knoten)}, Runde ${r.id}:\n${r.vorschlaege.map((v, i) => `  ${i + 1}  ${v.titel}: ${v.idee}`).join("\n")}`),
     offen.length ? `\nOffene Kommentare:\n${offen.map((c) => `  Design ${nr(c.knoten)}${c.bereich || c.selektor ? `, ${c.bereich || c.selektor}` : ""}: ${c.text || "(Bild)"}${c.bilder.length ? ` [${c.bilder.length} Bild(er)]` : ""}`).join("\n")}` : null,
     laeuft.length ? `\nLäuft gerade:\n${laeuft.map((j) => `  ${j.titel}: ${j.schritt}`).join("\n")}` : null,
   ].filter((z) => z != null).join("\n");
+}
+
+/** Der Text, den der Mensch in ein Bildprogramm seiner Wahl kopiert: für einen Bildentwurf oder für ein Bild in einem Design. */
+export async function bildauftragHolen(c, { projekt, entwurf = null, design = null, platz = null }) {
+  if (entwurf != null) {
+    const { projekt: p } = await c.holen("stand", { projekt });
+    if (!p) throw new Error("Noch kein Projekt.");
+    const e = bildentwurfFinden(p, entwurf);
+    if (!e.prompt) throw new Error(`Bildentwurf ${e.nr} ist ein eigenes Bild und hat keinen Auftrag.`);
+    return e.prompt;
+  }
+  const d = await c.holen("design", { projekt, design }), b = d.bildplaetze.find((x) => x.name === platz);
+  if (platz && !b) throw new Error(`Diesen Bildplatz gibt es nicht. Vorhanden: ${d.bildplaetze.map((x) => x.name).join(", ") || "keiner"}`);
+  const text = platz ? b.auftrag : d.stimmung;
+  if (!text) throw new Error("Für dieses Design gibt es keinen Bildauftrag.");
+  return `${text}${!platz && d.bildplaetze.length ? `\n\nBildplätze im Design: ${d.bildplaetze.map((x) => x.name).join(", ")}` : ""}`;
 }
 
 async function haupt() {
@@ -98,6 +124,10 @@ async function haupt() {
     const c = await atelierVerbinden(), datei = path.resolve(o.datei || "atelier-vergleich.png");
     await writeFile(datei, await c.holen("tafel", { projekt: o.projekt, designs: werte.join(","), seite: o.seite }));
     return console.log(`Vergleich gespeichert: ${datei}`);
+  }
+  if (befehl === "bildauftrag" || (befehl === "bild" && !o.bild)) {
+    if (!werte[0]) throw new Error("Es fehlt: die Nummer. Übersicht: leifui atelier hilfe");
+    return console.log(await bildauftragHolen(await atelierVerbinden(), { projekt: o.projekt, platz: o.platz, ...(befehl === "bild" ? { design: werte[0] } : { entwurf: werte[0] }) }));
   }
   const [aktion, daten] = await befehlUebersetzen(befehl, werte, o);
   const c = await atelierVerbinden(), r = await c.tun(aktion, daten);
