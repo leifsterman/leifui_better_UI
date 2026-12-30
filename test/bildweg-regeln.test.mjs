@@ -1,7 +1,7 @@
 // Erst Bild, dann Code: Farben, Bauplan, Vergleich und Texte. Reine Rechnung.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as b from "../src/bildweg-regeln.mjs";
@@ -52,7 +52,7 @@ test("Befehle: erst Bild, eigene Vorlage, Bild einfügen, bauen", async () => {
 
 test("Bild vom Chat-Werkzeug: keine Netzwerk- und Gerätepfade, nur echte Bilder", async () => {
   const gesendet = [], verbinden = async () => ({ adresse: "", tun: async (a, d) => { gesendet.push([a, d]); return {}; }, holen: async () => ({ projekt: null, projekte: [], jobs: [] }) });
-  const fremd = ["\\\\fremd\\teil\\x.png", "//fremd/teil/x.png", "\\/fremd/teil/x.png", " //fremd/teil/x.png", "\\\\?\\UNC\\fremd\\teil\\x.png", "\\\\.\\pipe\\x.png"];
+  const fremd = ["\\\\fremd\\teil\\x.png", "//fremd/teil/x.png", "\\/fremd/teil/x.png", " //fremd/teil/x.png", "\\\\?\\UNC\\fremd\\teil\\x.png", "\\\\.\\pipe\\x.png", "\\??\\UNC\\fremd\\teil\\x.png"];
   for (const bildDatei of fremd) for (const a of [{ aktion: "neu", auftrag: "x" }, { aktion: "bildentwurf", nr: 1 }, { aktion: "bild", design: 1, platz: "blatt" }]) await assert.rejects(atelierAufrufen({ ...a, bildDatei }, { verbinden }), /Netzwerkpfade/, `${a.aktion} ${bildDatei}`);
   assert.deepEqual(gesendet, []);
   const w = await mkdtemp(path.join(os.tmpdir(), "leifui-bildpfad-"));
@@ -62,6 +62,14 @@ test("Bild vom Chat-Werkzeug: keine Netzwerk- und Gerätepfade, nur echte Bilder
     assert.match((await bilderLaden([ort("echt.jpg")], { nurLokal: true }))[0], /^data:image\/png;base64,iVBOR/, "Der Typ kommt aus dem Inhalt");
     await assert.rejects(bilderLaden([ort("geheim.png")]), /kein PNG-, JPEG- oder WebP-Bild/); await assert.rejects(bilderLaden([ort("ordner.png")]), /nicht gefunden/);
     await assert.rejects(bilderLaden([ort("riesig.png")]), /zu groß/); await assert.rejects(bilderLaden([ort("text.txt")]), /Nur PNG/);
+    // Verknüpfungen: innerhalb des Rechners erlaubt, ins Netz nie, auch nicht über einen Ordner oder eine zweite Verknüpfung.
+    await symlink(w, ort("hier"), "junction");
+    assert.match((await bilderLaden([path.join(w, "hier", "echt.jpg")], { nurLokal: true }))[0], /^data:image\/png/);
+    await assert.rejects(bilderLaden([ort("gibt-es-nicht.png")], { nurLokal: true }), /nicht gefunden/);
+    const verknuepfen = (ziel, name, art) => symlink(ziel, ort(name), art).then(() => true, (e) => { if (e.code !== "EPERM") throw e; return false; }); // Windows ohne Entwicklermodus
+    if (await verknuepfen("\\\\fremd\\teil\\x.png", "netz.png", "file") && await verknuepfen("\\\\fremd\\teil", "netzordner", "dir") && await verknuepfen(ort("netz.png"), "zweite.png", "file") && await verknuepfen(ort("weg.png"), "leer.png", "file") && await verknuepfen(ort("kreis.png"), "kreis.png", "file"))
+      for (const n of ["netz.png", "zweite.png", "leer.png", "kreis.png", path.join("netzordner", "x.png"), path.join("hier", "netz.png")]) await assert.rejects(bilderLaden([ort(n)], { nurLokal: true }), /Netzwerkpfade/, n);
+    else console.log("Verknüpfungen ins Netz: hier nicht prüfbar, keine Berechtigung");
   } finally { await rm(w, { recursive: true, force: true }); }
 });
 

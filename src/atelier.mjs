@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // LeifUI Atelier – Befehle für PowerShell und Terminal. Ohne Befehl öffnet sich das Fenster.
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { lstat, readFile, readlink, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { atelierVerbinden, fensterOeffnen } from "./atelier-client.mjs";
@@ -54,15 +54,34 @@ export function argumenteLesen(argv) {
 const ENDUNG = /\.(?:png|jpe?g|webp)$/i, MAX_BILD = 6_000_000;
 /** Der Bildtyp steht im Inhalt, nicht im Namen: So geht keine umbenannte andere Datei an eine KI. */
 const bildtyp = (b) => (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? "image/png" : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? "image/jpeg" : b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP" ? "image/webp" : null);
-/** Netzwerk- und Gerätepfade (\\server\…, //server/…, \\?\…): Schon das Öffnen schickt unter Windows die Anmeldung an den fremden Rechner. */
-const fremderPfad = (p) => /^[\\/]{2}/.test(p.trim()) || /^[\\/]{2}/.test(path.resolve(p));
+/** Netzwerk- und Gerätepfade (\\server\…, //server/…, \\?\…, \??\…): Schon das Öffnen schickt unter Windows die Anmeldung an den fremden Rechner. */
+const fremderPfad = (p) => [p.trim(), path.resolve(p)].some((x) => /^[\\/](?:[\\/]|\?\?)/.test(x));
+const NICHT_LOKAL = "Netzwerkpfade sind hier nicht erlaubt. Bitte das Bild auf diesem Rechner speichern oder im Atelier einfügen.";
+/**
+ * Löst einen Pfad Teil für Teil auf, ohne Verknüpfungen zu öffnen: Auch eine Verknüpfung (etwa aus einem fremden Repo) darf nicht ins
+ * Netz zeigen. Im Zweifel abgelehnt. @returns {Promise<string>} der geprüfte Pfad ohne Verknüpfungen; nur dieser wird danach geöffnet
+ */
+async function lokalerOrt(p, tiefe = 0) {
+  if (fremderPfad(p) || tiefe > 20) throw new Error(NICHT_LOKAL);
+  const ort = path.resolve(p), wurzel = path.parse(ort).root, teile = ort.slice(wurzel.length).split(path.sep).filter(Boolean);
+  let hier = wurzel;
+  for (const [i, teil] of teile.entries()) {
+    const ordner = hier;
+    hier = path.join(hier, teil);
+    const art = await lstat(hier).catch((e) => { throw new Error(!tiefe && e.code === "ENOENT" ? `Bild nicht gefunden: ${p}` : NICHT_LOKAL); });
+    if (!art.isSymbolicLink()) continue;
+    const ziel = await readlink(hier).catch(() => null);
+    if (!ziel || fremderPfad(ziel) || (process.platform === "win32" && path.isAbsolute(ziel) && !/^[a-z]:[\\/]/i.test(ziel))) throw new Error(NICHT_LOKAL);
+    return lokalerOrt(path.resolve(ordner, ziel, ...teile.slice(i + 1)), tiefe + 1);
+  }
+  return ort;
+}
 /** @param {{ nurLokal?: boolean }} o nurLokal: Den Pfad nennt eine KI, nicht der Mensch. */
 export async function bilderLaden(pfade = [], { nurLokal = false } = {}) {
   return Promise.all(pfade.map(async (roh) => {
     const p = String(roh);
-    if (nurLokal && fremderPfad(p)) throw new Error("Netzwerkpfade sind hier nicht erlaubt. Bitte das Bild auf diesem Rechner speichern oder im Atelier einfügen.");
     if (!ENDUNG.test(p)) throw new Error(`Nur PNG, JPEG oder WebP: ${p}`);
-    const ort = path.resolve(p), info = await stat(ort).catch(() => null);
+    const ort = nurLokal ? await lokalerOrt(p) : path.resolve(p), info = await stat(ort).catch(() => null);
     if (!info?.isFile()) throw new Error(`Bild nicht gefunden: ${p}`);
     if (info.size > MAX_BILD) throw new Error(`Das Bild ist zu groß (über 6 MB): ${p}`);
     const inhalt = await readFile(ort).catch(() => { throw new Error(`Bild nicht lesbar: ${p}`); }), typ = bildtyp(inhalt);
