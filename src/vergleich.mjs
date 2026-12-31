@@ -28,7 +28,7 @@ export const ZEITZONE = "Europe/Berlin";
 export const WARTE_MS = 600;
 
 /** Netzregel „app“: nur Anfragen an die Hosts der App, alles andere (Werbung, Statistik, Dritte) wird abgewiesen. */
-async function netzRegel(kontext, app, netz) {
+export async function netzRegel(kontext, app, netz) {
   if (netz !== "app") return;
   const erlaubt = new Set(app.hosts || []);
   await kontext.route(/^https?:\/\//, (route) => {

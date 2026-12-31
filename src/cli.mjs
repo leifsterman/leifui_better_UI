@@ -37,6 +37,7 @@ export const BEFEHLE = {
   vergleich: ["vergleich.mjs", "Kernaufgaben in frei zugänglichen Web-Apps messen, eigene App im selben Lauf (--app …, --wiederholungen 5)"],
   entdecken: ["entdecken.mjs", "KI-Testpersonen finden den Weg zu einer Aufgabe selbst (--app …, --personen …, --modell sonnet)"],
   schwarm: ["schwarm.mjs", "Paralleler Tester-Schwarm über Matrix und Stufen (--stufe smoke|standard|tief, --trocken)"],
+  messlatte: ["messlatte.mjs", "Eingebaute Fehler und A/A-Lauf: Was findet der Tester-Schwarm? (--app …, --fehler …, --nachweis)"],
   abgleich: ["abgleich.mjs", "Einmalig beobachtete Menschen gegen Messkern und KI-Testpersonen abgleichen (--beobachtungen ordner)"],
   verbesserung: ["verbesserung.mjs", "Vorher/nachher messen, Rückschritte sperren (--app …, --vorher-messen; Exit 1 bei Verschlechterung)"],
   erkunden: ["erkunder.mjs", "App durchklicken: Bildschirme, Wege, Inkonsistenzen (--url … | --android <paket>)"],
@@ -56,7 +57,7 @@ export const BEFEHLE = {
 };
 
 // Kurze Optionen je Befehl. Befehle mit eigener Hilfe (parseArgs „hilfe“, Atelier) erklären sich selbst.
-const SELBST_HILFE = new Set(["app", "verfahren", "atelier", "abgleich", "entdecken", "schwarm", "verbesserung", "vergleich"]);
+const SELBST_HILFE = new Set(["app", "verfahren", "atelier", "abgleich", "entdecken", "schwarm", "messlatte", "verbesserung", "vergleich"]);
 const OPTIONEN = {
   autopilot: '[--runden 3] [--sitzung | --seite index.html] [--modell haiku] [--urteil] [--test "npm test"] [--neu]',
   gedaechtnis: "--url <adresse> | --sitzung   [--nur-lesen] [--json]",
@@ -107,7 +108,7 @@ export function paketVersion() {
 
 const GRUPPEN = [
   ["Start & Oberfläche", ["ablauf", "app", "init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden", "flackern", "gedaechtnis", "optimieren", "autopilot"]],
+  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "messlatte", "verbesserung", "abgleich", "erkunden", "flackern", "gedaechtnis", "optimieren", "autopilot"]],
   ["Design, Varianten & Konzept", ["verfahren", "ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];

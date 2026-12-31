@@ -98,6 +98,21 @@ leifui schwarm --app meine-app.mjs --stufe standard --bestaetigen
 - Der Auswerter (`src/schwarm-regeln.mjs`) fasst Befunde über unabhängige Tester zusammen („n von N“): ab 2 Testern als `◐ Schwarm` mit Priorität aus Häufigkeit × Schwere × Aufgaben-Wichtigkeit, Einzelbeobachtungen getrennt als `○ Hinweis`; nicht in den gesehenen Elementen vorkommende Zitate werden unter „Nicht belegt“ getrennt.
 - Bericht `<berichte>/schwarm/bericht.md`, Rohdaten `schwarm.json` und aggregierte Daumenkarten unter `karten/*.svg`.
 
+## Messlatte: Was findet der Schwarm?
+
+```bash
+leifui messlatte --app meine-app.mjs --fehler fehler.mjs --nachweis      # wirkt jeder eingebaute Fehler? (ohne KI)
+leifui messlatte --app meine-app.mjs --fehler fehler.mjs --trocken       # Plan und Kostenschätzung
+leifui messlatte --app meine-app.mjs --fehler fehler.mjs --bestaetigen --basis        # erst nur die saubere App
+leifui messlatte --app meine-app.mjs --fehler fehler.mjs --bestaetigen --fortsetzen   # dann die Fehler messen
+```
+
+- Die Fehlerbibliothek legt bekannte Bedienfehler als CSS oder Skript über die laufende App; die App selbst bleibt unverändert. Je Eintrag: `id`, `titel`, `satz` (`ueben` oder `pruef`), `aufgabe`, `css`/`skript`, `erwartet` (`arten`, `stelle`) und `nachweis(page)`. Was der Schwarm grundsätzlich nicht sehen kann, trägt `nichtSichtbar` und zählt als nicht gefunden.
+- Die unveränderte App läuft je Aufgabe zweimal (A/A). Was der Vergleich dort meldet, ist Fehlalarm.
+- Ein Fehler zählt nur, wenn er auf dem Weg liegt, den die Tester wirklich nehmen: erst `--basis`, dann die Wege in `messlatte.json` ansehen, dann die Fehler dorthin legen.
+- Im Schwarm endet ein Lauf erst, wenn die Testperson „fertig“ oder „aufgeben“ sagt oder die Schritte ausgehen. So fällt fehlende Rückmeldung auf.
+- Bericht `<berichte>/messlatte/bericht.md`: Trefferquote, Fehlalarme, Kosten je Treffer. Eine Änderung am Schwarm zählt nur, wenn sie im Prüfsatz mehr Fehler findet (oder gleich viele billiger), ohne mehr Fehlalarme (`--vergleich alt.json`).
+
 ## Einmal mit echten Menschen abgleichen
 
 ```bash

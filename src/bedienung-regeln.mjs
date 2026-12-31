@@ -162,6 +162,17 @@ export function tapPunkt(box, geraet = "handy", hand = "rechts") {
   return { x: achse(box.x, box.width, r.x), y: achse(box.y, box.height, r.y) };
 }
 
+/** Prüfpunkte für ein teils verdecktes Ziel: zuerst der Wunschpunkt, dann ein Raster von der Mitte nach außen. */
+export function ausweichPunkte(box, wunsch, { spalten = 9, zeilen = 5 } = {}) {
+  const raster = [];
+  for (let i = 0; i < spalten; i++) {
+    for (let j = 0; j < zeilen; j++) raster.push({ x: box.x + (box.width * (i + 0.5)) / spalten, y: box.y + (box.height * (j + 0.5)) / zeilen });
+  }
+  const mitte = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const fern = (p) => Math.hypot(p.x - mitte.x, p.y - mitte.y);
+  return [wunsch, ...raster.sort((a, b) => fern(a) - fern(b))];
+}
+
 /** Abstand zweier Punkte (CSS-px) in mm auf dem Gerät. */
 export const abstandMm = (a, b, geraet = "handy") => Math.hypot(a.x - b.x, a.y - b.y) * geraetMm(geraet).mmProPx;
 
