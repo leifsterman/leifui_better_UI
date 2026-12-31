@@ -148,3 +148,22 @@ test("Gegenprobe im Browser: mit bisFertig endet der Lauf erst, wenn die Testper
     assert.deepEqual([merktNie.erreicht, merktNie.abbruch, merktNie.verlauf.length], [true, null, 4]);
   } finally { await browser.close(); }
 });
+
+test("Gegenprobe im Browser: wer die App per Zurück verlässt, scheitert, statt den Lauf abstürzen zu lassen", { skip, timeout: 90000 }, async () => {
+  const { entdeckeLauf } = await import("../src/entdecken.mjs");
+  const browser = await chromium.launch();
+  try {
+    const app = { id: "probe", name: "Probe", hosts: ["leifui.test"],
+      oeffnen: async (page) => {
+        await page.route("https://leifui.test/**", (r) => r.fulfill(r.request().url().endsWith(".js")
+          ? { contentType: "text/javascript", body: "export const stand = false;" }
+          : { contentType: "text/html", body: "<button aria-label='Los'>Los</button>" }));
+        await page.goto("https://leifui.test/app");
+      },
+      // Wie bei echten Apps: Die Prüfung lädt ein Modul der App und kann das nur auf deren Seite.
+      aufgaben: { x: { wege: {}, erfolg: (page) => page.evaluate(async () => (await import("/js/store.js")).stand) } } };
+    const zurueck = { aktion: "zurueck", element: null, gedanke: "", text: null, taste: null, richtung: null };
+    const lauf = await entdeckeLauf({ browser, app, aufgabe: "x", persona: {}, netz: "offen", streuung: false, bisFertig: true, entscheider: async () => ({ antwort: zurueck }) });
+    assert.deepEqual([lauf.erreicht, lauf.abbruch, lauf.verlauf.length, lauf.verlauf[0].verlassen], [false, "App verlassen", 1, true]);
+  } finally { await browser.close(); }
+});

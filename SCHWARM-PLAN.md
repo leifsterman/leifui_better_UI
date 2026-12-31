@@ -40,6 +40,22 @@ Start mit 8 Fehlern, jeder einem Finder zugeordnet:
 | Knopf abgeschnitten bei Schrift 200 % | Großschrift |
 | Zwei Symbole nicht auf einer Höhe | Nörgler |
 
+### Erste Messung (31.12.2026)
+
+Heutiger Schwarm (3 Tester je Fassung, Sonnet, ohne Vorwissen): **3 von 8** eingebauten Fehlern gefunden (von 6 sichtbaren: 3), **0 von 8** A/A-Vergleichen Fehlalarm, 3,02 USD für 42 Läufe.
+
+| Eingebauter Fehler | Ergebnis | Warum |
+|---|---|---|
+| Startknopf 6 mm klein oben links | gefunden | Schritte 2 → 11, eine Testperson gab auf |
+| Getippter Text verschwindet | gefunden | Schritte 4 → 6, zweimal getippt |
+| Keine Bestätigung nach dem Speichern | gefunden, teils Zufall | zwei Tester nahmen schon im ersten Schritt (gleiches Bild) einen anderen Weg |
+| Startknopf nur noch Symbol | nicht gefunden | Tester lesen den unsichtbaren `aria-label` |
+| Fachwort „Trigger-Policy“ | nicht gefunden | am Glockensymbol erraten; der Zweifel wird nicht gemeldet |
+| „Zurück“ verlässt die App | nicht gefunden | auf dem geraden Weg drückt niemand „Zurück“ |
+| Große Schrift, schiefe Kopfzeile | unsichtbar | kein Tester dafür |
+
+Kein Treffer nennt die Stelle, alle zeigen nur, dass die Aufgabe schlechter lief. Bei 3 Testern kann ein Treffer Zufall sein.
+
 ## 3. Testnutzer, die sich wie Menschen verhalten
 
 **Sehen und handeln**

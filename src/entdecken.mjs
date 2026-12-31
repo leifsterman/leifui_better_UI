@@ -111,6 +111,16 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
     if (app.oeffnen) await app.oeffnen(page);
     else { await page.goto(app.url, { waitUntil: "domcontentloaded", timeout: 45000 }); await app.bereit(page); }
     if (def.vorbereiten) await def.vorbereiten(page);
+    const start = page.url();
+    // „Zurück“ kann aus der App hinausführen. Das ist ein Ergebnis des Laufs, kein Absturz der Erfolgsprüfung.
+    const verlassen = () => {
+      const u = page.url();
+      if (u === start) return false;
+      if (/^(about|chrome-error|data):/.test(u)) return true;
+      const rechner = new URL(u).hostname;
+      return !(app.hosts || []).includes(rechner) && !start.includes(rechner);
+    };
+    const geschafft = async () => !verlassen() && Boolean(await def.erfolg(page));
     const r = await bedienRekorder(page, { geraet, hand, warteMs: WARTE_MS });
     for (let schritt = 1; schritt <= maxSchritte; schritt++) {
       const elemente = await elementeSammeln(page);
@@ -138,7 +148,7 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
       ungueltigInFolge = 0;
       if (h.aktion === "fertig" || h.aktion === "aufgeben") {
         verlauf.push({ aktion: h.aktion, gedanke: h.gedanke });
-        erreicht = await def.erfolg(page);
+        erreicht = await geschafft();
         if (!erreicht) abbruch = h.aktion === "aufgeben" ? "aufgegeben" : "hielt sich für fertig, Ziel nicht erreicht";
         beendet = true;
         break;
@@ -165,6 +175,7 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
       } catch (e) { eintrag.fehler = String(e.message || e).split("\n")[0].slice(0, 160); }
       verlauf.push(eintrag);
       log(`  ${schritt}. ${eintrag.aktion}${eintrag.name ? ` „${eintrag.name}“` : ""}${eintrag.fehltap ? ` (daneben: ${eintrag.getroffen})` : ""} → ${eintrag.wirkung || eintrag.fehler || ""}`);
+      if (verlassen()) { eintrag.verlassen = true; abbruch = "App verlassen"; beendet = true; break; }
       // bisFertig: Die Testperson muss selbst merken, dass es geklappt hat (sonst fiele fehlende Rückmeldung nie auf).
       if (await def.erfolg(page)) {
         zielAbSchritt ??= schritt;
@@ -173,7 +184,7 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
       if (schritt === maxSchritte) abbruch = "zu viele Schritte";
     }
     if (bisFertig && !beendet) {
-      erreicht = await def.erfolg(page);
+      erreicht = await geschafft();
       if (erreicht) abbruch = null;
     }
     return { erreicht, abbruch, verlauf, geseheneElemente: [...gesehen], kennzahlen: r.kennzahlen(), protokoll: r.protokoll(), kostenUsd: Math.round(kosten * 10000) / 10000, ...(bisFertig ? { zielAbSchritt } : {}), ...(ausSpeicher ? { ausSpeicher } : {}) };
