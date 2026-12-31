@@ -1,5 +1,5 @@
 // LeifUI Atelier – Verbindungen nach außen: lokale KI-CLI (strukturierte Antworten), Browser (Fotos, Messung).
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { appSeite } from "./atelier-regeln.mjs";
@@ -26,7 +26,7 @@ async function mitAnbieter(anbieter, { system, text, schema, bilder, modell, auf
     if (ende.is_error) throw new Error(`claude: ${String(ende.result || "Fehler").slice(0, 300)}`);
     return ende.structured_output ?? jsonLesen(ende.result);
   }
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-atelier-"));
+  const tmp = await realpath(await mkdtemp(path.join(os.tmpdir(), "leifui-atelier-"))); // echter Pfad: Auf dem Mac ist der Temp-Ordner eine Verknüpfung, und Gemini liest nur aus seinem Ordner
   try {
     const pfade = [];
     for (const [i, b] of bilder.entries()) { const p = path.join(tmp, `bild-${i + 1}.${b.media_type.split("/")[1].replace("jpeg", "jpg")}`); await writeFile(p, Buffer.from(b.data, "base64")); pfade.push(p); }

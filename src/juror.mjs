@@ -1,7 +1,7 @@
 // LeifUI – Juror als Bibliothek: zwei Bilder in beiden Reihenfolgen per lokalem KI-CLI vergleichen lassen.
 // Unterstützt Claude Code (`claude -p`, Standard), Codex CLI (`codex exec -i ... --output-schema`), Gemini CLI (`gemini -p ... -o json`) sowie Ketten (`auto` / `claude,gemini,codex`).
 import { existsSync } from "node:fs";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DATEN } from "./orte.mjs";
@@ -90,7 +90,7 @@ async function vergleichMitAnbieter(provider, erstes, zweites, { system, prompt,
     const [l1, l2] = await Promise.all([frage(x, y), frage(y, x)]);
     return { urteil: urteilVerbinden(l1, l2), l1, l2, anbieter: provider };
   }
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-juror-"));
+  const tmp = await realpath(await mkdtemp(path.join(os.tmpdir(), "leifui-juror-"))); // echter Pfad: Auf dem Mac ist der Temp-Ordner eine Verknüpfung, und Gemini liest nur aus seinem Ordner
   try {
     const [p1, p2] = [await alsTempBild(erstes, tmp, "a"), await alsTempBild(zweites, tmp, "b")];
     const fn = provider === "codex" ? codexFragen : geminiFragen;
