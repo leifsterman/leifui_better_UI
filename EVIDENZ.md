@@ -237,6 +237,35 @@ Zahl der Entwürfe und Reparaturen je Umfang, gleiche Gewichte für Farbe, Aufba
 
 **Nicht belegt:** dass dieses Verfahren als Ganzes zu besseren Apps führt. Dafür fehlt ein Vergleich mit echten Nutzern.
 
+## Raum und Knöpfe (`src/raum-regeln.mjs`)
+
+Stand: 30.12.2026. Außer Parhi 2006 wurden diese Arbeiten **nicht im Volltext gelesen**: geprüft sind Kurzfassung,
+Auszug, eine einzelne Tabelle oder ein Zitat in einer anderen Arbeit. Die Marken im Bericht heißen ● in Studien
+gemessen, ◐ Modell oder Übertragung, ○ Annahme oder Richtlinie.
+
+| Regel | Beleg | Geprüft an | Marke | Grenze |
+|---|---|---|---|---|
+| Fehlgriff zwischen Nachbarn: σ² = α·Maß² + σa² | Bi und Zhai, UIST 2016 (Dual Gaussian), Tabelle 1 | Parametertabelle | ◐ | Ziele bis 10 mm geprüft, darüber nicht hochgerechnet; x und y als unabhängig, Tipps mittig gezielt |
+| Zwischen Gruppen mindestens 1,5-mal der Abstand innerhalb | Kubovy, Holcombe, Wagemans 1998 (Gesetz der Nähe); Steigung s = −7,63 aus Kubovy und Gepshtein, Abb. 14 | Buchkapitel, nicht die Originalarbeit | ◐ | Punktgitter, nicht Oberflächen; Abstand Kante zu Kante ist eine Annahme |
+| Sichtbare Fläche oder Linie trennt auch ohne Abstand | Palmer 1992, doi:10.1016/0010-0285(92)90014-S | Kurzfassung | ◐ | – |
+| Überschrift am Gruppenanfang trennt zusätzlich | – | – | ○ | Annahme gegen Fehlalarme |
+| Feld und Abschicken höchstens 5° Sehwinkel auseinander | Tullis 1983 (Gruppen bis 5°) | Zitat in Folgearbeiten | ◐ | Textbildschirme; Übertragung auf den Weg zum Knopf |
+| Knopf mindestens 9,2 mm (Hauptaktion), 44 px sonst | Parhi u. a. 2006; WCAG 2.2 SC 2.5.5 | Volltext (Parhi) | ● | Die Staffelung nach Wichtigkeit ist eine Annahme |
+| Über 22 mm in beiden Richtungen bringt kaum noch etwas | Colle und Hiszem 2004 (20 mm), Chen u. a. 2013 (PMC3572909), ANSI/HFES 100-2007 | Kurzfassungen, Zitat | ◐ | Kiosk und Labor; Menschen mit motorischen Einschränkungen profitieren weiter |
+| Sehabstand Handy 34 cm | Bababekova u. a. 2011, doi:10.1097/OPX.0b013e3182198792 (32 cm Web, 36 cm SMS) | Kurzfassung | ● | – |
+| Sehabstand PC 65 cm | Charness u. a. 2008, doi:10.1177/154193120805201965 (206 Beschäftigte, 64–73 cm je Gruppe) | Auszug | ● | Büro an einer Universität |
+| Sehabstand Tablet 40 cm, Laptop 55 cm; px je mm am Laptop | – | – | ○ | Annahmen |
+| Seitenränder, Löcher, einseitiger Leerraum, Höchstmaß für Maus, Abstand vor „Löschen“ (4 mm, Maus 16 px) | – | – | ○ | Annahmen; Ränder nah an Material 3 |
+
+**Was das Modell nicht hergibt:** Abstand zwischen großen Knöpfen verhindert kaum Fehlgriffe (die Streuung zählt
+vor allem bei kleinen Zielen; Colle und Hiszem fanden zwischen 1 und 3 mm Abstand keinen Unterschied). „Löschen“
+abzusetzen schützt vor Versehen beim Handeln, nicht vor dem Daneben-Tippen, und der Mindestabstand ist eine Annahme.
+
+**Weißraum in Prozent:** Die Korridore in `weissraumKorridor()` (30–55 %) ließen sich nicht an den genannten
+Studien festmachen (geprüft nur Auszüge) und gelten als **Annahme**. Coursaris und Kripintris 2012
+(doi:10.4018/jebr.2012010103) fanden auf Webseiten über 50 % schlechtere Bedienbarkeit, messen aber anders.
+`leifui raum` nennt den Anteil ohne Inhalt deshalb nur als Kenngröße.
+
 ## Offene Lücken
 
 - **Griffverteilung:** wie oft wird einhändig, mit zwei Daumen oder mit dem Zeigefinger

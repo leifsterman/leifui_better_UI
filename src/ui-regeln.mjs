@@ -84,6 +84,11 @@ export function auftragBauen(name, p = {}) {
       if (p.paket) throw new Error("Ausrichtung braucht eine Adresse oder die Sitzung, kein App-Paket.");
       return { skript: "ausrichtung.mjs", argumente: [...ziel(), ...auth(), ...geraet(["handy", "desktop"]), "--json"] };
     }
+    case "raum": {
+      if (p.regeln) return { skript: "raum.mjs", argumente: ["--regeln", ...geraet(["handy", "tablet", "laptop", "pc", "alle"])] };
+      if (p.paket) throw new Error("Raum braucht eine Adresse oder die Sitzung, kein App-Paket.");
+      return { skript: "raum.mjs", argumente: [...ziel(), ...auth(), ...geraet(["handy", "tablet", "laptop", "pc", "alle"]), "--json"] };
+    }
     case "formular": {
       if (p.paket) throw new Error("Formular braucht eine Adresse oder die Sitzung, kein App-Paket.");
       return { skript: "formular.mjs", argumente: [...ziel(), ...auth(), ...geraet(["handy", "desktop"]), ...(p.nurLesen ? ["--nur-lesen"] : []), "--json"] };

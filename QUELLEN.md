@@ -184,6 +184,18 @@ Belege und Annahmen stehen in [EVIDENZ.md](EVIDENZ.md), Abschnitt „Entwurfsver
 (Paul Bakaus, Apache-2.0) läuft über das unveränderte npm-Paket. Welche Schriften als zu oft gesehen gelten, kommt aus einem Lauf dieses
 Pakets auf eigenen Probeseiten; übernommen ist keine Liste und kein Code. Jedes Protokoll nennt Urheber, Lizenz und Quelle.
 
+## Raum und Knöpfe (`src/raum-regeln.mjs`)
+
+| Bereich | Modell | Quelle |
+|---|---|---|
+| Fehlgriffe | Streuung des Tipppunkts je Zielmaß, Daumen und Zeigefinger | Bi und Zhai 2016 |
+| Nähe und Gruppen | Gesetz der Nähe; gemeinsame Region | Kubovy u. a. 1998; Palmer 1992 |
+| Zusammengehöriges | 5° Sehwinkel beim Sehabstand des Geräts | Tullis 1983; Bababekova u. a. 2011; Charness u. a. 2008 |
+| Knopfgrößen | Mindestmaß und Sättigung | Parhi u. a. 2006; Colle und Hiszem 2004; WCAG 2.2 |
+| Ränder, Löcher, Löschen | Schwellen als Annahme | – |
+
+Was davon wie genau geprüft ist, steht in [EVIDENZ.md](EVIDENZ.md).
+
 ## Veröffentlichen
 
 Keine Rechtsberatung; diese Punkte halten das Werkzeug veröffentlichungsfähig:
