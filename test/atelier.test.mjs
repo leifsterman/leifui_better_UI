@@ -78,7 +78,7 @@ async function aufbau(extra = {}) {
     return { html: seite("Listen"), css: "p{margin:0}" };
   };
   const a = ablauf({
-    speicher: speicher(wurzel), ki, bridge: "", tafel: async () => Buffer.from("x"), bildErzeugen: async () => ({ media_type: "image/png", data: "AAAA" }), appLesen: null,
+    speicher: speicher(wurzel), ki, bridge: "", tafel: async () => Buffer.from("x"), appLesen: null,
     aufnehmen: async ({ quelle, seiten }) => ({ bilder: seiten.map((s) => ({ seite: s.id, media_type: "image/jpeg", data: Buffer.from(quelle.html).toString("base64") })), fehler: [] }),
     juror: async () => ({ urteil: "zweite" }), ...extra,
   });

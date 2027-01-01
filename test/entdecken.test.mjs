@@ -112,3 +112,58 @@ test("Gegenprobe im Browser: Testperson findet den Weg, Fehltaps werden erkannt"
     assert.equal(kaputt.abbruch, "KI-Antworten ungültig");
   } finally { await browser.close(); }
 });
+
+// Ein Knopf liegt über dem rechten Teil des Eingabefelds, genau dort, wo der rechte Daumen hinzielen würde.
+const VERDECKT = `<body style="margin:0"><textarea id="feld" aria-label="Eintrag" style="position:fixed;left:40px;bottom:20px;width:250px;height:50px"></textarea>
+<button id="mikro" aria-label="Mikrofon" style="position:fixed;left:220px;bottom:22px;width:60px;height:46px" onclick="this.dataset.getroffen='1'">M</button>`;
+
+test("Gegenprobe im Browser: verdecktes Ziel wird an der freien Stelle getippt", { skip, timeout: 90000 }, async () => {
+  const { bedienRekorder, kontextFuer } = await import("../src/bedienung-browser.mjs");
+  const browser = await chromium.launch();
+  try {
+    const kontext = await browser.newContext(kontextFuer("handy"));
+    const page = await kontext.newPage();
+    await page.setContent(VERDECKT);
+    const r = await bedienRekorder(page, { warteMs: 50 });
+    await r.eingeben(page.locator("#feld"), "Milch");
+    assert.equal(await page.locator("#feld").inputValue(), "Milch");
+    assert.equal(await page.locator("#mikro").getAttribute("data-getroffen"), null);
+  } finally { await browser.close(); }
+});
+
+test("Gegenprobe im Browser: mit bisFertig endet der Lauf erst, wenn die Testperson es merkt", { skip, timeout: 90000 }, async () => {
+  const { entdeckeLauf } = await import("../src/entdecken.mjs");
+  const browser = await chromium.launch();
+  try {
+    const app = { id: "probe", name: "Probe", hosts: [], oeffnen: (page) => page.setContent('<button aria-label="Speichern" onclick="this.dataset.ok=1" style="width:200px;height:60px">Speichern</button>'),
+      aufgaben: { speichern: { wege: {}, erfolg: async (page) => (await page.locator("[data-ok]").count()) === 1 } } };
+    const tippen = { aktion: "tippe", element: 1, gedanke: "", text: null, taste: null, richtung: null };
+    const lauf = (antworten, optionen = {}) => entdeckeLauf({ browser, app, aufgabe: "speichern", persona: {}, netz: "offen", streuung: false,
+      entscheider: async () => ({ antwort: antworten.shift() || tippen }), ...optionen });
+    const ohne = await lauf([]);
+    assert.deepEqual([ohne.erreicht, ohne.verlauf.length, "zielAbSchritt" in ohne], [true, 1, false]);
+    const merkt = await lauf([tippen, tippen, { ...tippen, aktion: "fertig", element: null }], { bisFertig: true });
+    assert.deepEqual([merkt.erreicht, merkt.verlauf.length, merkt.zielAbSchritt], [true, 3, 1]);
+    const merktNie = await lauf([], { bisFertig: true, maxSchritte: 4 });
+    assert.deepEqual([merktNie.erreicht, merktNie.abbruch, merktNie.verlauf.length], [true, null, 4]);
+  } finally { await browser.close(); }
+});
+
+test("Gegenprobe im Browser: wer die App per Zurück verlässt, scheitert, statt den Lauf abstürzen zu lassen", { skip, timeout: 90000 }, async () => {
+  const { entdeckeLauf } = await import("../src/entdecken.mjs");
+  const browser = await chromium.launch();
+  try {
+    const app = { id: "probe", name: "Probe", hosts: ["leifui.test"],
+      oeffnen: async (page) => {
+        await page.route("https://leifui.test/**", (r) => r.fulfill(r.request().url().endsWith(".js")
+          ? { contentType: "text/javascript", body: "export const stand = false;" }
+          : { contentType: "text/html", body: "<button aria-label='Los'>Los</button>" }));
+        await page.goto("https://leifui.test/app");
+      },
+      // Wie bei echten Apps: Die Prüfung lädt ein Modul der App und kann das nur auf deren Seite.
+      aufgaben: { x: { wege: {}, erfolg: (page) => page.evaluate(async () => (await import("/js/store.js")).stand) } } };
+    const zurueck = { aktion: "zurueck", element: null, gedanke: "", text: null, taste: null, richtung: null };
+    const lauf = await entdeckeLauf({ browser, app, aufgabe: "x", persona: {}, netz: "offen", streuung: false, bisFertig: true, entscheider: async () => ({ antwort: zurueck }) });
+    assert.deepEqual([lauf.erreicht, lauf.abbruch, lauf.verlauf.length, lauf.verlauf[0].verlassen], [false, "App verlassen", 1, true]);
+  } finally { await browser.close(); }
+});

@@ -37,7 +37,7 @@ async function aufbau() {
     return { html: `<main data-bereich="inhalt">${"Text ".repeat(10)}</main>`, css: "", navigation: "", titel: "H", idee: "i" };
   };
   const a = ablauf({
-    speicher: speicher(wurzel), ki, bridge: "BRUECKE", tafel: async () => Buffer.from("x"), appLesen: null, bildErzeugen: null, juror: null,
+    speicher: speicher(wurzel), ki, bridge: "BRUECKE", tafel: async () => Buffer.from("x"), appLesen: null, juror: null,
     aufnehmen: async ({ seiten }) => ({ bilder: seiten.map((s) => ({ seite: s.id, media_type: "image/jpeg", data: "AAAA" })), fehler: [] }),
     reactBauer: { einrichten: async (ids) => eingerichtet.push(ids), bauen: async (code) => { if (code === "KAPUTT") throw new Error("Zeile 1 kaputt"); return `GEBAUT:${code}`; } },
   });

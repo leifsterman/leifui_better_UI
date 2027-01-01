@@ -23,6 +23,17 @@ import { cookieLesen, zugriffErlaubt } from "./ui-regeln.mjs";
  */
 export const appPort = (projekt, origin) => 20000 + createHash("sha256").update(`${projekt}\n${origin}`).digest().readUInt32BE(0) % 12000;
 
+const NAH = ["127.0.0.1", "localhost", "[::1]"];
+// Vite & Co. horchen unter „localhost“ oft nur auf ::1. Wer 127.0.0.1 eingibt, meint dieselbe App: erst dort, dann auf ::1 suchen.
+// Der eigene Name hält die offen gehaltenen Verbindungen beider Schreibweisen auseinander.
+const BEIDE = [{ address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }];
+const erreichen = (ziel) => ({
+  port: Number(ziel.port) || 80,
+  // Vorgabe sind 250 ms je Adresse: War LeifUI so lange beschäftigt, verwarf Node die gute Verbindung und nahm die falsche Adresse.
+  autoSelectFamilyAttemptTimeout: 10000,
+  ...(ziel.hostname === "127.0.0.1" ? { hostname: "leifui-app.localhost", autoSelectFamily: true, lookup: (_, o, ok) => (o.all ? ok(null, BEIDE) : ok(null, BEIDE[0].address, 4)) } : { hostname: ziel.hostname }),
+});
+
 /**
  * @param {object} o
  * @param {string} o.token Schlüssel der Oberfläche: erreicht die App nie
@@ -43,13 +54,13 @@ export function vorschauServer({ token, kennung = () => "", projekt, oberflaeche
   /** Anfrage an die geöffnete App durchreichen; HTML bekommt die Studio-Bridge. */
   async function weiterleiten(req, res, u, ziel) {
     const { sitzung } = await projekt();
-    const selbesZiel = URL.canParse(sitzung?.url) && new URL(sitzung.url).origin === ziel.origin;
+    const s = URL.canParse(sitzung?.url) ? new URL(sitzung.url) : null; // „localhost“ und „127.0.0.1“ sind dieselbe App
+    const selbesZiel = s?.protocol === "http:" && NAH.includes(s.hostname) && s.port === ziel.port;
     // LeifUIs Schlüssel (in Adresse oder Referer) erreicht die App nie.
     const anfrage = proxyAnfrageKopf(req.headers, ziel);
     if (anfrage.referer) anfrage.referer = anfrage.referer.replaceAll(token, "");
     const proxyReq = http.request({
-      hostname: ziel.hostname,
-      port: Number(ziel.port) || 80,
+      ...erreichen(ziel),
       path: (u.pathname + u.search).replaceAll(token, ""),
       method: req.method,
       headers: anfrage,
@@ -109,6 +120,15 @@ export function vorschauServer({ token, kennung = () => "", projekt, oberflaeche
           const werkzeug = `window.__leifuiOberflaeche="http://"+location.hostname+":${oberflaechePort()}";\nwindow.__leifuiAusrichtung={messen:${ausrichtungMessen},zeichnen:${hilfslinienZeichnen}};\n`;
           return senden(res, 200, werkzeug + await readFile(path.join(PAKET, "oberflaeche", "studio-bridge.js"), "utf8"), "text/javascript; charset=utf-8");
         }
+        if (u.pathname === "/studio-sitzung" && req.method === "POST" && ziel) {
+          // Anmeldung, die der Mensch in der Vorschau hat, für LeifUIs eigenen Browser. Nur im Speicher, nur für diese App.
+          const teile = [];
+          for await (const t of req) teile.push(t);
+          const { lokal = {}, sitzung = {} } = JSON.parse(Buffer.concat(teile).toString("utf8"));
+          const cookies = (proxyAnfrageKopf(req.headers, ziel).cookie || "").split("; ").filter(Boolean).map((c) => { const i = c.indexOf("="); return { name: c.slice(0, Math.max(0, i)), value: c.slice(i + 1) }; });
+          srv.anmeldung = { cookies, lokal, sitzung };
+          return senden(res, 204, "");
+        }
         if (u.pathname === "/studio-init.js") {
           const { initDatei } = await projekt();
           if (!initDatei || !existsSync(initDatei)) return senden(res, 204, "", "text/javascript; charset=utf-8");
@@ -127,7 +147,7 @@ export function vorschauServer({ token, kennung = () => "", projekt, oberflaeche
       browser.on("close", () => live.delete(browser));
       beiAnfrage();
       if (!ziel || req.headers.origin !== `http://${req.headers.host}` || !erlaubt(req)) return browser.destroy();
-      const weiter = http.request({ hostname: ziel.hostname, port: Number(ziel.port) || 80, path: req.url.replaceAll(token, ""), headers: proxyAnfrageKopf(req.headers, ziel) });
+      const weiter = http.request({ ...erreichen(ziel), path: req.url.replaceAll(token, ""), headers: proxyAnfrageKopf(req.headers, ziel) });
       weiter.on("upgrade", (ant, app, anfangApp) => {
         const zeilen = Object.entries(proxyAntwortKopf(ant.headers, ziel, req.headers.cookie)).flatMap(([k, v]) => [].concat(v).map((x) => `${k}: ${x}\r\n`)).join("");
         browser.write(`HTTP/1.1 101 Switching Protocols\r\n${zeilen}\r\n`);
@@ -171,7 +191,8 @@ export function vorschauServer({ token, kennung = () => "", projekt, oberflaeche
         apps.set(key, { s, bereit });
         bereit.then((p) => beiApp(origin, zugang(p).basis), () => apps.delete(key)); // Fehler: beim nächsten Öffnen neu versuchen
       }
-      return zugang(await apps.get(key).bereit);
+      const app = apps.get(key);
+      return { ...zugang(await app.bereit), anmeldung: app.s.anmeldung };
     },
     setCookie: () => `${cookieName()}=${kennwort}; HttpOnly; SameSite=Strict; Path=/`,
     beenden: () => { beendet = true; for (const s of [srv, ...[...apps.values()].map((x) => x.s)]) { s.close(); s.closeAllConnections(); } live.forEach((x) => x.destroy()); },

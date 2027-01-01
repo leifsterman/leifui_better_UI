@@ -98,6 +98,21 @@ leifui schwarm --app meine-app.mjs --stufe standard --bestaetigen
 - Der Auswerter (`src/schwarm-regeln.mjs`) fasst Befunde über unabhängige Tester zusammen („n von N“): ab 2 Testern als `◐ Schwarm` mit Priorität aus Häufigkeit × Schwere × Aufgaben-Wichtigkeit, Einzelbeobachtungen getrennt als `○ Hinweis`; nicht in den gesehenen Elementen vorkommende Zitate werden unter „Nicht belegt“ getrennt.
 - Bericht `<berichte>/schwarm/bericht.md`, Rohdaten `schwarm.json` und aggregierte Daumenkarten unter `karten/*.svg`.
 
+## Messlatte: Was findet der Schwarm?
+
+```bash
+leifui messlatte --app meine-app.mjs --fehler fehler.mjs --nachweis      # wirkt jeder eingebaute Fehler? (ohne KI)
+leifui messlatte --app meine-app.mjs --fehler fehler.mjs --trocken       # Plan und Kostenschätzung
+leifui messlatte --app meine-app.mjs --fehler fehler.mjs --bestaetigen --basis        # erst nur die saubere App
+leifui messlatte --app meine-app.mjs --fehler fehler.mjs --bestaetigen --fortsetzen   # dann die Fehler messen
+```
+
+- Die Fehlerbibliothek legt bekannte Bedienfehler als CSS oder Skript über die laufende App; die App selbst bleibt unverändert. Je Eintrag: `id`, `titel`, `satz` (`ueben` oder `pruef`), `aufgabe`, `css`/`skript`, `erwartet` (`arten`, `stelle`) und `nachweis(page)`. Was der Schwarm grundsätzlich nicht sehen kann, trägt `nichtSichtbar` und zählt als nicht gefunden.
+- Die unveränderte App läuft je Aufgabe zweimal (A/A). Was der Vergleich dort meldet, ist Fehlalarm.
+- Ein Fehler zählt nur, wenn er auf dem Weg liegt, den die Tester wirklich nehmen: erst `--basis`, dann die Wege in `messlatte.json` ansehen, dann die Fehler dorthin legen.
+- Im Schwarm endet ein Lauf erst, wenn die Testperson „fertig“ oder „aufgeben“ sagt oder die Schritte ausgehen. So fällt fehlende Rückmeldung auf.
+- Bericht `<berichte>/messlatte/bericht.md`: Trefferquote, Fehlalarme, Kosten je Treffer. Eine Änderung am Schwarm zählt nur, wenn sie im Prüfsatz mehr Fehler findet (oder gleich viele billiger), ohne mehr Fehlalarme (`--vergleich alt.json`).
+
 ## Einmal mit echten Menschen abgleichen
 
 ```bash
@@ -342,11 +357,29 @@ leifui atelier
 **In Claude, Codex oder Gemini** macht dasselbe das MCP-Werkzeug `leifui_atelier`: „Entwirf mir vier Designs für …“. Die Vergleichstafel erscheint als Bild im Chat, die Adresse öffnet im eingebauten Browser der App.
 **In der PowerShell** geht alles auch als Befehl: `leifui atelier --hilfe`.
 
-Eine laufende App umgestalten: `leifui atelier neu "Was die App macht" --app http://localhost:3000 --seiten "Start=/,Profil=/profil"`. Dabei ändert sich nur die Ansicht im Atelier, nie der Code der App.
+Eine laufende App umgestalten: `leifui atelier neu "Was die App macht" --app http://localhost:3000 --seiten "Start=/,Profil=/profil"`. Dabei ändert sich nur die Ansicht im Atelier, nie der Code der App. Meldest du dich im Atelier-Fenster in der App an, zeigen auch die Aufnahmen für die KI die angemeldeten Seiten, also besser ein Testkonto nehmen. Die Anmeldung bleibt nur im Arbeitsspeicher.
 
 **Echte React-Bibliotheken (auf Wunsch):** Unter „Frei probieren“ oder „Neue Stile“ den Haken „Mit echten React-Bibliotheken bauen“ setzen und Base UI, Sonner, cmdk, NumberFlow oder Motion wählen. Ohne Haken bleibt alles HTML. Beim ersten Mal lädt npm die Pakete nach `~/.leifui/baukasten`; in dein Projekt wird nichts installiert. Fassungen einzelner Bereiche, Bilder und das feste Verfahren gibt es für React-Entwürfe noch nicht.
 
-Entworfen wird mit der angemeldeten Claude-, Codex- oder Gemini-App, ohne eigenen Schlüssel. Bilder vom Bildgenerator gibt es nur auf Knopfdruck und nur mit `GEMINI_API_KEY`; sonst stehen gezeichnete Platzhalter. Alles liegt im Projekt unter `.leifui/atelier`. Wie es aufgebaut ist: [ATELIER-KONZEPT.md](ATELIER-KONZEPT.md).
+### Erst Bild, dann Code
+
+Bildgeneratoren entwerfen oft freier als eine KI, die gleich Code schreibt. Diesen Weg kennt man von [Impeccable](https://impeccable.style); LeifUI hat ihn selbst umgesetzt. Im Atelier heißt er **„Erst Bild“**:
+
+1. LeifUI schreibt bis zu vier Bildaufträge.
+2. Du kopierst einen und lässt ihn in einem Bildprogramm deiner Wahl malen. LeifUI ruft kein Bildmodell auf und verursacht dort keine Kosten.
+3. Du fügst das Bild ein (Ziehen, Strg+V oder Datei). Ein eigenes Bild oder eine Skizze geht auch ohne Auftrag.
+4. LeifUI misst Farben und Aufbau, baut daraus klickbare Seiten und gleicht sie in bis zu zwei Runden an. Unter „Stil“ steht, wie nah das Design am Bild ist.
+
+```powershell
+leifui atelier neu "Gießplan für Zimmerpflanzen" --erst-bild
+leifui atelier bildauftrag 1
+leifui atelier bildentwurf 1 --bild C:\Bilder\entwurf.png
+leifui atelier bauen 1
+```
+
+Mit fertigem Bild in einem Schritt: `leifui atelier neu "Gießplan" --vorlage C:\Bilder\entwurf.png`. Das eingefügte Bild geht an die KI, die das Design baut (Claude, Codex oder Gemini).
+
+Entworfen wird mit der angemeldeten Claude-, Codex- oder Gemini-App, ohne eigenen Schlüssel. Bilder erzeugt LeifUI nicht selbst: Es schreibt den Bildauftrag, du lässt ihn malen und setzt das Bild ein. Bis dahin steht ein gezeichneter Platzhalter. Alles liegt im Projekt unter `.leifui/atelier`. Wie es aufgebaut ist: [ATELIER-KONZEPT.md](ATELIER-KONZEPT.md).
 
 ## Verfahren: ein Design nach festem Ablauf
 

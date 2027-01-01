@@ -96,7 +96,7 @@ The protocol keeps measurements (●), AI opinions (○) and your decision (◆)
 |---|---|
 | `leifui init --mcp` | Auto-detect tokens & dev URL, create `leifui.json` and `.mcp.json` (`--gitignore`, `--zielprofil`) |
 | `leifui projekt [dir] [--pruefen]` | Detect the languages and parts of a project, start them and test every UI, mixed stacks included: Kotlin, Java, Dart, JavaScript, TypeScript, C#, C++, Python, R, Julia, Mojo, PHP, Ruby, Go, Rust (SQL through the app that shows the data), and static pages (`index.html` or `lokal` in `leifui.json`), which LeifUI serves itself. Starts nothing without `--pruefen`, never installs anything |
-| `leifui atelier` | **Atelier**: generate several app designs, click through them, vary, comment and refine them with self-critique (also as MCP tool `leifui_atelier`) |
+| `leifui atelier` | **Atelier**: generate several app designs, click through them, vary, comment and refine them with self-critique; "picture first" turns an image you had painted in any image tool into a clickable design (also as MCP tool `leifui_atelier`) |
 | `leifui verfahren "<task>"` | **Design procedure**: independent drafts by several AIs, measured in the browser and by Impeccable, repaired, compared blind, chosen by you (see [above](#design-by-procedure-standalone-app-and-claude-mod)) |
 | `leifui app` | The same as a standalone window with its own projects folder |
 | `leifui ui --offen` | Start **Studio v2** (`390 Touch + 1280 Desktop` Dual-Emulator, built-in demo app, live check, multi-provider AI) |

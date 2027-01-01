@@ -5,7 +5,7 @@ import http from "node:http";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, openSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -270,7 +270,7 @@ async function studioKiMitAnbieter(provider, { args, system, prompt, schema, bil
     onProzess?.(prozess);
     return antwortPromise;
   }
-  const tmp = await mkdtemp(path.join(os.tmpdir(), `leifui-studio-${provider}-`));
+  const tmp = await realpath(await mkdtemp(path.join(os.tmpdir(), `leifui-studio-${provider}-`))); // echter Pfad: Auf dem Mac ist der Temp-Ordner eine Verknüpfung, und Gemini liest nur aus seinem Ordner
   const bildPfade = [];
   try {
     for (let i = 0; i < bilder.length; i++) {

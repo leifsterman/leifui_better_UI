@@ -14,8 +14,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { fehlerText } from "./fehler-kurz.mjs";
-import { bedienRekorder, kontextFuer } from "./bedienung-browser.mjs";
-import { ANNAHMEN, GERAETE_MM, geraetMm, tapPunkt } from "./bedienung-regeln.mjs";
+import { bedienRekorder, freierPunkt, kontextFuer } from "./bedienung-browser.mjs";
+import { ANNAHMEN, GERAETE_MM, geraetMm } from "./bedienung-regeln.mjs";
 import { claudeFragen } from "./claude.mjs";
 import { ENTDECKEN_SCHEMA, antwortPruefen, entdeckenMd, laufAuswerten, schrittAuftrag, streuPunkt, zufall } from "./entdecken-regeln.mjs";
 import { berichtBasis, playwrightModul } from "./orte.mjs";
@@ -89,7 +89,7 @@ export const claudeEntscheider = ({ modell = "sonnet" } = {}) => async ({ system
  * @param {(auftrag:{system,prompt,bild}) => Promise<{antwort:object,kostenUsd?:number}>} o.entscheider
  */
 export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider, geraet = "handy", hand = "rechts", maxSchritte = 12, streuung = true, seed = 1,
-  vorwissen = "neu", netz = "app", malSeite = null, bilderOrdner = null, name = "lauf", log = () => {} }) {
+  vorwissen = "neu", netz = "app", malSeite = null, bilderOrdner = null, name = "lauf", bisFertig = false, log = () => {} }) {
   const def = app.aufgaben[aufgabe];
   const ziel = VERGLEICH_AUFGABEN[aufgabe]?.ziel || def.ziel || aufgabe;
   const g = geraetMm(geraet);
@@ -98,7 +98,7 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
   const kontext = await browser.newContext({ ...kontextFuer(geraet), locale: SPRACHE, timezoneId: ZEITZONE, ...(app.kontextOptionen || {}) });
   const verlauf = [];
   const gesehen = new Set();
-  let erreicht = false, abbruch = null, kosten = 0, ungueltigInFolge = 0, ausSpeicher = 0;
+  let erreicht = false, abbruch = null, kosten = 0, ungueltigInFolge = 0, ausSpeicher = 0, beendet = false, zielAbSchritt = null;
   try {
     if (netz === "app") {
       const erlaubt = new Set(app.hosts || []);
@@ -111,6 +111,16 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
     if (app.oeffnen) await app.oeffnen(page);
     else { await page.goto(app.url, { waitUntil: "domcontentloaded", timeout: 45000 }); await app.bereit(page); }
     if (def.vorbereiten) await def.vorbereiten(page);
+    const start = page.url();
+    // „Zurück“ kann aus der App hinausführen. Das ist ein Ergebnis des Laufs, kein Absturz der Erfolgsprüfung.
+    const verlassen = () => {
+      const u = page.url();
+      if (u === start) return false;
+      if (/^(about|chrome-error|data):/.test(u)) return true;
+      const rechner = new URL(u).hostname;
+      return !(app.hosts || []).includes(rechner) && !start.includes(rechner);
+    };
+    const geschafft = async () => !verlassen() && Boolean(await def.erfolg(page));
     const r = await bedienRekorder(page, { geraet, hand, warteMs: WARTE_MS });
     for (let schritt = 1; schritt <= maxSchritte; schritt++) {
       const elemente = await elementeSammeln(page);
@@ -132,21 +142,23 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
       const h = antwortPruefen(antwort, elemente);
       if (h.fehler) {
         verlauf.push({ aktion: antwort?.aktion || "?", fehler: h.fehler, gedanke: h.gedanke });
-        if (++ungueltigInFolge >= 3) { abbruch = "KI-Antworten ungültig"; break; }
+        if (++ungueltigInFolge >= 3) { abbruch = "KI-Antworten ungültig"; beendet = true; break; }
         continue;
       }
       ungueltigInFolge = 0;
       if (h.aktion === "fertig" || h.aktion === "aufgeben") {
         verlauf.push({ aktion: h.aktion, gedanke: h.gedanke });
-        erreicht = await def.erfolg(page);
+        erreicht = await geschafft();
         if (!erreicht) abbruch = h.aktion === "aufgeben" ? "aufgegeben" : "hielt sich für fertig, Ziel nicht erreicht";
+        beendet = true;
         break;
       }
       const eintrag = { aktion: h.aktion, gedanke: h.gedanke };
       try {
         if (h.aktion === "tippe" || h.aktion === "eingeben") {
           const box = { x: h.ziel.x, y: h.ziel.y, width: h.ziel.w, height: h.ziel.h };
-          const punkt = streuPunkt(tapPunkt(box, g, hand), { sigmaMm, mmProPx: g.mmProPx, breite: g.breitePx, hoehe: g.hoehePx }, rnd);
+          const anker = await freierPunkt(page.locator(`[data-leifui-nr="${h.element}"]`), box, g, hand);
+          const punkt = streuPunkt(anker, { sigmaMm, mmProPx: g.mmProPx, breite: g.breitePx, hoehe: g.hoehePx }, rnd);
           const unter = await unterPunkt(page, punkt);
           Object.assign(eintrag, { element: h.element, name: h.ziel.name, rolle: h.ziel.rolle, nummer: nummerVon(h.ziel, elemente), fehltap: unter.nr !== h.element, ...(unter.nr !== h.element ? { getroffen: unter.name || "leere Fläche" } : {}) });
           const t = await r.tippe(punkt, { name: h.ziel.name });
@@ -163,10 +175,19 @@ export async function entdeckeLauf({ browser, app, aufgabe, persona, entscheider
       } catch (e) { eintrag.fehler = String(e.message || e).split("\n")[0].slice(0, 160); }
       verlauf.push(eintrag);
       log(`  ${schritt}. ${eintrag.aktion}${eintrag.name ? ` „${eintrag.name}“` : ""}${eintrag.fehltap ? ` (daneben: ${eintrag.getroffen})` : ""} → ${eintrag.wirkung || eintrag.fehler || ""}`);
-      if (await def.erfolg(page)) { erreicht = true; break; }
+      if (verlassen()) { eintrag.verlassen = true; abbruch = "App verlassen"; beendet = true; break; }
+      // bisFertig: Die Testperson muss selbst merken, dass es geklappt hat (sonst fiele fehlende Rückmeldung nie auf).
+      if (await def.erfolg(page)) {
+        zielAbSchritt ??= schritt;
+        if (!bisFertig) { erreicht = true; break; }
+      }
       if (schritt === maxSchritte) abbruch = "zu viele Schritte";
     }
-    return { erreicht, abbruch, verlauf, geseheneElemente: [...gesehen], kennzahlen: r.kennzahlen(), protokoll: r.protokoll(), kostenUsd: Math.round(kosten * 10000) / 10000, ...(ausSpeicher ? { ausSpeicher } : {}) };
+    if (bisFertig && !beendet) {
+      erreicht = await geschafft();
+      if (erreicht) abbruch = null;
+    }
+    return { erreicht, abbruch, verlauf, geseheneElemente: [...gesehen], kennzahlen: r.kennzahlen(), protokoll: r.protokoll(), kostenUsd: Math.round(kosten * 10000) / 10000, ...(bisFertig ? { zielAbSchritt } : {}), ...(ausSpeicher ? { ausSpeicher } : {}) };
   } finally {
     await kontext.close().catch(() => {});
   }

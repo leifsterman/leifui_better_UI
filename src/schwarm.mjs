@@ -60,7 +60,7 @@ function aufgabenMetaAusApps(apps, aufgaben) {
  */
 export async function schwarmAusfuehren({ browser, apps, aufgaben, personas, stufe = "smoke", vorwissen = null, wiederholungen = null,
   parallel = 3, entscheider, geraet = "handy", hand = "rechts", maxSchritte = null, streuung = true, seed = 1, netz = "app",
-  bilderOrdner = null, kartenOrdner = null, log = () => {} } = {}) {
+  bilderOrdner = null, kartenOrdner = null, bisFertig = false, log = () => {} } = {}) {
   const startMs = Date.now();
   const plan = schwarmPlan({ stufe, apps, aufgaben, personas, vorwissen, wiederholungen, maxSchritte, seed });
   const appMap = new Map(apps.map((a) => [a.id, a]));
@@ -97,7 +97,7 @@ export async function schwarmAusfuehren({ browser, apps, aufgaben, personas, stu
           const lauf = await entdeckeLauf({
             browser, app, aufgabe: zelle.aufgabe, persona: zelle.persona, entscheider,
             geraet, hand, maxSchritte: zelle.maxSchritte, streuung, seed: zelle.seed,
-            vorwissen: zelle.vorwissen, netz, malSeite, bilderOrdner, name: zelle.zelleId, log,
+            vorwissen: zelle.vorwissen, netz, malSeite, bilderOrdner, name: zelle.zelleId, bisFertig, log,
           });
           const auswertung = laufAuswerten(lauf, ideal);
           laeufe[idx] = {
@@ -233,7 +233,7 @@ Personen: ${alle.map((p) => p.id).join(", ")} (oder --alter 18,30,65)
       browser, apps, aufgaben, personas: personen, stufe: o.stufe, vorwissen, wiederholungen,
       parallel: Number(o.parallel), entscheider: o.speicher === "an" ? speicherEntscheider(claudeEntscheider({ modell: o.modell }), { modell: o.modell }) : claudeEntscheider({ modell: o.modell }),
       geraet: o.geraet, hand: o.hand, maxSchritte, streuung: o.streuung !== "aus",
-      seed, netz: o.netz, bilderOrdner, kartenOrdner, log: (t) => console.log(t),
+      seed, netz: o.netz, bilderOrdner, kartenOrdner, bisFertig: true, log: (t) => console.log(t),
     });
   } finally {
     await browser.close();

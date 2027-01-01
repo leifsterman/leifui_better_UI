@@ -35,8 +35,20 @@
     if (!localStorage.getItem("statistik_einwilligung")) localStorage.setItem("statistik_einwilligung", "nein");
   } catch {}
 
+  // LeifUIs eigener Browser (Aufnahmen, Messung) soll die App so sehen wie der Mensch hier: angemeldet. Deshalb gehen ihre
+  // Speicherwerte an die lokale Vorschau, nach dem Laden und immer, wenn die App etwas vom Server geholt hat.
+  if (window.parent !== window) {
+    const holen = window.fetch.bind(window);
+    let uhr = 0;
+    const merken = () => { uhr ||= setTimeout(() => { uhr = 0; try { holen("/studio-sitzung", { method: "POST", body: JSON.stringify({ lokal: { ...localStorage }, sitzung: { ...sessionStorage } }) }).catch(() => {}); } catch {} }, 400); };
+    try { new PerformanceObserver((l) => { if (l.getEntries().some((e) => !e.name.endsWith("/studio-sitzung"))) merken(); }).observe({ type: "resource", buffered: true }); } catch {}
+    window.navigation?.addEventListener("currententrychange", merken);
+    window.addEventListener("load", merken);
+  }
+
   // Handy-/Touch-Emulation (?studio-touch=1): spielt ein echtes Touch-Gerät vor (Hub, matchMedia, CSS-Medienregeln).
-  const touchAktiv = /[?&]studio-touch=1\b/.test(location.search);
+  // Wechselt der Router der App die Seite, ist die Angabe aus der Adresse weg; der Name des Rahmens bleibt.
+  const touchAktiv = /[?&]studio-touch=1\b/.test(location.search) || window.name === "leifui-touch";
   const medienFuerTouch = (text) => text.replace(/\(\s*(?:any-)?(hover|pointer)\s*(?::\s*([a-z]+)\s*)?\)/gi, (_, m, w) => {
     const val = (w || "").toLowerCase();
     if (m.toLowerCase() === "hover") return !val || val === "hover" ? "not all" : "all";
@@ -79,7 +91,7 @@
     if (!el) {
       el = document.createElement("style");
       el.id = id;
-      (document.head || document.documentElement).append(el);
+      document.documentElement.append(el); // hinter <head>: Stile, die Router erst später laden, landen sonst dahinter
     }
     return el;
   };
@@ -158,7 +170,9 @@
     for (let k = el; k && k.nodeType === 1 && k !== document.body && teile.length < 3; k = k.parentElement) {
       let teil = k.tagName.toLowerCase();
       const cls = [...(k.classList || [])].filter((c) => !/^is-|^js-/.test(c) && /^[a-z0-9_-]+$/i.test(c))[0];
-      if (cls) teil += `.${cls}`;
+      // CSS-Module („_knopf_1x9zz_12“): Der Hash ändert sich mit jeder Änderung an der Datei, der Name darin nicht.
+      const modul = /^_(.+)_[a-z0-9]{3,6}_\d+$/i.exec(cls || "");
+      if (cls) teil += modul ? `[class*="_${modul[1]}_"]` : `.${cls}`;
       teile.unshift(teil);
       if (cls && document.querySelectorAll(teile.join(" > ")).length === 1) break;
     }
@@ -761,6 +775,10 @@
     for (const s of document.styleSheets) try { durch(s.cssRules); } catch {}
   };
 
+  // Seitenwechsel ohne Neuladen (Router der App): Die Oberfläche hält ihre Seitenreiter passend dazu.
+  const ort = () => `${location.pathname}${location.search}${location.hash}`;
+  window.navigation?.addEventListener("currententrychange", () => senden({ typ: "leifui:ort", url: ort() }));
+
   const bereitMelden = () => {
     touchCssUmschreiben();
     if (touchAktiv) setTimeout(touchCssUmschreiben, 1200);
@@ -768,7 +786,7 @@
     const routen = [...new Set([...document.querySelectorAll("a[href^='/'], [data-bereich], [data-view]")]
       .map((el) => el.getAttribute("href") || (el.dataset.bereich ? `?bereich=${el.dataset.bereich}` : ""))
       .filter(Boolean))].slice(0, 15);
-    senden({ typ: "leifui:bereit", titel: document.title, url: `${location.pathname}${location.search}${location.hash}`, routen, ...t });
+    senden({ typ: "leifui:bereit", titel: document.title, url: ort(), routen, ...t });
   };
   if (document.readyState === "complete") setTimeout(bereitMelden, 80);
   else window.addEventListener("load", () => setTimeout(bereitMelden, 120));

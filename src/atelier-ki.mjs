@@ -1,7 +1,8 @@
-// LeifUI Atelier – Verbindungen nach außen: lokale KI-CLI (strukturierte Antworten), Bildgenerator, Browser (Fotos, Messung).
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+// LeifUI Atelier – Verbindungen nach außen: lokale KI-CLI (strukturierte Antworten), Browser (Fotos, Messung).
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { appSeite } from "./atelier-regeln.mjs";
 import { browserStarten } from "./browser-start.mjs";
 import { cliStarten, codexFehler, codexStarten } from "./cli-start.mjs";
 import { claudeUmgebung, kiNachricht } from "./claude.mjs";
@@ -25,7 +26,7 @@ async function mitAnbieter(anbieter, { system, text, schema, bilder, modell, auf
     if (ende.is_error) throw new Error(`claude: ${String(ende.result || "Fehler").slice(0, 300)}`);
     return ende.structured_output ?? jsonLesen(ende.result);
   }
-  const tmp = await mkdtemp(path.join(os.tmpdir(), "leifui-atelier-"));
+  const tmp = await realpath(await mkdtemp(path.join(os.tmpdir(), "leifui-atelier-"))); // echter Pfad: Auf dem Mac ist der Temp-Ordner eine Verknüpfung, und Gemini liest nur aus seinem Ordner
   try {
     const pfade = [];
     for (const [i, b] of bilder.entries()) { const p = path.join(tmp, `bild-${i + 1}.${b.media_type.split("/")[1].replace("jpeg", "jpg")}`); await writeFile(p, Buffer.from(b.data, "base64")); pfade.push(p); }
@@ -57,25 +58,6 @@ export async function kiFragen({ system, text, schema, bilder = [], anbieter = p
       return a;
     } catch (e) { if (i >= kette.length - 1 || !istFatalerJurorFehler(e.message)) throw e; }
   }
-}
-
-// ---------------------------------------------------------------- Bildgenerator
-export const bildgeneratorBereit = () => String(process.env.GEMINI_API_KEY || "").length >= 20;
-
-/** Ein Bild über die Gemini-API mit dem Schlüssel des Nutzers. Wiederholt nie von selbst (jeder Aufruf kann kosten). */
-export async function bildErzeugen(beschreibung, { holen = fetch } = {}) {
-  if (!bildgeneratorBereit()) throw new Error("Für Bilder fehlt GEMINI_API_KEY (Schlüssel aus Google AI Studio als Umgebungsvariable).");
-  const modell = process.env.GEMINI_BILDMODELL || "gemini-2.5-flash-image";
-  if (!/^[a-z0-9.-]+$/i.test(modell)) throw new Error("Ungültiger Modellname in GEMINI_BILDMODELL.");
-  const r = await holen(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
-    method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text: String(beschreibung).slice(0, 1500) }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }), signal: AbortSignal.timeout(120000),
-  });
-  const j = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(r.status === 402 ? "Bildgenerator: Das Guthaben in Google AI Studio ist aufgebraucht (402)." : r.status === 429 ? "Bildgenerator: Kontingent erschöpft (429)." : `Bildgenerator: Anfrage abgelehnt (${r.status}). ${String(j?.error?.message || "").slice(0, 200)}`);
-  const d = (j?.candidates?.[0]?.content?.parts || []).map((t) => t.inlineData || t.inline_data).find((x) => x?.data);
-  if (!d) throw new Error("Der Bildgenerator hat kein Bild geliefert.");
-  return { media_type: d.mimeType || d.mime_type, data: d.data };
 }
 
 // ---------------------------------------------------------------- Browser
@@ -167,15 +149,33 @@ export async function browserHolen() {
 export async function browserSchliessen() { clearTimeout(schliessUhr); const b = browser; browser = null; await b?.close().catch(() => {}); }
 
 export const ANSICHT = { desktop: { viewport: { width: 1280, height: 800 } }, handy: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
+const angemeldet = new WeakSet();
+/** Gibt LeifUIs Browser die Anmeldung, die der Mensch in der Vorschau hat. Sonst zeigten alle Aufnahmen nur die Anmeldeseite. */
+async function anmeldungSetzen(k, { basis, anmeldung: a }) {
+  if (!a || angemeldet.has(k)) return;
+  angemeldet.add(k);
+  for (const c of a.cookies) await k.addCookies([{ ...c, url: basis }]).catch(() => {}); // ein ungültiges hält die übrigen nicht auf
+  await k.addInitScript(({ basis, lokal, sitzung }) => {
+    if (location.origin !== basis) return;
+    try { for (const [ort, werte] of [[localStorage, lokal], [sessionStorage, sitzung]]) for (const [n, w] of Object.entries(werte)) if (ort.getItem(n) === null) ort.setItem(n, w); } catch {}
+  }, { basis, lokal: a.lokal, sitzung: a.sitzung });
+}
+/** @returns {Promise<string>} Hinweis, wenn statt der Seite eine Anmeldung erscheint, sonst "" */
 async function appOeffnen(k, seite, quelle, s, geraet) {
   // Das Cookie öffnet nur LeifUIs lokale Vorschau; sie reicht die App durch.
   await k.addCookies([{ ...quelle.cookie, url: quelle.basis, sameSite: "Strict", httpOnly: true }]);
-  const ziel = new URL(s?.pfad || "/", quelle.basis);
+  const ziel = appSeite(quelle.basis, s?.pfad);
   if (geraet !== "desktop") ziel.searchParams.set("studio-touch", "1");
+  await anmeldungSetzen(k, quelle);
+  await seite.goto("about:blank"); // unterscheiden sich zwei Seiten nur im „#“, lädt der Browser sonst nicht und liefert keine Antwort
   const r = await seite.goto(ziel.href, { waitUntil: "load", timeout: 30000 }).catch(() => null);
   if (!r || r.status() >= 500) throw new Error("Die App antwortet nicht. Läuft sie unter der angegebenen Adresse?");
-  await seite.waitForTimeout(900);
-  if (quelle.css) await seite.addStyleTag({ content: quelle.css });
+  // Router-Apps zeichnen oder leiten erst um, wenn ihr Server geantwortet hat; Apps, die dauernd nachfragen, hält das höchstens 5 s auf.
+  await Promise.all([seite.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {}), seite.waitForTimeout(900)]);
+  // Wie in der Bridge: hinter <head>, damit spät geladene Stile der App nicht dahinter landen.
+  if (quelle.css) await seite.evaluate((css) => { const e = document.createElement("style"); e.textContent = css; document.documentElement.append(e); }, quelle.css);
+  const hier = await seite.evaluate(() => (document.querySelector("input[type=password]") ? location.pathname + location.hash : null)).catch(() => null);
+  return hier && hier !== ziel.pathname + ziel.hash ? `Statt „${s?.titel || ziel.pathname}“ zeigt die App ihre Anmeldung. Im Atelier-Fenster ein Design öffnen, in der App anmelden und noch einmal starten.` : "";
 }
 
 /** Zeigt eine Seite eines Entwurfs oder der laufenden App und wartet, bis sie ruhig ist. */
@@ -199,7 +199,9 @@ function appMerkmale() {
     const r = e.getBoundingClientRect();
     if (r.width < 8 || r.height < 8 || e.closest("svg") || (e.id || "").startsWith("__")) continue;
     const klasse = [...e.classList].find((c) => /^[a-z][\w-]*$/i.test(c) && !/^(?:is|js)-/.test(c));
-    const sel = e.id && /^[a-z][\w-]*$/i.test(e.id) ? `#${e.id}` : klasse ? `${e.tagName.toLowerCase()}.${klasse}` : /^(?:BUTTON|A|INPUT|H1|H2|H3|NAV|HEADER|MAIN|FOOTER|UL|LI|P|SECTION)$/.test(e.tagName) ? e.tagName.toLowerCase() : null;
+    // CSS-Module („_knopf_1x9zz_12“): Der Hash ändert sich mit jeder Änderung an der Datei, der Name darin nicht.
+    const modul = klasse ? null : [...e.classList].map((c) => /^_(.+)_[a-z0-9]{3,6}_\d+$/i.exec(c)?.[1]).find(Boolean);
+    const sel = e.id && /^[a-z][\w-]*$/i.test(e.id) ? `#${e.id}` : modul ? `${e.tagName.toLowerCase()}[class*="_${modul}_"]` : klasse ? `${e.tagName.toLowerCase()}.${klasse}` : /^(?:BUTTON|A|INPUT|H1|H2|H3|NAV|HEADER|MAIN|FOOTER|UL|LI|P|SECTION)$/.test(e.tagName) ? e.tagName.toLowerCase() : null;
     if (!sel) continue;
     const z = zaehler.get(sel) || { n: 0, flaeche: 0, text: "", b: Math.round(r.width), h: Math.round(r.height) };
     z.n++; z.flaeche += r.width * r.height; z.text ||= (e.innerText || "").trim().replace(/\s+/g, " ").slice(0, 24); zaehler.set(sel, z);
@@ -212,8 +214,8 @@ export async function appLesen({ quelle, seite: s, geraet = "handy" }) {
   const b = await browserHolen(), k = await b.newContext({ ...ANSICHT[geraet === "desktop" ? "desktop" : "handy"], bypassCSP: true, reducedMotion: "reduce", locale: "de-DE" });
   try {
     const seite = await k.newPage();
-    await appOeffnen(k, seite, quelle, s, geraet);
-    return { ...(await seite.evaluate(appMerkmale)), bild: { media_type: "image/jpeg", data: (await seite.screenshot({ type: "jpeg", quality: 82 })).toString("base64") } };
+    const hinweis = await appOeffnen(k, seite, quelle, s, geraet);
+    return { hinweis, ...(await seite.evaluate(appMerkmale)), bild: { media_type: "image/jpeg", data: (await seite.screenshot({ type: "jpeg", quality: 82 })).toString("base64") } };
   } finally { await k.close().catch(() => {}); }
 }
 

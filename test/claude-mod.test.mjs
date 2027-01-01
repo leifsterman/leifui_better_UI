@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -53,6 +53,17 @@ test("Claude-Mod: startet nie Code aus dem offenen Projekt", async () => {
     const r = await promisify(execFile)(process.execPath, [path.join(mod, "mod", "bruecke.mjs"), "verfahren", "verbindung"], { cwd: projekt, env }).catch((e) => e);
     assert.equal(r.code, 3); assert.equal(r.stdout, ""); assert.match(r.stderr, /nicht zu finden/);
   } finally { await rm(t, { recursive: true, force: true, maxRetries: 3 }); }
+});
+
+test("Start über eine Verknüpfung: Befehl, MCP-Server und Brücke laufen wirklich los", async () => {
+  // Auf dem Mac ist schon der Temp-Ordner eine Verknüpfung; bei anderen liegt ~/.claude in einem verknüpften Ordner.
+  const t = await mkdtemp(path.join(os.tmpdir(), "leifui-verknuepft-")), hier = path.join(t, "leifui");
+  try {
+    await symlink(PAKET, hier, "junction");
+    const starten = (datei, argumente, eingabe = "") => new Promise((ok) => { const k = execFile(process.execPath, [path.join(hier, ...datei), ...argumente], { env: { ...process.env, LEIFUI_HEIM: path.join(t, "heim") } }, (e, aus) => ok(aus)); k.stdin.end(eingabe); });
+    const [befehl, mcp, bruecke] = await Promise.all([starten(["src", "cli.mjs"], ["--version"]), starten(["src", "leifui-mcp.mjs"], [], `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`), starten(["claude-mod", "bruecke.mjs"], ["--version"])]);
+    assert.match(befehl, /^leifui-tools v/); assert.match(mcp, /leifui_atelier/); assert.match(bruecke, /^leifui-tools v/);
+  } finally { await unlink(hier); /* erst die Verknüpfung selbst: So läuft das Löschen nie in den echten Ordner */ await rm(t, { recursive: true, force: true, maxRetries: 3 }); }
 });
 
 test("App: merkt sich nur einen dauerhaften Ort", async () => {

@@ -113,16 +113,29 @@ die KI je Design ein JSX-Modul, das mit esbuild gebaut wird. Wählbar: Base UI, 
 - **Grenzen:** Fassungen einzelner Bereiche (Kommentare gehen), Bilder, Impeccable-Messung und das feste Verfahren
   gibt es für React-Entwürfe noch nicht.
 
-## Bilder vom Bildgenerator
+## Erst Bild, dann Code
 
-Nur auf Knopfdruck und nur dort, wo ein Bild die Entscheidung trägt:
+Der Gedanke stammt aus [Impeccable](https://impeccable.style) (Paul Bakaus, Apache-2.0): Ein Bildgenerator entwirft freier als
+eine KI, die gleich HTML schreibt. Umsetzung, Texte und Messung sind LeifUIs eigene; übernommen wurde nichts.
+
+LeifUI ruft dabei **kein Bildmodell** auf. Das Bild lässt der Mensch in einem Programm seiner Wahl malen.
+
+1. **Bildaufträge:** Die KI schreibt ein bis vier fertige Texte mit verschiedenem Aufbau, Farben und Inhalt.
+2. **Malen:** Der Mensch kopiert einen Auftrag, lässt ihn malen und fügt das Bild ein (Ziehen, Strg+V oder Datei). Ein eigenes Bild oder eine Skizze geht auch ohne Auftrag.
+3. **Messen:** Farben und Flächen liest der Browser aus dem Bild. Die KI benennt Aufbau, Schrift und Bildteile; ihre Farben rasten auf den gemessenen ein.
+4. **Bauen:** Es entsteht ein normales Design mit klickbaren Seiten. Fotos und Zeichnungen werden aus dem Bild ausgeschnitten, Texte sind immer echter Text.
+5. **Angleichen:** Bild und Design werden im Browser verglichen (Farbe und Aufbau, 0 bis 100). Bis zu zwei Runden bessern nach; eine Runde bleibt nur, wenn die Nähe steigt und kein neuer Messfehler entsteht.
+
+Die Nähe ist ein grober Anhaltspunkt, kein Urteil über die Qualität. Ein Querformat wird für ein Handy-Design abgelehnt und umgekehrt.
+
+## Bilder im Design
+
+Auch hier malt der Mensch selbst, LeifUI schreibt den Auftrag:
 
 - **Stimmungsbild** je Richtung, um Stile besser zu vergleichen,
 - **Bildplätze** im Design (`src="bild:name"`), die bis dahin als ruhige Fläche mit Beschreibung stehen.
 
-Anbieter ist die Gemini-API mit eigenem Schlüssel (`GEMINI_API_KEY`). Ohne Schlüssel bleibt alles andere nutzbar.
-Bei Fehlern wird nie automatisch wiederholt, weil jeder Aufruf Geld kosten kann. An den Anbieter geht nur die
-Bildbeschreibung, keine Kommentare und keine Screenshots.
+Unter „Stil“ stehen dafür „Auftrag kopieren“ und „Bild einsetzen“. Das Bild bleibt im Projekt.
 
 ## Wo man damit arbeitet
 

@@ -62,7 +62,7 @@
     return c.toDataURL("image/jpeg", 0.88);
   }
   const feldVon = (name) => (S.f[name] ||= { text: "", bilder: [] });
-  function bilderFeld(name, { beschriftung, platzhalter = "", zeilen = 3, klasse = "" }) {
+  function bilderFeld(name, { beschriftung, platzhalter = "", zeilen = 3, klasse = "", nurText = false }) {
     const f = feldVon(name), bilder = el("div", { class: "bilder" }), id = `feld-${name}`;
     const malen = () => bilder.replaceChildren(...f.bilder.map((b, i) => el("figure", {}, el("img", { src: b, alt: `Bild ${i + 1}` }), el("button", { type: "button", "aria-label": `Bild ${i + 1} entfernen`, onclick: () => { f.bilder.splice(i, 1); malen(); } }, "×"))));
     const dazu = async (dateien) => {
@@ -70,13 +70,34 @@
       malen();
     };
     const datei = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", multiple: true, hidden: true, onchange: (e) => { dazu([...e.target.files]); e.target.value = ""; } });
-    const text = el("textarea", { class: `feld ${klasse}`, id, "data-feld": name, rows: String(zeilen), placeholder: platzhalter, oninput: (e) => { f.text = e.target.value; }, onpaste: (e) => { const b = [...e.clipboardData.files]; if (b.length) { e.preventDefault(); dazu(b); } } });
+    const text = el("textarea", { class: `feld ${klasse}`, id, "data-feld": name, rows: String(zeilen), placeholder: platzhalter, oninput: (e) => { f.text = e.target.value; }, onpaste: (e) => { const b = [...e.clipboardData.files]; if (b.length && !nurText) { e.preventDefault(); dazu(b); } } });
     text.value = f.text;
     malen();
     const a = el("div", { class: "ablage", ondragover: (e) => { e.preventDefault(); a.classList.add("zieht"); }, ondragleave: () => a.classList.remove("zieht"), ondrop: (e) => { e.preventDefault(); a.classList.remove("zieht"); dazu([...e.dataTransfer.files]); } },
-      el("label", { class: "beschriftung", for: id }, beschriftung), text, bilder,
-      el("div", { class: "reihe" }, knopf("Bild anhängen", () => datei.click()), el("span", { class: "klein" }, "oder mit Strg+V einfügen"), datei));
+      el("label", { class: "beschriftung", for: id }, beschriftung), text, !nurText && bilder,
+      !nurText && el("div", { class: "reihe" }, knopf("Bild anhängen", () => datei.click()), el("span", { class: "klein" }, "oder mit Strg+V einfügen"), datei));
     return a;
+  }
+  const bildAdresse = (name) => `/atelier/bild?projekt=${encodeURIComponent(S.p.id)}&name=${encodeURIComponent(name)}&t=${TOKEN}`;
+  /** Ein Platz für genau ein Bild: Datei wählen, hineinziehen oder einfügen. beim(bild) speichert es. */
+  function bildPlatz(beim, { text = "Bild wählen", name = text, klasse = "", inhalt = [] } = {}) {
+    const nimm = async (dateien) => {
+      const d = [...dateien].find((x) => x.type.startsWith("image/"));
+      if (!d) { melden("Das ist kein Bild. Möglich sind PNG, JPEG oder WebP."); return; }
+      w.classList.add("laedt");
+      try { await beim(await bildLesen(d)); } catch (e) { melden(e.message); }
+      w.classList.remove("laedt");
+    };
+    const datei = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true, onchange: (e) => { if (e.target.files.length) nimm(e.target.files); e.target.value = ""; } });
+    const w = el("div", { class: `bildplatz ${klasse}`, onpaste: (e) => { if (e.clipboardData.files.length) { e.preventDefault(); e.stopPropagation(); nimm(e.clipboardData.files); } }, ondragover: (e) => { e.preventDefault(); w.classList.add("zieht"); }, ondragleave: () => w.classList.remove("zieht"), ondrop: (e) => { e.preventDefault(); w.classList.remove("zieht"); nimm(e.dataTransfer.files); } },
+      ...inhalt, knopf(text, () => datei.click(), "", { "aria-label": name }), datei);
+    w.nimm = nimm;
+    return w;
+  }
+  async function kopieren(text, e) {
+    const k = e.currentTarget, vorher = k.textContent;
+    try { await navigator.clipboard.writeText(text); k.textContent = "Kopiert"; setTimeout(() => { k.textContent = vorher; }, 2000); }
+    catch { zeigen(el("h2", {}, "Bitte von Hand kopieren"), el("pre", { tabIndex: 0 }, text)); }
   }
   const feldLeeren = (name) => { S.f[name] = { text: "", bilder: [] }; };
   function zaehler(name, std, min, max, beschriftung) {
@@ -114,12 +135,13 @@
   }
   function uebernehmenStand(z) {
     const vorher = S.p;
-    Object.assign(S, { version: z.version, projekte: z.projekte, jobs: z.jobs, vorschauPort: z.vorschauPort, max: z.max, bildgenerator: z.bildgenerator, standardKriterien: z.standardKriterien, bibliotheken: z.bibliotheken || [], phasen: z.phasen || [] });
+    Object.assign(S, { version: z.version, projekte: z.projekte, jobs: z.jobs, vorschauPort: z.vorschauPort, max: z.max, standardKriterien: z.standardKriterien, bibliotheken: z.bibliotheken || [], phasen: z.phasen || [] });
     S.p = z.projekt;
     if (vorher?.id !== S.p?.id) { Object.assign(S, { wahl: S.p?.gewaehlt || null, gruppe: null, seite: null, bereich: null, runde: null, nr: null, stand: null, pc: S.p?.geraet === "desktop", infoKey: "" }); for (const j of S.jobs) if (j.ende) S.gemeldet.add(j.id); }
     const v = lauf(), alt = vorher?.id === S.p?.id ? vorher?.verfahren?.at(-1) : null;
     if (v && (vorher?.id !== S.p.id || alt?.id !== v.id || (alt.status !== v.status && v.status === "entscheiden"))) Object.assign(S, { ansicht: "verfahren", runde: null, nr: null, stand: null, waehlen: false });
     else if (S.ansicht === "verfahren" && !v) S.ansicht = "vergleich";
+    if (vorher?.id !== S.p?.id && S.p?.bildentwuerfe?.length && !S.p.knoten.length) S.ansicht = "bilder";
     document.title = v?.status === "entscheiden" ? "Du bist dran: LeifUI" : "LeifUI Atelier";
     if (S.p && !design()) { S.wahl = (S.p.knoten.find((k) => !k.verworfen) || S.p.knoten[0])?.id || null; S.gruppe = gruppeVon(design()); }
     if (S.p && !S.p.seiten.some((s) => s.id === S.seite)) S.seite = S.p.seiten[0]?.id || null;
@@ -128,6 +150,7 @@
       S.gemeldet.add(j.id);
       if (j.fehler.length) melden(`${j.titel}: ${j.fehler[0]}${j.fehler.length > 1 ? ` (und ${j.fehler.length - 1} weitere)` : ""}`);
       if (j.art === "bereich" && j.knoten === S.wahl && j.status !== "fehler") { S.runde = S.p.bereichsrunden.filter((r) => r.knoten === j.knoten).at(-1)?.id || null; S.nr = null; S.ansicht = "einzeln"; }
+      if (j.art === "ausbild" && S.ansicht === "bilder") { const neu = S.p.knoten.find((k) => k.job === j.id && k.seiten.length); if (neu) Object.assign(S, { wahl: neu.id, gruppe: null, ansicht: "einzeln", tafel: "stil" }); }
     }
     malen();
   }
@@ -144,13 +167,27 @@
   // ---- Rahmen (Geräte mit echter, klickbarer Vorschau)
   const rahmen = new Map();
   const standVon = (k) => S.stand != null && k.id === S.wahl && S.ansicht === "einzeln" ? S.stand : k.stand;
+  /** Seite der App. Verkettet statt aufgelöst: „//fremd“ oder „javascript:“ aus einer Projektdatei bleibt so ein Pfad der App. */
+  const appSeite = (pfad) => new URL(`${appAdresse()}/${String(pfad || "/").replace(/^[\s\\/]+/, "")}`);
   function adresse(k, { runde = null, nr = null } = {}) {
-    if (istApp()) { const pfad = S.p.seiten.find((s) => s.id === S.seite)?.pfad || "/"; return `${appAdresse()}${pfad.startsWith("/") ? "" : "/"}${pfad}${S.pc ? "" : `${pfad.includes("?") ? "&" : "?"}studio-touch=1`}`; }
+    if (istApp()) { const u = appSeite(S.p.seiten.find((s) => s.id === S.seite)?.pfad); if (!S.pc) u.search += `${u.search ? "&" : "?"}studio-touch=1`; return u.href; }
     const q = new URLSearchParams({ projekt: S.p.id, design: k.id, stand: standVon(k), b: Object.values(k.bilder).join(".") });
     if (runde) { q.set("runde", runde); q.set("nr", nr); }
     return `/atelier/entwurf?${q}`;
   }
+  /** Adresse einer App-Seite ohne LeifUIs Zusatz, zum Vergleichen. */
+  const ortVon = (pfad) => { const u = appSeite(pfad); return u.pathname.replace(/\/+$/, "") + u.search.replace(/[?&]studio-touch=1/, "") + u.hash; };
+  /** Der Mensch klickt sich in der App weiter: Reiter, Auswahl und Kommentare gehören ab dann zur neuen Seite. */
+  function ortMerken(t, url) {
+    t.ort = ortVon(url);
+    const s = S.p.seiten.find((x) => ortVon(x.pfad || "/") === t.ort);
+    if (!s || s.id === S.seite || S.ansicht !== "einzeln" || !t.x.einzeln) return;
+    Object.assign(S, { seite: s.id, bereich: null });
+    t.src = adresse(t.x.k); // schon da, nicht neu laden
+    malen();
+  }
   function liste() {
+    if (S.ansicht === "bilder") return [];
     if (S.ansicht === "verfahren") {
       const v = lauf(), platz = (k) => v.auswertung?.plaetze.findIndex((p) => v.entwuerfe[p.i]?.knoten === k.id) ?? -1;
       const ks = v.status === "entscheiden" ? v.finale.map((id) => design(id)) : S.p.knoten.filter((k) => k.verfahren === v.id);
@@ -200,12 +237,14 @@
       }
     } else {
       const src = adresse(k, x.r && x.nr != null ? { runde: x.r.id, nr: x.nr } : {});
-      if (!t.rahmen) {
+      // Der Name überlebt das Neuladen in der App. Er gilt nur, wenn ihn der Rahmen von Anfang an trägt.
+      const name = istApp() && !S.pc ? "leifui-touch" : null;
+      if (!t.rahmen || (t.src !== src && t.rahmen.getAttribute("name") !== name)) {
         // Auch die App-Vorschau darf die Oberfläche nicht wegnavigieren (kein „top-navigation“).
-        t.rahmen = el("iframe", { title: `${t.titel.textContent}, klickbare Vorschau`, allow: istApp() ? VORSCHAU.dataset.rechte : null, sandbox: istApp() ? "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation" : "allow-scripts" });
+        t.rahmen = el("iframe", { name, title: `${t.titel.textContent}, klickbare Vorschau`, allow: istApp() ? VORSCHAU.dataset.rechte : null, sandbox: istApp() ? "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation allow-storage-access-by-user-activation" : "allow-scripts" });
         t.geraet.replaceChildren(t.rahmen);
       }
-      if (t.src !== src) { t.src = src; t.bereit = false; t.css = null; if (istApp()) t.rahmen.src = src; else entwurfLaden(t, src); }
+      if (t.src !== src) { t.src = src; t.bereit = false; t.css = null; t.ort = null; if (istApp()) t.rahmen.src = src; else entwurfLaden(t, src); }
       else if (t.bereit && t.seite !== S.seite && !istApp()) { t.seite = S.seite; senden(t, { typ: "atelier:geh", seite: S.seite }); }
       Object.assign(t.rahmen.style, { width: `${g.b}px`, height: `${g.h}px`, transform: `scale(${g.z})` });
       if (t.bereit) rahmenLage(t);
@@ -238,7 +277,7 @@
     const { k, r, nr, v } = t.x, aktiv = S.ansicht === "einzeln" && (t.x.einzeln || r);
     if (istApp()) {
       const da = aktiv && !r && S.tafel === "bereich" && !S.waehlen && S.bereich?.selektor, key = `${k.id}:${standVon(k)}:${r?.id}:${nr}:${da || ""}`;
-      if (t.css !== key) { t.css = key; const i = await ruf(`design?projekt=${encodeURIComponent(S.p.id)}&design=${k.id}`).catch(() => null); if (t.css === key) senden(t, { typ: "leifui:css", css: `${i?.css || ""}\n${v?.css || ""}${da ? `\n${da}{outline:3px solid #111!important;outline-offset:3px;box-shadow:0 0 0 3px #ffd93d!important}` : ""}`, aktiv: true }); }
+      if (t.css !== key) { t.css = key; const i = await ruf(`design?projekt=${encodeURIComponent(S.p.id)}&design=${k.id}&stand=${standVon(k)}`).catch(() => null); if (t.css === key) senden(t, { typ: "leifui:css", css: `${i?.css || ""}\n${v?.css || ""}${da ? `\n${da}{outline:3px solid #111!important;outline-offset:3px;box-shadow:0 0 0 3px #ffd93d!important}` : ""}`, aktiv: true }); }
       senden(t, { typ: "leifui:inspektor", aktiv: S.waehlen && aktiv });
       return;
     }
@@ -249,7 +288,9 @@
   addEventListener("message", (e) => {
     const t = [...rahmen.values()].find((x) => x.rahmen && x.rahmen.contentWindow === e.source), d = e.data;
     if (!t || typeof d?.typ !== "string" || (istApp() && e.origin !== appAdresse())) return;
-    if (d.typ === "atelier:bereit" || d.typ === "leifui:bereit") { t.bereit = true; t.seite = S.seite; t.css = null; if (!istApp() && S.seite) senden(t, { typ: "atelier:geh", seite: S.seite }); rahmenLage(t); if (t.x.r?.bereich) senden(t, { typ: "atelier:zeige", bereich: t.x.r.bereich }); }
+    // Ein Wechsel nur im „#“ lädt nicht neu: Dann meldet sich die Bridge kein zweites Mal als bereit.
+    if (d.typ === "leifui:ort") { ortMerken(t, d.url); if (!t.bereit) { t.bereit = true; rahmenLage(t); } }
+    else if (d.typ === "atelier:bereit" || d.typ === "leifui:bereit") { if (istApp()) ortMerken(t, d.url); t.bereit = true; t.seite = S.seite; t.css = null; if (!istApp() && S.seite) senden(t, { typ: "atelier:geh", seite: S.seite }); rahmenLage(t); if (t.x.r?.bereich) senden(t, { typ: "atelier:zeige", bereich: t.x.r.bereich }); }
     else if (d.typ === "atelier:seite") { if (!t.bereit) return; t.seite = d.seite; if (S.ansicht === "einzeln" && t.x.einzeln && d.seite !== S.seite) { S.seite = d.seite; S.bereich = null; malen(); } }
     else if (d.typ === "atelier:fehlt") { const s = S.p.seiten.find((x) => x.id === d.seite); if (s && S.ansicht === "einzeln") { S.tafel = "varianten"; malen(); } }
     else if (d.typ === "atelier:bereich") { S.bereich = { bereich: d.bereich, seite: d.seite, stelle: d.stelle }; S.tafel = "bereich"; S.waehlen = false; tafelZeigen(true); malen(); senden(t, { typ: "atelier:zeige", bereich: d.bereich }); }
@@ -269,8 +310,8 @@
   // ---- Malen
   function malen() {
     const leer = !S.p || S.neu;
-    $("#start").hidden = !leer; $("#werkraum").hidden = leer; $("#ansicht").hidden = leer; const schmal = !leer && (S.ansicht === "verfahren" || gebunden());
-    $("#uebergeben").hidden = leer || gebunden() || !S.p.knoten.some((k) => k.seiten.length);
+    $("#start").hidden = !leer; $("#werkraum").hidden = leer; $("#ansicht").hidden = leer; const schmal = !leer && (S.ansicht === "verfahren" || S.ansicht === "bilder" || gebunden());
+    $("#uebergeben").hidden = leer || gebunden() || S.ansicht === "bilder" || !S.p.knoten.some((k) => k.seiten.length);
     $("#baum-auf").hidden = leer || schmal; $("#tafel-auf").hidden = leer || schmal; $("#werkraum").classList.toggle("ablauf", schmal);
     kopfMalen();
     if (leer) { if (!$("#start").firstChild) startMalen(); return; }
@@ -285,7 +326,7 @@
       w.value = S.neu ? "+" : S.p?.id || "+";
     }
     const k = design();
-    for (const b of document.querySelectorAll("#ansicht button")) { b.setAttribute("aria-current", String(b.dataset.ansicht === S.ansicht)); if (b.dataset.ansicht === "einzeln") { b.hidden = !k?.seiten.length || (gebunden() && S.ansicht !== "einzeln"); if (k) b.textContent = k.verdeckt ? k.titel : `Design ${k.nr}: ${k.titel}`; } else b.hidden = b.dataset.ansicht === "verfahren" ? !lauf() : gebunden(); }
+    for (const b of document.querySelectorAll("#ansicht button")) { b.setAttribute("aria-current", String(b.dataset.ansicht === S.ansicht)); if (b.dataset.ansicht === "einzeln") { b.hidden = !k?.seiten.length || (gebunden() && S.ansicht !== "einzeln"); if (k) b.textContent = k.verdeckt ? k.titel : `Design ${k.nr}: ${k.titel}`; } else b.hidden = b.dataset.ansicht === "verfahren" ? !lauf() : gebunden() || (b.dataset.ansicht === "bilder" && !S.p?.bildentwuerfe?.length && S.ansicht !== "bilder"); }
     auftragMalen();
   }
   function auftragMalen() {
@@ -317,7 +358,7 @@
 
   function leisteMalen() {
     const k = design(), l = $("#leiste"), r = S.runde && S.p.bereichsrunden.find((x) => x.id === S.runde);
-    const key = JSON.stringify([S.ansicht, S.gruppe, S.wahl, S.seite, S.pc, S.waehlen, S.runde, S.nr, S.stand, k?.stand, k?.seiten, S.p.seiten, S.p.knoten.map((x) => [x.eltern, x.verworfen]), r?.uebernommen, S.p.verfahren?.map((v) => [v.id, v.status, v.phase, v.gesehen, v.fehler])]);
+    const key = JSON.stringify([S.ansicht, S.gruppe, S.wahl, S.seite, S.pc, S.waehlen, S.runde, S.nr, S.stand, k?.stand, k?.seiten, S.p.seiten, S.p.knoten.map((x) => [x.eltern, x.verworfen]), r?.uebernommen, S.p.verfahren?.map((v) => [v.id, v.status, v.phase, v.gesehen, v.fehler]), S.ansicht === "bilder" && [S.p.bildentwuerfe, laufend("bildentwuerfe")?.id, laufend("ausbild")?.id]]);
     if (l.dataset.key === key) return;
     l.dataset.key = key;
     bandMalen(k, r);
@@ -326,6 +367,10 @@
     if (S.ansicht === "verfahren") {
       const v = lauf(), i = v.status === "fertig" ? 99 : S.phasen.findIndex((p) => p.id === v.phase);
       l.replaceChildren(el("ol", { class: "schritte", "aria-label": "Ablauf" }, S.phasen.filter((p) => p.id !== "reparieren" || v.plan.reparaturen).map((p) => { const n = S.phasen.indexOf(p); return el("li", { class: n < i ? "fertig" : n === i ? "jetzt" : "", "aria-current": n === i ? "step" : null, title: p.text }, el("i", { "aria-hidden": "true" }, n < i ? "✓" : ""), el("span", {}, p.titel), n < i && el("span", { class: "nur-vorlesen" }, " (fertig)")); })), geraet);
+      return;
+    }
+    if (S.ansicht === "bilder") {
+      l.replaceChildren(el("span", {}, "Erst das Bild, dann der Code"), el("div", { class: "schub" }, knopf("Weitere Bildaufträge", bildDialog, "", { disabled: Boolean(laufend("bildentwuerfe")) })));
       return;
     }
     if (S.ansicht === "vergleich") {
@@ -340,7 +385,7 @@
     }
     l.replaceChildren(...[el("span", { class: "vorsatz" }, "Seite der App"), el("div", { class: "reiter", role: "group", "aria-label": "Seiten" }, S.p.seiten.map((s) => {
       const da = k?.seiten.includes(s.id);
-      return el("button", { type: "button", class: da ? "" : "offen", title: da ? null : "Noch nicht entworfen", "aria-current": String(s.id === S.seite), onclick: () => { if (!da) { S.tafel = "varianten"; tafelZeigen(true); } else { S.seite = s.id; S.bereich = null; } malen(); } }, s.titel);
+      return el("button", { type: "button", class: da ? "" : "offen", title: da ? null : "Noch nicht entworfen", "aria-current": String(s.id === S.seite), onclick: () => { if (!da) { S.tafel = "varianten"; tafelZeigen(true); } else { S.seite = s.id; S.bereich = null; if (istApp()) for (const t of rahmen.values()) if (t.ort != null && t.ort !== ortVon(s.pfad || "/")) t.src = ""; } malen(); } }, s.titel);
     })),
     !gebunden() && !S.waehlen && S.stand == null && k?.seiten.length > 0 && knopf("Bereich ändern", () => bereichWaehlen(true)), geraet].filter(Boolean));
   }
@@ -353,6 +398,10 @@
     if (S.ansicht === "verfahren" && v.status === "läuft") zeige("", [el("b", {}, `${phase.titel}. `), phase.text, " Das Fenster darf zu, es läuft weiter."]);
     else if (S.ansicht === "verfahren" && v.status === "entscheiden") zeige("jetzt", [el("b", {}, "Probiere die Entwürfe aus und nimm deinen Favoriten. "), v.gesehen ? v.satz : "Wer sie gemacht hat und was die Jury sagt, siehst du danach."], !v.gesehen && knopf("Ergebnis jetzt schon zeigen", (e) => tun("aufdecken", {}, e), "leise", { title: "Deine Wahl gilt dann nicht mehr als unabhängig. Das steht im Protokoll." }));
     else if (S.ansicht === "verfahren" && v.status !== "fertig") zeige("halt", [el("b", {}, `Angehalten bei „${phase.titel}“. `), v.fehler || "Fertiges bleibt erhalten."], knopf("Fortsetzen", (e) => tun("verfahren-fortsetzen", {}, e), "haupt"));
+    else if (S.ansicht === "bilder" && laufend("bildentwuerfe")) zeige("", [el("b", {}, "LeifUI schreibt die Bildaufträge. "), "Das dauert ein bis zwei Minuten."]);
+    else if (S.ansicht === "bilder" && laufend("ausbild")) zeige("", [el("b", {}, "Das Bild wird gebaut. "), "LeifUI misst es aus, schreibt den Code und vergleicht beides. Danach öffnet sich das Design."]);
+    else if (S.ansicht === "bilder" && S.p.bildentwuerfe?.some((e) => e.bild && !e.knoten)) zeige("jetzt", [el("b", {}, "Bau das Bild, das dir am besten gefällt. "), "Weitere Bilder kannst du jederzeit einfügen."]);
+    else if (S.ansicht === "bilder" && S.p.bildentwuerfe?.some((e) => !e.bild)) zeige("jetzt", [el("b", {}, "Kopiere einen Auftrag und lass ihn in einem Bildprogramm deiner Wahl malen. "), "Das fertige Bild fügst du hier ein."]);
     else if (einzeln && gebunden()) zeige(zurWahl(k) ? "jetzt" : "", [el("b", {}, `${k?.titel}. `), "Klick dich durch wie in der echten App."], zurWahl(k) && knopf("Diesen nehmen", (e) => nehmen(k, e), "haupt"), knopf("Zurück", () => { S.ansicht = "verfahren"; malen(); }));
     else if (einzeln && S.waehlen) zeige("jetzt", el("b", {}, "Tippe jetzt in der App auf den Bereich, der anders werden soll."), knopf("Abbrechen", () => bereichWaehlen(false)));
     else if (einzeln && r) zeige("", [el("b", {}, S.nr != null ? `Fassung ${S.nr + 1}: ${r.vorschlaege[S.nr]?.titel}` : `${mehrzahl(r.vorschlaege.length, "neue Fassung", "neue Fassungen")} für „${schoen(r.bereich || r.selektor)}“`), ` in Design ${k?.nr}, noch nicht übernommen.`].map((x, i) => (i && r.uebernommen != null && (S.nr == null || r.uebernommen === S.nr) ? ` in Design ${k?.nr}. Übernommen ist Fassung ${r.uebernommen + 1}.` : x)),
@@ -365,8 +414,10 @@
   function flaecheMalen() {
     const f = $("#flaeche"), l = liste();
     f.querySelector(".leer")?.remove();
+    if (S.ansicht !== "bilder") f.querySelector(".bildwand")?.remove();
     if (!l.length) f.querySelector(".ergebnis")?.remove();
     for (const [key, t] of rahmen) if (!l.some((x) => x.key === key)) { t.wurzel.remove(); rahmen.delete(key); }
+    if (S.ansicht === "bilder") return bildwandMalen(f);
     if (!l.length) {
       f.append(el("div", { class: "leer" }, el("h2", {}, "Hier erscheinen deine Designs"), el("p", {}, S.ansicht === "verfahren" ? (S.jobs.some((j) => !j.ende) ? "Zuerst werden Browser und Impeccable vorbereitet und die Seiten der App festgelegt." : "Es gibt noch keine Entwürfe. „Fortsetzen“ macht dort weiter, wo der Lauf stand.") : S.jobs.some((j) => !j.ende) ? "Die KI sucht gerade Ideen im Thema. Danach siehst du jedes Design mit seinen Farben und kurz darauf klickbar." : "Es gibt noch kein Design in dieser Gruppe."),
         S.ansicht !== "verfahren" && !S.jobs.some((j) => !j.ende) && knopf("4 Stilrichtungen entwerfen", (e) => tun("richtungen", { anzahl: 4 }, e), "haupt")));
@@ -381,6 +432,53 @@
       if (f.children[i] !== t.wurzel) f.insertBefore(t.wurzel, f.children[i] || null);
       blattFuellen(t, x, g);
     });
+  }
+
+  // ---- Bildentwürfe: Auftrag kopieren, woanders malen lassen, Bild einfügen, bauen lassen
+  const bildEinfuegen = async (bild, entwurf = null) => { await ruf("bildentwurf", { projekt: S.p.id, entwurf, bilder: [bild] }); melden(""); };
+  function bildwandMalen(f) {
+    const l = S.p.bildentwuerfe || [], schreibt = laufend("bildentwuerfe"), baut = laufend("ausbild"), alt = f.querySelector(".bildwand");
+    const key = JSON.stringify([S.p.id, S.p.geraet, l, schreibt?.id, baut?.id, S.p.knoten.map((k) => [k.id, k.nr, k.status, k.vorlage?.treue?.gesamt])]);
+    if (alt?.dataset.key === key) return;
+    const offen = new Set([...(alt?.querySelectorAll("details[open]") || [])].map((d) => d.dataset.nr)), fokus = alt?.contains(document.activeElement) ? document.activeElement.closest("[data-karte]")?.dataset.karte : null;
+    const karte = (e) => {
+      const k = e.knoten && design(e.knoten), t = k?.vorlage?.treue?.gesamt, einsetzen = (b) => bildEinfuegen(b, e.nr);
+      return el("article", { class: "bildkarte", "data-karte": e.nr },
+        e.bild ? el("button", { type: "button", class: "bildschau", "aria-label": `Bild ${e.nr} groß ansehen`, onclick: () => zeigen(el("img", { class: "bild-gross", src: bildAdresse(e.bild), alt: e.titel })) }, el("img", { src: bildAdresse(e.bild), alt: `Bildentwurf ${e.nr}: ${e.titel}` }))
+          : bildPlatz(einsetzen, { text: "Bild wählen", name: `Bild für Entwurf ${e.nr} wählen`, klasse: "gross", inhalt: [el("p", {}, "Fertiges Bild hierher ziehen oder mit Strg+V einfügen")] }),
+        el("h2", {}, `${e.nr}  ${e.titel}`), e.idee && el("p", {}, e.idee),
+        k?.seiten.length > 0 && el("p", { class: "klein" }, `Gebaut als Design ${k.nr}${t != null ? `, zu ${t} % wie das Bild` : ""}`),
+        el("div", { class: "reihe" },
+          !e.bild && knopf("Auftrag kopieren", (x) => kopieren(e.prompt, x), l.some((y) => y.bild) ? "" : "haupt"),
+          k?.seiten.length > 0 && knopf(`Design ${k.nr} öffnen`, () => oeffnen(k.id)),
+          e.bild && !k?.seiten.length && knopf(baut ? "Bau läuft" : "Dieses Bild bauen", (x) => tun("bauen", { entwurf: e.nr }, x), "haupt", { disabled: Boolean(baut), "aria-label": `Dieses Bild bauen: ${e.nr} ${e.titel}` }),
+          e.bild && bildPlatz(einsetzen, { text: "Anderes Bild", name: `Anderes Bild für Entwurf ${e.nr}`, klasse: "klein-platz" })),
+        e.prompt && el("details", { "data-nr": e.nr, open: offen.has(String(e.nr)) }, el("summary", {}, "Auftrag lesen"), el("p", { class: "auftragstext", lang: "en" }, e.prompt), e.bild && knopf("Auftrag kopieren", (x) => kopieren(e.prompt, x))));
+    };
+    const w = el("div", { class: `bildwand ${S.p.geraet === "desktop" ? "quer" : "hoch"}` }, l.map(karte),
+      schreibt && el("article", { class: "bildkarte" }, el("div", { class: "bildplatz gross" }, el("p", {}, "Neue Bildaufträge entstehen")), el("h2", {}, "Gleich da")),
+      el("article", { class: "bildkarte", "data-karte": "eigen" }, bildPlatz((b) => bildEinfuegen(b), { text: "Eigenes Bild wählen", klasse: "gross", inhalt: [el("p", {}, "Du hast schon ein Bild oder eine Skizze? Hierher ziehen oder mit Strg+V einfügen.")] }), el("h2", {}, "Eigenes Bild")));
+    w.dataset.key = key;
+    alt?.remove(); f.append(w);
+    if (fokus) w.querySelector(`[data-karte="${fokus}"] button`)?.focus({ preventScroll: true });
+  }
+  // Strg+V ohne angeklicktes Feld: Das Bild gehört zur leeren Karte unter dem Zeiger, sonst zur ersten leeren. Ein vorhandenes
+  // Bild ersetzt nur „Anderes Bild“.
+  addEventListener("paste", (e) => {
+    if (e.defaultPrevented || $("#dialog").open || !e.clipboardData?.files.length) return;
+    const start = !$("#start").hidden;
+    if (!start && S.ansicht !== "bilder") return;
+    const ziel = start ? document.querySelector("#start .bildplatz") : document.querySelector(".bildkarte:hover .bildplatz.gross, .bildkarte:focus-within .bildplatz.gross") || document.querySelector(".bildwand .bildplatz.gross");
+    if (ziel?.nimm) { e.preventDefault(); ziel.nimm(e.clipboardData.files); }
+  });
+  function bildDialog() {
+    const n = zaehler("bildAnzahl", 3, 1, S.max.bildentwuerfe || 4, "Anzahl Bildaufträge"), los = knopf("", async (e) => {
+      const f = feldVon("bildWunsch");
+      if (await tun("bildentwuerfe", { anzahl: n.wert(), wunsch: f.text, bilder: f.bilder }, e)) { feldLeeren("bildWunsch"); $("#dialog").close(); tafelZeigen(false); S.ansicht = "bilder"; malen(); }
+    }, "haupt"), text = () => { los.textContent = `${mehrzahl(n.wert(), "Bildauftrag", "Bildaufträge")} schreiben`; };
+    n.addEventListener("anzahl", text); text();
+    zeigen(el("h2", {}, "Erst das Bild, dann der Code"), el("p", {}, "LeifUI schreibt Bildaufträge. Du lässt sie in einem Bildprogramm deiner Wahl malen und fügst das Bild hier ein. Daraus baut LeifUI das klickbare Design."),
+      bilderFeld("bildWunsch", { beschriftung: "Wunsch (freiwillig)", platzhalter: "z. B. ruhiger, mit großer Uhr" }), zaehlerZeile("Anzahl", n), los, knopf("Ich habe schon ein Bild", () => { $("#dialog").close(); tafelZeigen(false); S.ansicht = "bilder"; malen(); }));
   }
 
   // ---- Ergebnis eines Verfahrens: steht über den Entwürfen, sobald gewählt ist oder die Jury aufgedeckt wurde
@@ -454,7 +552,7 @@
     const t = $("#tafel");
     if (!S.p || S.neu) return;
     const k = design(), runden = S.p.bereichsrunden.map((r) => [r.id, r.vorschlaege.length, r.uebernommen]);
-    const key = JSON.stringify([S.tafel, k, S.p.seiten, S.p.kriterien, S.p.gewaehlt, S.p.kommentare, runden, S.bereich, S.seite, S.runde, S.nr, S.stand, S.f.ziel, S.f.kriterienAuf, S.info, S.bildgenerator, S.jobs.filter((j) => !j.ende).map((j) => [j.id, j.art, j.knoten])]);
+    const key = JSON.stringify([S.tafel, k, S.p.seiten, S.p.kriterien, S.p.gewaehlt, S.p.kommentare, runden, S.bereich, S.seite, S.runde, S.nr, S.stand, S.f.ziel, S.f.kriterienAuf, S.info, S.jobs.filter((j) => !j.ende).map((j) => [j.id, j.art, j.knoten])]);
     if (t.dataset.key === key) return;
     t.dataset.key = key;
     const feld = document.activeElement?.dataset?.feld, sel = feld && [document.activeElement.selectionStart, document.activeElement.selectionEnd], oben = t.dataset.reiter === S.tafel ? t.querySelector(".inhalt")?.scrollTop : 0;
@@ -494,6 +592,7 @@
         bilderFeld("wunsch", { beschriftung: "Wunsch (freiwillig)", platzhalter: ziel === "stil" ? "z. B. wärmer, mehr wie ein Notizzettel" : "z. B. Einkaufsliste wichtiger machen" }),
         ziel === "stil" && !istApp() && reactWahl(), los),
       abschnitt("Nach festem Verfahren", el("p", {}, "Mehrere KIs, Messung mit Impeccable, blinde Wahl, Protokoll."), knopf("Verfahren starten", verfahrenDialog, "breit", { disabled: gebunden() })),
+      !istApp() && abschnitt("Erst Bild, dann Code", el("p", {}, "Bild in einem Programm deiner Wahl malen lassen, LeifUI baut es nach."), knopf("Bildaufträge schreiben", bildDialog, "breit", { disabled: gebunden() })),
       k && kann && abschnitt(istApp() ? "Seiten der App" : `Ganze App in Design ${k.nr}`,
         !istApp() && el("p", {}, fehlend.length ? `Fehlt noch: ${fehlend.map((s) => s.titel).join(", ")}.` : "Alle Seiten sind entworfen und durchklickbar."),
         fehlend.length > 0 && knopf(laufend("ausbauen", k.id) ? "Wird gebaut" : `${mehrzahl(fehlend.length, "Seite", "Seiten")} bauen`, async (e) => { if (await tun("ausbauen", { design: k.id }, e)) oeffnen(k.id); }, "breit", { disabled: Boolean(laufend("ausbauen", k.id)) }),
@@ -585,33 +684,40 @@
 
   function tafelStil(k) {
     if (!k) return [];
-    const bild = (b) => `/atelier/bild?projekt=${encodeURIComponent(S.p.id)}&name=${encodeURIComponent(b)}&t=${TOKEN}`, d = k.dna, laeuft = Boolean(laufend("bild", k.id));
-    const ohne = !S.bildgenerator && el("p", { class: "klein" }, "Dafür fehlt der Schlüssel GEMINI_API_KEY aus Google AI Studio. Alles andere geht ohne ihn.");
+    const d = k.dna, v = k.vorlage, einsetzen = (platz) => async (bild) => { await ruf("bild", { projekt: S.p.id, design: k.id, platz, bilder: [bild] }); melden(""); };
+    /** Auftrag kopieren, anderswo malen lassen, Bild einsetzen. */
+    const holen = (auftrag, da, platz) => el("div", { class: "reihe" }, auftrag && knopf("Auftrag kopieren", (e) => kopieren(auftrag, e)), bildPlatz(einsetzen(platz), { text: da ? "Bild ersetzen" : "Bild einsetzen", klasse: "klein-platz" }));
     return [
       abschnitt(null, el("p", {}, k.idee), k.hinweis && el("p", { class: "klein" }, k.hinweis)),
+      v && abschnitt("Gebaut nach diesem Bild", el("img", { class: "bild-gross", src: bildAdresse(v.bild), alt: `Vorlage für ${k.titel}` }),
+        v.treue && el("p", {}, el("b", {}, `Zu ${v.treue.gesamt} % wie das Bild. `), `Farben ${v.treue.farbe} %, Aufbau ${v.treue.aufbau} %.`),
+        el("p", { class: "klein" }, `Grob gemessen im Browser${v.treue && v.stand !== k.stand ? `, bei Stand ${v.stand}` : ""}. Der Wert ist ein Anhaltspunkt, kein Urteil über die Qualität.`)),
       d && abschnitt(null, el("div", { class: "palette", role: "img", "aria-label": Object.values(d.farben).join(", ") }, Object.entries(d.farben).map(([n, c]) => el("i", { stil: `background:${c}`, title: `${n} ${c}` }))),
         el("dl", { class: "werte" }, [["Schriften", [...new Set([d.schriftTitel, d.schriftText])].join(", ")], ["Aufbau", d.aufbau], ["Form", d.form], ["Bilder", d.bildsprache], ["Stimme", d.stimme], ["Besonders", d.besonderes], ["Verzicht", d.verzicht]].filter(([, x]) => x).flatMap(([a, x]) => [el("dt", {}, a), el("dd", {}, x)]))),
-      !istApp() && abschnitt("Stimmungsbild", k.stimmung && el("img", { class: "bild-gross", src: bild(k.stimmung), alt: `Stimmungsbild zu ${k.titel}` }), ohne, knopf(k.stimmung ? "Neues Bild erzeugen" : "Bild erzeugen", (e) => tun("bild", { design: k.id }, e), "", { disabled: laeuft || !S.bildgenerator, stil: "align-self:flex-start" })),
-      S.info?.bildplaetze?.length > 0 && abschnitt("Bilder im Design", el("ul", {}, S.info.bildplaetze.map((b) => el("li", { class: "listenpunkt" }, el("span", {}, b.auftrag), knopf(b.da ? "Ersetzen" : "Bild erzeugen", (e) => tun("bild", { design: k.id, platz: b.name }, e), "", { disabled: laeuft || !S.bildgenerator, stil: "align-self:flex-start" })))))];
+      !istApp() && !k.react && abschnitt("Stimmungsbild", k.stimmung && el("img", { class: "bild-gross", src: bildAdresse(k.stimmung), alt: `Stimmungsbild zu ${k.titel}` }), holen(S.info?.stimmung, k.stimmung, null)),
+      S.info?.bildplaetze?.length > 0 && abschnitt("Bilder im Design", el("p", { class: "klein" }, "Auftrag kopieren, in einem Bildprogramm malen lassen, Bild einsetzen."), el("ul", {}, S.info.bildplaetze.map((b) => el("li", { class: "listenpunkt" }, el("span", {}, b.wunsch), holen(b.auftrag, b.da, b.name)))))];
   }
 
   // ---- Neues Projekt
   function startMalen() {
-    const f = (S.f.neu ||= { art: "prototyp", geraet: "handy", weg: "verfahren" }), fest = f.weg === "verfahren";
-    const n = zaehler("neuAnzahl", 4, 2, 8, "Anzahl Stilrichtungen"), r = zaehler("neuRunden", 0, 0, 3, "Gleich nachbessern, Runden");
+    const f = (S.f.neu ||= { art: "prototyp", geraet: "handy", weg: "verfahren" });
+    if (f.art === "app" && f.weg === "bild") f.weg = "verfahren";
+    const fest = f.weg === "verfahren", erstBild = f.weg === "bild", eigenes = erstBild && f.bildart === "eigenes";
+    const n = zaehler("neuAnzahl", 4, 2, 8, "Anzahl Stilrichtungen"), r = zaehler("neuRunden", 0, 0, 3, "Gleich nachbessern, Runden"), nb = zaehler("neuBilder", 3, 1, S.max.bildentwuerfe || 4, "Anzahl Bildaufträge");
     const eingabe = (name, titel, platz, hilfe) => el("div", {}, el("label", { class: "beschriftung", for: `neu-${name}` }, titel), el("input", { class: "feld", id: `neu-${name}`, value: f[name] || "", placeholder: platz, oninput: (e) => { f[name] = e.target.value; }, onchange: () => name === "seiten" && feld && feld.neu() }), hilfe && el("p", { class: "klein", stil: "margin-top:6px" }, hilfe));
-    const los = el("button", { class: "knopf haupt" }), text = () => { los.textContent = fest ? "Verfahren starten" : `${n.wert()} Designs entwerfen`; };
+    const los = el("button", { class: "knopf haupt" }), text = () => { los.textContent = fest ? "Verfahren starten" : eigenes ? "Design nach dem Bild bauen" : erstBild ? `${mehrzahl(nb.wert(), "Bildauftrag", "Bildaufträge")} schreiben` : `${n.wert()} Designs entwerfen`; };
     const feld = fest && verfahrenFeld(f, () => ({ art: f.art, seiten: f.seiten }));
     feld && feld.addEventListener("plan", (e) => { los.disabled = !e.detail; });
-    n.addEventListener("anzahl", text); text();
+    n.addEventListener("anzahl", text); nb.addEventListener("anzahl", text); text();
     const neuMalen = () => { $("#start").replaceChildren(); startMalen(); };
     $("#start").replaceChildren(el("form", { onsubmit: async (e) => {
       e.preventDefault();
       const b = feldVon("neuAuftrag");
+      if (eigenes && !f.bild) { melden("Bitte zuerst das Bild einfügen, nach dem gebaut werden soll."); return; }
       los.disabled = true;
       try {
-        const x = await ruf("neu", { auftrag: b.text, bilder: b.bilder, art: f.art, appUrl: f.appUrl, geraet: f.geraet, seiten: f.seiten, stil: f.stil, kriterien: S.f.kriterien || undefined, ...(fest ? { verfahren: { umfang: f.umfang, anbieter: f.kis } } : { anzahl: n.wert(), runden: r.wert(), ...(f.art !== "app" ? reactDaten() : {}) }) });
-        feldLeeren("neuAuftrag"); S.f.neu = null; S.f.kriterien = null; S.neu = false; S.ansicht = "vergleich"; melden("");
+        const x = await ruf("neu", { auftrag: b.text, bilder: eigenes ? [f.bild] : b.bilder, art: f.art, appUrl: f.appUrl, geraet: f.geraet, seiten: f.seiten, stil: f.stil, kriterien: S.f.kriterien || undefined, ...(fest ? { verfahren: { umfang: f.umfang, anbieter: f.kis } } : erstBild ? { bildweg: eigenes ? { eigenes: true } : { anzahl: nb.wert() } } : { anzahl: n.wert(), runden: r.wert(), ...(f.art !== "app" ? reactDaten() : {}) }) });
+        feldLeeren("neuAuftrag"); S.f.neu = null; S.f.kriterien = null; S.neu = false; S.ansicht = erstBild ? "bilder" : "vergleich"; melden("");
         $("#start").replaceChildren();
         uebernehmenStand(await ruf(`stand?projekt=${encodeURIComponent(x.projekt)}`));
         if (lauf()) { S.ansicht = "verfahren"; malen(); }
@@ -620,10 +726,14 @@
     el("h2", {}, f.art === "app" ? "Welche App soll neu aussehen?" : "Was soll gestaltet werden?"),
     segment("Ausgangspunkt", [["prototyp", "Neu entwerfen"], ["app", "Laufende App umgestalten"]], f.art, (v) => { f.art = v; neuMalen(); }),
     f.art === "app" && eingabe("appUrl", "Adresse der lokalen App", "http://localhost:3000", "Die App muss auf diesem Rechner laufen. Ihr Code bleibt unverändert."),
-    bilderFeld("neuAuftrag", { beschriftung: f.art === "app" ? "Wofür ist die App da, und was stört heute?" : "Beschreibung", platzhalter: "z. B. Haushalts-App für eine WG: wer putzt wann, gemeinsame Einkaufsliste, Ausgaben teilen", klasse: "haupttext" }),
-    el("div", { class: "paar" }, el("div", {}, el("span", { class: "beschriftung" }, "Gerät"), segment("Gerät", [["handy", "Handy"], ["desktop", "PC"]], f.geraet, (v) => { f.geraet = v; neuMalen(); })), el("div", {}, el("span", { class: "beschriftung" }, "Weg"), segment("Weg", [["verfahren", "Festes Verfahren"], ["frei", "Frei probieren"]], f.weg, (v) => { f.weg = v; neuMalen(); })),
-      !fest && [el("div", {}, el("span", { class: "beschriftung" }, "Stilrichtungen"), n), el("div", {}, el("span", { class: "beschriftung" }, "Gleich nachbessern (Runden)"), r)]),
-    !fest && f.art !== "app" && reactWahl(),
+    bilderFeld("neuAuftrag", { beschriftung: f.art === "app" ? "Wofür ist die App da, und was stört heute?" : "Beschreibung", platzhalter: "z. B. Haushalts-App für eine WG: wer putzt wann, gemeinsame Einkaufsliste, Ausgaben teilen", klasse: "haupttext", nurText: eigenes }),
+    el("div", { class: "paar" }, el("div", {}, el("span", { class: "beschriftung" }, "Gerät"), segment("Gerät", [["handy", "Handy"], ["desktop", "PC"]], f.geraet, (v) => { f.geraet = v; neuMalen(); })), el("div", {}, el("span", { class: "beschriftung" }, "Weg"), segment("Weg", [["verfahren", "Festes Verfahren"], ...(f.art === "app" ? [] : [["bild", "Erst Bild"]]), ["frei", "Frei probieren"]], f.weg, (v) => { f.weg = v; neuMalen(); })),
+      erstBild && [el("div", {}, el("span", { class: "beschriftung" }, "Bild"), segment("Bild", [["auftrag", "Aufträge schreiben lassen"], ["eigenes", "Ich habe eins"]], eigenes ? "eigenes" : "auftrag", (v) => { f.bildart = v; neuMalen(); })), !eigenes && el("div", {}, el("span", { class: "beschriftung" }, "Bildaufträge"), nb)],
+      f.weg === "frei" && [el("div", {}, el("span", { class: "beschriftung" }, "Stilrichtungen"), n), el("div", {}, el("span", { class: "beschriftung" }, "Gleich nachbessern (Runden)"), r)]),
+    erstBild && el("p", {}, eigenes ? "LeifUI misst das Bild aus, baut es als klickbares Design nach und vergleicht beides." : "LeifUI schreibt die Bildaufträge. Du lässt sie in einem Bildprogramm deiner Wahl malen und fügst das Bild ein. Danach baut LeifUI daraus das klickbare Design."),
+    eigenes && (f.bild ? el("div", { class: "vorlage-da" }, el("img", { src: f.bild, alt: "Deine Vorlage" }), bildPlatz(async (b) => { f.bild = b; neuMalen(); }, { text: "Anderes Bild", klasse: "klein-platz" }))
+      : bildPlatz(async (b) => { f.bild = b; neuMalen(); }, { klasse: "gross breit", inhalt: [el("p", {}, "Bild des fertigen Bildschirms hierher ziehen oder mit Strg+V einfügen")] })),
+    f.weg === "frei" && f.art !== "app" && reactWahl(),
     el("details", { open: Boolean(f.auf), ontoggle: (e) => { f.auf = e.target.open; } }, el("summary", {}, "Seiten, Stil und Kriterien festlegen"), el("div", {},
       f.art !== "app" && eingabe("seiten", "Seiten", "Start, Einkauf, Putzplan, Ausgaben", "Mit Komma trennen. Leer gelassen schlägt die KI Seiten vor."), eingabe("stil", "Stilwunsch", "z. B. ruhig, viel Weiß, kräftige Schrift"),
       el("div", {}, el("span", { class: "beschriftung" }, "Daran misst sich jedes Design"), kriterienFeld(S.standardKriterien || [], null)))),

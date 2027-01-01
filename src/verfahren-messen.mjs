@@ -2,7 +2,7 @@
 import { ANSICHT, browserHolen, quelleOeffnen } from "./atelier-ki.mjs";
 import { oklab } from "./kontrast-regeln.mjs";
 
-const RASTER = { spalten: 8, zeilen: 12, feld: 10 };
+export const RASTER = { spalten: 8, zeilen: 12, feld: 10 };
 
 /** Läuft im Browser: Schrift und Form aus den berechneten Stilen der sichtbaren Elemente. */
 function stilLesen() {
@@ -19,7 +19,7 @@ function stilLesen() {
   };
 }
 /** Läuft im Browser: verkleinert ein Bild und liefert Farbproben und die Kantendichte je Feld. */
-async function bildLesen({ daten, spalten, zeilen, feld }) {
+export async function bildLesen({ daten, spalten, zeilen, feld }) {
   const bild = new Image(); bild.src = daten; await bild.decode();
   const b = spalten * feld, h = zeilen * feld, c = document.createElement("canvas"); c.width = b; c.height = h;
   const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bild, 0, 0, b, h);
@@ -29,6 +29,7 @@ async function bildLesen({ daten, spalten, zeilen, feld }) {
   return { farben, raster };
 }
 
+export const inOklab = (f) => { const { L, a, b } = oklab(f); return [L, a, b]; };
 /** Merkmale des ersten Bildschirms: { farben (OKLab), raster, schrift, form }. */
 export async function merkmaleMessen({ quelle, seite: s, geraet = "handy" }) {
   const b = await browserHolen(), k = await b.newContext({ ...ANSICHT[geraet === "desktop" ? "desktop" : "handy"], bypassCSP: !quelle.html, reducedMotion: "reduce", locale: "de-DE" });
@@ -37,7 +38,7 @@ export async function merkmaleMessen({ quelle, seite: s, geraet = "handy" }) {
     await quelleOeffnen(k, seite, quelle, s, geraet);
     const stil = await seite.evaluate(stilLesen), bild = await seite.screenshot({ type: "png" }), leer = await k.newPage();
     const { farben, raster } = await leer.evaluate(bildLesen, { daten: `data:image/png;base64,${bild.toString("base64")}`, ...RASTER });
-    return { farben: farben.map((f) => { const { L, a, b } = oklab(f); return [L, a, b]; }), raster, ...stil };
+    return { farben: farben.map(inOklab), raster, ...stil };
   } finally { await k.close().catch(() => {}); }
 }
 

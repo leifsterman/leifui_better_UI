@@ -12,7 +12,7 @@ const FARBEN = {
 const SCHRIFT = { claude: ["Fraunces", "DM Sans"], codex: ["Archivo", "Archivo"], gemini: ["Bricolage Grotesque", "Figtree"] };
 const PFLANZEN = [["Monstera", "Wohnzimmer", "300 ml"], ["Calathea", "Bad", "200 ml"], ["Efeutute", "Küche", "250 ml"]];
 
-function entwurf(ki) {
+function entwurf(ki, text) {
   const liste = PFLANZEN.map(([n, o, m]) => `<li><button type="button" role="checkbox" aria-checked="false" data-haken><b>${n}</b><span>${o}, ${m}</span></button></li>`).join("");
   const nav = `<nav data-bereich="navigation"><button type="button" data-geh="heute">Heute</button><button type="button" data-geh="pflanzen">Pflanzen</button></nav>`;
   const basis = `body{margin:0;background:var(--grund);color:var(--tinte);font:400 17px/1.5 var(--text)}h1{font:600 44px/1.05 var(--titel);margin:0}section,header{padding:20px}ul{list-style:none;margin:0;padding:0}li button{width:100%;min-height:64px;display:flex;justify-content:space-between;align-items:center;gap:16px;font:inherit;color:inherit;background:var(--flaeche);text-align:left;cursor:pointer}[aria-checked=true]{text-decoration:line-through}nav{position:fixed;inset:auto 0 0;display:flex;background:var(--flaeche)}nav button{flex:1;min-height:56px;border:0;background:none;color:var(--tinte);font:600 16px var(--text)}[aria-current=page]{background:var(--akzent);color:var(--akzent-tinte)}main,body{padding-bottom:72px}`;
@@ -22,9 +22,15 @@ function entwurf(ki) {
     gemini: `ul{display:grid;grid-template-columns:1fr 1fr;gap:12px}li button{border:0;border-radius:24px;padding:16px;flex-direction:column;align-items:flex-start;min-height:150px}h1{text-align:center}`,
   }[ki];
   // Ein echter Messfehler zum Beheben: zu kleine Schrift.
-  return { titel: "", idee: "", css: `${basis}${eigen}.klein{font-size:11px}`, navigation: nav, html: `<header data-bereich="kopf"><h1>Drei haben heute Durst</h1></header><section data-bereich="liste"><ul>${liste}</ul></section><section data-bereich="hinweis"><p class="klein">Nächstes Gießen am Donnerstag, dann ist die Efeutute dran.</p></section>` };
+  return { titel: "", idee: "", css: `${basis}${eigen}.klein{font-size:11px}`, navigation: nav, html: `${/\bblatt\b/.test(text) ? `<img src="bild:blatt" alt="Monstera" data-auftrag="Ink drawing of a monstera leaf" style="display:block;width:100%;height:300px;object-fit:cover">` : ""}<header data-bereich="kopf"><h1>Drei haben heute Durst</h1></header><section data-bereich="liste"><ul>${liste}</ul></section><section data-bereich="hinweis"><p class="klein">Nächstes Gießen am Donnerstag, dann ist die Efeutute dran.</p></section>` };
 }
 
+/** Aufbau des Bildes, wie ihn die KI aus der Vorlage liest; die Farben liegen knapp neben den gemessenen. */
+const BILDPLAN = {
+  titel: "Pflanzenblatt", idee: "Ein Blatt aus einem Pflanzenbuch.", farben: { grund: "#f2f0e6", flaeche: "#ffffff", tinte: "#1c2b1e", gedimmt: "#4b5a4d", akzent: "#1f6b3a", akzentTinte: "#ffffff" },
+  schriftTitel: "Fraunces", schriftText: "DM Sans", aufbau: "Großes Bild, darunter die Liste", form: "gerade", bildsprache: "Zeichnung", stimme: "ruhig", besonderes: "Das Blatt", verzicht: "Karten", bildauftrag: "",
+  regionen: [{ kennung: "blatt", art: "bild", x: 0, y: 0, breite: 100, hoehe: 40, was: "Zeichnung einer Monstera", frei: true }, { kennung: "liste", art: "text", x: 5, y: 45, breite: 90, hoehe: 40, was: "Drei Pflanzen", frei: false }],
+};
 /** Antwort nach den Feldern des Schemas, damit auch ein geändertes Schema auffällt. */
 export function antworten(ki, felder, text) {
   if (felder.includes("sieger")) return { sieger: "gleich", sicherheit: "mittel", kriterien: [], begruendung: "Beide sind gut lesbar.", hinweise: [] };
@@ -33,7 +39,9 @@ export function antworten(ki, felder, text) {
     const n = Number(/genau (\d+) Stilrichtungen/.exec(text)?.[1] || 1), ueblich = /die übliche, erwartbare/.test(text);
     return { richtungen: Array.from({ length: n }, (_, i) => { const [grund, flaeche, tinte, gedimmt, akzent, akzentTinte] = FARBEN[ki][ueblich ? 1 : i % 2]; return { titel: ueblich ? "Klare Liste" : ["Kräuterbuch", "Nachtgarten"][i % 2] + ` ${ki}`, idee: ueblich ? "Eine schlichte Liste, wie man sie kennt." : "Gießkarten wie Beete im Garten.", farben: { grund, flaeche, tinte, gedimmt, akzent, akzentTinte }, schriftTitel: SCHRIFT[ki][0], schriftText: SCHRIFT[ki][1], aufbau: "Liste", form: "gerade", dichte: "luftig", bildsprache: "keine", stimme: "ruhig", besonderes: "", verzicht: "", bildauftrag: "" }; }) };
   }
-  if (felder.includes("navigation")) return entwurf(ki);
+  if (felder.includes("entwuerfe")) return { entwuerfe: Array.from({ length: Number(/genau (\d+) Bildauftr/i.exec(text)?.[1] || 1) }, (_, i) => ({ titel: ["Kräuterbuch", "Nachtgarten", "Gießkanne", "Fensterbank"][i], idee: "Eine Seite aus einem Pflanzenbuch.", prompt: `A single finished mobile app screen, front view, full bleed. ${"Large plant drawing above a short list of three plants. ".repeat(4)}` })) };
+  if (felder.includes("regionen")) return BILDPLAN;
+  if (felder.includes("navigation")) return entwurf(ki, text);
   if (felder.includes("satz")) return { satz: "Der Hinweis ist jetzt gut lesbar.", css: ".klein{font-size:16px}", bereiche: [] };
   if (felder.includes("html")) return { html: `<header data-bereich="kopf"><h1>Alle Pflanzen</h1></header>`, css: "" };
   throw new Error(`Unerwartetes Schema: ${felder.join(", ")}`);

@@ -2,9 +2,9 @@
 // LeifUI Tools – ein Befehl für alles:  leifui <befehl> [optionen]
 // Jeder Befehl startet das zugehörige Skript als eigenen Node-Prozess (gleiche Optionen wie dort).
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { SRC, skriptArgumente } from "./orte.mjs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { skriptArgumente } from "./orte.mjs";
 
 export const BEFEHLE = {
   ablauf: ["ablauf.mjs", "Fester Ablauf durch alle Prüfungen: zeigt den Stand, schlägt den nächsten Schritt vor, Kostenloses läuft auf Wunsch allein (--weiter, --alle)"],
@@ -38,6 +38,7 @@ export const BEFEHLE = {
   vergleich: ["vergleich.mjs", "Kernaufgaben in frei zugänglichen Web-Apps messen, eigene App im selben Lauf (--app …, --wiederholungen 5)"],
   entdecken: ["entdecken.mjs", "KI-Testpersonen finden den Weg zu einer Aufgabe selbst (--app …, --personen …, --modell sonnet)"],
   schwarm: ["schwarm.mjs", "Paralleler Tester-Schwarm über Matrix und Stufen (--stufe smoke|standard|tief, --trocken)"],
+  messlatte: ["messlatte.mjs", "Eingebaute Fehler und A/A-Lauf: Was findet der Tester-Schwarm? (--app …, --fehler …, --nachweis)"],
   abgleich: ["abgleich.mjs", "Einmalig beobachtete Menschen gegen Messkern und KI-Testpersonen abgleichen (--beobachtungen ordner)"],
   verbesserung: ["verbesserung.mjs", "Vorher/nachher messen, Rückschritte sperren (--app …, --vorher-messen; Exit 1 bei Verschlechterung)"],
   erkunden: ["erkunder.mjs", "App durchklicken: Bildschirme, Wege, Inkonsistenzen (--url … | --android <paket>)"],
@@ -57,7 +58,7 @@ export const BEFEHLE = {
 };
 
 // Kurze Optionen je Befehl. Befehle mit eigener Hilfe (parseArgs „hilfe“, Atelier) erklären sich selbst.
-const SELBST_HILFE = new Set(["app", "verfahren", "atelier", "abgleich", "entdecken", "schwarm", "verbesserung", "vergleich"]);
+const SELBST_HILFE = new Set(["app", "verfahren", "atelier", "abgleich", "entdecken", "schwarm", "messlatte", "verbesserung", "vergleich"]);
 const OPTIONEN = {
   autopilot: '[--runden 3] [--sitzung | --seite index.html] [--modell haiku] [--urteil] [--test "npm test"] [--neu]',
   gedaechtnis: "--url <adresse> | --sitzung   [--nur-lesen] [--json]",
@@ -110,7 +111,7 @@ export function paketVersion() {
 
 const GRUPPEN = [
   ["Start & Oberfläche", ["ablauf", "app", "init", "atelier", "ui", "doctor", "profil", "anmelden"]],
-  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "raum", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "verbesserung", "abgleich", "erkunden", "flackern", "gedaechtnis", "optimieren", "autopilot"]],
+  ["Bedienbarkeit messen", ["basis", "pruefen", "projekt", "ausrichtung", "raum", "aehnlichkeit", "formular", "sehen", "kontrast", "vergleich", "entdecken", "schwarm", "messlatte", "verbesserung", "abgleich", "erkunden", "flackern", "gedaechtnis", "optimieren", "autopilot"]],
   ["Design, Varianten & Konzept", ["verfahren", "ziele", "varianten", "vertiefen", "bericht", "urteil", "mission", "konzept", "soll"]],
   ["Werkzeuge & Plattformen", ["stelle", "diff", "android", "windows", "vorbilder", "ki", "kalibrieren", "synthese", "datenschutz", "update", "mcp"]],
 ];
@@ -148,7 +149,9 @@ export function hilfe() {
   return zeilen.join("\n");
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.join(SRC, "cli.mjs") || process.argv[1]?.endsWith("leifui")) {
+// Verknüpfungen auflösen wie Node selbst, sonst endet der Start über einen verknüpften Ordner still ohne Wirkung.
+const direktGestartet = () => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };
+if (direktGestartet() || process.argv[1]?.endsWith("leifui")) {
   const [befehl, ...rest] = process.argv.slice(2);
   if (befehl === "--version" || befehl === "-v" || befehl === "version") { console.log(`leifui-tools v${paketVersion()}`); process.exit(0); }
   if (!befehl || ["hilfe", "--hilfe", "--help", "-h"].includes(befehl)) { console.log(hilfe()); process.exit(befehl ? 0 : 1); }

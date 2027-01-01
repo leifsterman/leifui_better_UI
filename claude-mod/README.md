@@ -27,7 +27,7 @@ unterschieben. Liegt LeifUI nur dort, den Ordner in den Einstellungen des Mods e
 | `/leifui los` | startet den gezeigten Plan |
 | `/leifui stand` | wo der Lauf steht |
 | `/leifui nehmen 2` | wählt Entwurf 2, danach erscheinen Urheber, Jury und Messwerte |
-| `/leifui fenster` | öffnet das ganze Atelier zum Durchklicken |
+| `/leifui fenster` | öffnet das ganze Atelier zum Durchklicken, auch für „Erst Bild“ (Bild selbst malen lassen, LeifUI baut es nach) |
 | `/leifui pruefen <Datei oder Adresse>` | prüft eine vorhandene Oberfläche mit Impeccable und LeifUI |
 | `/leifui hilfe` | diese Übersicht |
 

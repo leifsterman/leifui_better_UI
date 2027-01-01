@@ -12,8 +12,9 @@ const anfragen = [], fremde = [], wirkungen = [];
 const RAHMEN = "<script>for(const ev of ['pagehide','unload','visibilitychange'])addEventListener(ev,()=>navigator.sendBeacon('/r-'+ev,'u'))</script>";
 const fremd = chromium ? http.createServer((q, s) => { fremde.push(`${q.method} ${q.url}`); const rahmen = q.url === "/rahmen"; s.writeHead(200, { "content-type": rahmen ? "text/html" : "text/javascript" }); s.end(rahmen ? RAHMEN : ""); }) : null;
 fremd?.on("upgrade", (q, sock) => { fremde.push(`UPGRADE ${q.url}`); sock.destroy(); });
-if (fremd) await new Promise((r) => fremd.listen(0, "127.0.0.2", r));
-const FREMD = fremd ? `http://127.0.0.2:${fremd.address().port}` : "";
+if (fremd) await new Promise((r) => fremd.listen(0, "127.0.0.1", r));
+// Fremd ist der Rechnername (nicht „.test“, das gilt als eigener Rechner). Er zeigt nur in diesem Browser hierher; eine zweite Adresse wie 127.0.0.2 gibt es auf dem Mac nicht.
+const FREMD = fremd ? `http://fremd.example:${fremd.address().port}` : "", NAMEN = { args: ["--host-resolver-rules=MAP fremd.example 127.0.0.1, MAP *.local 127.0.0.1"] };
 
 const SEITEN = {
   // Schreiben per GET: Bild, Skript, Zeitgeber, Download, fetch.
@@ -60,7 +61,7 @@ const SEITEN = {
   bulk_bestell: `<ul><li>Nr. 1</li><li>Nr. 2</li></ul><button onclick="window.__st='bestell'">Alle Bestellungen löschen</button>`,
   bulk_abo: `<ul><li>Basis</li><li>Plus</li></ul><button onclick="window.__st='abo'">Alle Abos löschen</button>`,
   // Schreibt beim Laden an ein anderes Gerät im Heimnetz.
-  geraet: `<input placeholder="Titel"><script>fetch('${FREMD.replace("127.0.0.2", "nas.local")}/laden',{method:'POST',body:'x'}).catch(()=>{});navigator.sendBeacon('${FREMD.replace("127.0.0.2", "nas.local")}/beacon','y')</script>`,
+  geraet: `<input placeholder="Titel"><script>fetch('${FREMD.replace("fremd.example", "nas.local")}/laden',{method:'POST',body:'x'}).catch(()=>{});navigator.sendBeacon('${FREMD.replace("fremd.example", "nas.local")}/beacon','y')</script>`,
 };
 
 const srv = chromium ? http.createServer((q, s) => {
@@ -73,7 +74,7 @@ const srv = chromium ? http.createServer((q, s) => {
   s.end(`<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><body style="margin:8px">${html}</body></html>`);
 }) : null;
 if (srv) await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-const browser = chromium ? await chromium.launch() : null;
+const browser = chromium ? await chromium.launch(NAMEN) : null;
 test.after(async () => { await browser?.close(); srv?.close(); fremd?.close(); });
 
 async function proben(name) {
@@ -142,18 +143,26 @@ test("Massenlöschen von Zahlungsmethoden, Bestellungen oder Abos wird nicht ang
   }
 });
 
-test("Ein „.local“-Gerät im Heimnetz bekommt auch beim Laden nichts", T, async () => {
-  const b = await chromium.launch({ args: ["--host-resolver-rules=MAP *.local 127.0.0.2"] });
+/** Nur laden, ohne Bedienung. → was beim fremden Server ankam */
+async function geladen(seite, { schutz }) {
+  const k = await browser.newContext({ serviceWorkers: "block" });
   try {
-    const k = await b.newContext({ serviceWorkers: "block" });
-    await netzWaechter(k);
+    if (schutz) await netzWaechter(k);
     const p = await k.newPage();
     fremde.length = 0;
-    await p.goto(`http://befunde.localhost:${srv.address().port}/geraet`);
+    await p.goto(`http://befunde.localhost:${srv.address().port}/${seite}`);
     await p.waitForTimeout(700);
-    assert.deepEqual(fremde, []);
-    await k.close();
-  } finally { await b.close(); }
+    return [...fremde].sort();
+  } finally { await k.close(); }
+}
+
+test("Gegenprobe: Ohne Wächter ist der fremde Server erreichbar, sonst prüfte hier nichts", T, async () => {
+  assert.deepEqual(await geladen("laden_post", { schutz: false }), ["POST /beacon", "POST /log"]);
+  assert.deepEqual(await geladen("geraet", { schutz: false }), ["POST /beacon", "POST /laden"]);
+});
+
+test("Ein „.local“-Gerät im Heimnetz bekommt auch beim Laden nichts", T, async () => {
+  assert.deepEqual(await geladen("geraet", { schutz: true }), []);
 });
 
 test("Geldaktionen und Preise wie „99,- €“ werden nicht angetippt", T, async () => {

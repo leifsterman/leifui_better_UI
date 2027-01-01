@@ -34,8 +34,8 @@ test("Verfahren von der Kommandozeile bis zum Protokoll, eine KI ohne Kontingent
     assert.ok(e.some((x) => x.eigenart.zumUeblichen?.gesamt > 0)); assert.equal(danach.verfahren[0].auswertung.stand, "offen");
   } finally {
     if (v) await fetch(`${v.basis}/api/atelier/beenden`, { method: "POST", body: "{}", headers: { "x-leifui-token": v.token, "content-type": "application/json" } }).catch(() => {});
-    await new Promise((ok) => setTimeout(ok, 800));
-    await rm(w, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    // Der Server hält den Ordner, bis er ganz beendet ist. Ein Rest im Temp-Ordner darf keinen echten Fehler verdecken.
+    await rm(w, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 }).catch((e) => console.error(`Testordner blieb liegen: ${e.message}`));
   }
 });
 

@@ -10,7 +10,7 @@
 //
 // Wichtig: Der Rekorder scrollt nie heimlich. Liegt ein Ziel außerhalb des Bildschirms, wischt er sichtbar
 // dorthin und zählt den Weg als Scrollen. Getippt wird der daumennächste sichere Punkt des Ziels (tapPunkt).
-import { kennzahlen, geraetMm, kontextFuer, tapPunkt } from "./bedienung-regeln.mjs";
+import { ausweichPunkte, kennzahlen, geraetMm, kontextFuer, tapPunkt } from "./bedienung-regeln.mjs";
 
 export { kontextFuer };
 
@@ -111,6 +111,19 @@ export function wirkungAus(vorher, nachher, { schwelle = 0.5, neuSchwelle = 0.3 
  * @param {"rechts"|"links"} [o.hand]
  * @param {number} [o.warteMs]  Wartezeit nach jeder Aktion, bis Animationen und Netz ruhen
  */
+/**
+ * Wohin tippt man, wenn ein anderes Element einen Teil des Ziels verdeckt (Knopf über dem Eingabefeld)?
+ * Der daumennächste Punkt, falls er frei liegt, sonst der freie Punkt, der der Mitte am nächsten ist.
+ */
+export async function freierPunkt(locator, box, geraet = "handy", hand = "rechts") {
+  const wunsch = tapPunkt(box, geraet, hand);
+  return locator.evaluate((el, punkte) => punkte.find((p) => {
+    const oben = document.elementFromPoint(p.x, p.y);
+    if (!oben) return false;
+    return oben === el || el.contains(oben) || oben.contains(el) || [...(el.labels || [])].some((l) => l === oben || l.contains(oben));
+  }) || punkte[0], ausweichPunkte(box, wunsch)).catch(() => wunsch);
+}
+
 export async function bedienRekorder(page, { geraet = "handy", hand = "rechts", warteMs = 350 } = {}) {
   const g = geraetMm(geraet);
   const vp = page.viewportSize();
@@ -229,7 +242,7 @@ export async function bedienRekorder(page, { geraet = "handy", hand = "rechts", 
     async tippe(ziel, { name = null } = {}) {
       if (ziel && typeof ziel.boundingBox === "function") {
         const box = await sichtbarMachen(ziel);
-        const p = tapPunkt(box, g, hand);
+        const p = await freierPunkt(ziel, box, g, hand);
         return tippeAuf(p.x, p.y, name);
       }
       if (!(Number.isFinite(ziel?.x) && Number.isFinite(ziel?.y))) throw new Error("tippe: Locator oder { x, y } angeben.");

@@ -6,7 +6,7 @@ import path from "node:path";
 const BEZAHLSCHLUESSEL = ["GEMINI_API_KEY", "GOOGLE_API_KEY"];
 
 /**
- * Umgebung für Textaufrufe der Gemini-CLI. GEMINI_API_KEY gehört dem Bildgenerator und kann kosten: Für Text gilt nur
+ * Umgebung für Textaufrufe der Gemini-CLI. GEMINI_API_KEY kann kosten: Es gilt nur
  * GEMINI_FREE_KEY oder die eigene Anmeldung der CLI. Leer statt gelöscht, damit die CLI den Schlüssel nicht aus einer
  * .env-Datei des Projekts nachlädt. LEIFUI_GEMINI_BEZAHLT=1 erlaubt den Bezahlschlüssel ausdrücklich.
  */
